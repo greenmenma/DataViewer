@@ -48,7 +48,7 @@ export function RestrictionsTab({ value, change }: ScreenTabProps) {
             <ColumnChecks
               name={`restrictions[${i}].readOnlyColumns`}
               label="編集させない列"
-              hint="一覧での編集ができるようになってから使われます。今は設定だけできます。"
+              hint="編集を許可した画面で、このグループの人には変えさせない列です。行を追加するときも入力できません。"
               columns={columns}
               selected={x.readOnlyColumns}
               onChange={(readOnlyColumns) => set(i, { readOnlyColumns })}

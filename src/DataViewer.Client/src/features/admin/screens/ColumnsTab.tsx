@@ -9,8 +9,10 @@ import {
   canFormat,
   hasFilterMarker,
   TYPE_NAMES,
+  editOf,
   type Aggregate,
   type ColumnType,
+  type ColumnValidation,
   type OptionItem,
   type ScreenColumn,
 } from './screenTypes';
@@ -26,6 +28,15 @@ const FORMATS: Partial<Record<ColumnType, string[]>> = {
 export function ColumnsTab({ value, change }: ScreenTabProps) {
   const { columns } = value;
   const hasMarker = hasFilterMarker(value.source);
+  const edit = editOf(value);
+  const lockOf = (name: string) =>
+    value.source.keyColumns.includes(name)
+      ? '行を一意にする列は、行を追加するときだけ入力できます。'
+      : edit.plan?.generatedColumns.includes(name)
+        ? '計算列や自動採番など、DB が値を決める列です。'
+        : edit.plan?.readOnlyColumns.includes(name)
+          ? '長い文字の列は、一覧では編集できません。'
+          : undefined;
 
   // 列が 300 個あっても入力が遅れないよう、変えた行だけを描き直す
   const latest = useRef({ value, change });
@@ -73,7 +84,16 @@ export function ColumnsTab({ value, change }: ScreenTabProps) {
           </thead>
           <tbody>
             {columns.map((x, i) => (
-              <Row key={x.name} column={x} index={i} isLast={i === columns.length - 1} hasMarker={hasMarker} apply={apply} />
+              <Row
+                key={x.name}
+                column={x}
+                index={i}
+                isLast={i === columns.length - 1}
+                hasMarker={hasMarker}
+                isEditing={edit.enabled}
+                lock={lockOf(x.name)}
+                apply={apply}
+              />
             ))}
           </tbody>
         </table>
@@ -87,12 +107,18 @@ interface RowProps {
   index: number;
   isLast: boolean;
   hasMarker: boolean;
+  /** 一覧での編集を許可した画面か。 */
+  isEditing: boolean;
+  /** 編集できない理由。編集できる列なら undefined。 */
+  lock: string | undefined;
   apply: (edit: (columns: ScreenColumn[]) => ScreenColumn[]) => void;
 }
 
-const DETAILS = ['format', 'filterExpression', 'options', 'aggregate'];
+const DETAILS = ['format', 'filterExpression', 'options', 'aggregate', 'validation'];
 
-const Row = memo(function Row({ column, index, isLast, hasMarker, apply }: RowProps) {
+const NO_RULE: ColumnValidation = { required: false, maxLength: null, min: null, max: null };
+
+const Row = memo(function Row({ column, index, isLast, hasMarker, isEditing, lock, apply }: RowProps) {
   const { name } = column;
   const { errors, clear } = useContext(FieldErrorsContext);
   const [isOpen, setIsOpen] = useState(false);
@@ -284,6 +310,9 @@ const Row = memo(function Row({ column, index, isLast, hasMarker, apply }: RowPr
                 {errorOf('filterExpression')}
               </div>
             )}
+            {(isEditing || errors[field('validation')]) && (
+              <EditFields column={column} lock={lock} set={set} error={errorOf('validation')} invalid={invalid('validation')} />
+            )}
             <OptionsFields column={column} field={field('options')} error={errorOf('options')} isInvalid={!!errors[field('options')]} onChange={(options) => set({ options })} />
             <button type="button" className="btn" onClick={() => apply((list) => list.toSpliced(index, 1))}>
               この列を一覧から外す
@@ -294,6 +323,83 @@ const Row = memo(function Row({ column, index, isLast, hasMarker, apply }: RowPr
     </>
   );
 });
+
+interface EditFieldsProps {
+  column: ScreenColumn;
+  lock: string | undefined;
+  set: (patch: Partial<ScreenColumn>) => void;
+  error: React.ReactNode;
+  invalid: Record<string, unknown>;
+}
+
+/** 一覧で編集できるかと、入力の検査。 */
+function EditFields({ column, lock, set, error, invalid }: EditFieldsProps) {
+  const { name } = column;
+  const rule = column.validation ?? NO_RULE;
+  const setRule = (patch: Partial<ColumnValidation>) => {
+    const next = { ...rule, ...patch };
+    // 何も決めていなければ、検査なしとして保存する
+    set({ validation: Object.values(next).some((x) => x !== null && x !== false) ? next : null });
+  };
+  const hasRange = column.type === 'number' || column.type === 'date' || column.type === 'dateTime';
+  const placeholder = column.type === 'number' ? '例：0' : column.type === 'date' ? '例：2026-01-01' : '例：2026-01-01T09:00';
+  const id = `column-${name}-validation`;
+  return (
+    <div className="detail-group" data-field={`validation-${name}`}>
+      <div className="checks">
+        <label className="check">
+          <input
+            type="checkbox"
+            aria-label={`${name}を編集できる`}
+            checked={!lock && column.editable}
+            disabled={!!lock}
+            onChange={(e) => set({ editable: e.target.checked })}
+          />
+          編集できる
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            aria-label={`${name}は入力が必須`}
+            checked={rule.required}
+            onChange={(e) => setRule({ required: e.target.checked })}
+          />
+          入力が必須
+        </label>
+      </div>
+      {lock && <p className="field-hint">{lock}</p>}
+      {column.type === 'text' && (
+        <div className="detail-field">
+          <label htmlFor={`${id}-max-length`}>最大文字数</label>
+          <NumberInput
+            id={`${id}-max-length`}
+            aria-label={`${name}の最大文字数`}
+            value={rule.maxLength ?? 0}
+            onChange={(maxLength) => setRule({ maxLength: maxLength || null })}
+            {...invalid}
+          />
+        </div>
+      )}
+      {hasRange &&
+        (['min', 'max'] as const).map((key) => (
+          <div key={key} className="detail-field">
+            <label htmlFor={`${id}-${key}`}>{key === 'min' ? '最小' : '最大'}</label>
+            <input
+              id={`${id}-${key}`}
+              className="input input-short"
+              aria-label={`${name}の${key === 'min' ? '最小' : '最大'}`}
+              autoComplete="off"
+              placeholder={placeholder}
+              value={rule[key] ?? ''}
+              onChange={(e) => setRule({ [key]: e.target.value.trim() || null })}
+              {...invalid}
+            />
+          </div>
+        ))}
+      {error}
+    </div>
+  );
+}
 
 interface OptionsFieldsProps {
   column: ScreenColumn;

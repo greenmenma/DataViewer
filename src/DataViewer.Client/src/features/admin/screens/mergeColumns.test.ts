@@ -15,6 +15,8 @@ const column = (name: string, patch: Partial<ScreenColumn> = {}): ScreenColumn =
   filterExpression: null,
   options: null,
   aggregate: null,
+  editable: true,
+  validation: null,
   ...patch,
 });
 

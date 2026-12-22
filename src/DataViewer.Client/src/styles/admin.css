@@ -786,3 +786,28 @@ legend.field-label {
 .sort-keys li:last-child .input {
   width: 200px;
 }
+
+/* 編集のタブ：判定の結果と生成した SQL */
+.judged {
+  margin-top: 8px;
+  max-width: 960px;
+}
+
+.judged p {
+  margin: 4px 0;
+}
+
+.sql-preview {
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.column-details .input.input-short {
+  width: 120px;
+}

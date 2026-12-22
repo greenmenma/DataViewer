@@ -211,4 +211,93 @@ public sealed class AdminScreensApiTests : IDisposable
         Assert.Equal([false, true], tables.EnumerateArray().Select(x => x.GetProperty("isView").GetBoolean()));
         Assert.Equal("dbo", tables[0].GetProperty("schema").GetString());
     }
+
+    /// <summary>ID と NAME が表 T の列で、ID が主キーだと DB が答えるようにする。</summary>
+    private void DescribeAsTable(string nameTable = "T")
+    {
+        _database.OnDescribe = _ =>
+        [
+            new("ID", "int", false, true, BaseTable: "T", BaseColumn: "ID"),
+            new("NAME", "nvarchar", true, false, BaseTable: nameTable, BaseColumn: "NAME"),
+        ];
+        _external.OnQuery = (sql, _, _) => Task.FromResult(sql.Contains("sys.columns", StringComparison.Ordinal)
+            ? FakeExternalDatabase.Rows(["name", "generated", "key"], ["ID", 0, 1], ["NAME", 0, null])
+            : new QueryResult([], []));
+    }
+
+    private static object EditableScreen(object? plan = null, bool enabled = true)
+        => new
+        {
+            name = "受注一覧", path = "/orders", connectionId = "c",
+            source = new { mode = "sql", sql = "SELECT ID, NAME FROM T", keyColumns = new[] { "ID" } },
+            columns = new object[] { new { name = "ID", label = "番号", type = "number" }, new { name = "NAME", label = "名前", type = "text" } },
+            edit = new { enabled, allowDelete = true, plan },
+        };
+
+    [Fact]
+    public async Task 判定で更新方法と生成したSQLを返す()
+    {
+        await SetUpAsync();
+        DescribeAsTable();
+
+        var result = await (await SendAsync(HttpMethod.Post, "/update-plan", EditableScreen())).ReadJsonAsync();
+
+        var plan = result.GetProperty("plan");
+        Assert.True(plan.GetProperty("canEdit").GetBoolean());
+        Assert.Equal("T", plan.GetProperty("table").GetProperty("name").GetString());
+        Assert.Equal(["ID"], plan.GetProperty("readOnlyColumns").EnumerateArray().Select(x => x.GetString()));
+        var sql = result.GetProperty("sql").EnumerateArray().Select(x => x.GetString()!).ToList();
+        Assert.Equal(2, sql.Count);
+        Assert.StartsWith("UPDATE [T] SET [NAME] = @v0", sql[0]);
+        Assert.StartsWith("DELETE FROM [T]", sql[1]);
+        // 管理者の SQL は包まずに、実行しないで列の情報だけを読む
+        Assert.Equal("SELECT ID, NAME FROM T\n", Assert.Single(_database.Statements).Text);
+    }
+
+    [Fact]
+    public async Task 判定できなければ理由を返す()
+    {
+        await SetUpAsync();
+        DescribeAsTable(nameTable: "U");
+
+        var plan = (await (await SendAsync(HttpMethod.Post, "/update-plan", EditableScreen())).ReadJsonAsync()).GetProperty("plan");
+
+        Assert.False(plan.GetProperty("canEdit").GetBoolean());
+        Assert.Contains("複数の表", plan.GetProperty("reasons")[0].GetString());
+    }
+
+    [Fact]
+    public async Task 保存時の確認で判定を最新にし_画面から送られた判定は使わない()
+    {
+        await SetUpAsync();
+        DescribeAsTable();
+        var forged = new { canEdit = true, table = new { name = "SECRET" }, columnMap = new { ID = "ID", NAME = "PASSWORD" }, readOnlyColumns = Array.Empty<string>(), reasons = Array.Empty<string>() };
+
+        var saved = await (await SendAsync(HttpMethod.Post, "", new { value = EditableScreen(forged) })).ReadJsonAsync();
+
+        var plan = saved.GetProperty("value").GetProperty("edit").GetProperty("plan");
+        Assert.Equal("T", plan.GetProperty("table").GetProperty("name").GetString());
+        Assert.Equal("NAME", plan.GetProperty("columnMap").GetProperty("NAME").GetString());
+
+        // 判定できない定義では、編集を許可して保存できない
+        DescribeAsTable(nameTable: "U");
+        var id = saved.GetProperty("id").GetString();
+        var rejected = await SendAsync(HttpMethod.Put, $"/{id}", new { value = EditableScreen(), version = 1 });
+        Assert.Equal((HttpStatusCode.BadRequest, "edit.mode"), (rejected.StatusCode, (await ErrorAsync(rejected)).Item2));
+
+        // 編集を許可しなければ、判定は残さない
+        var disabled = await (await SendAsync(HttpMethod.Put, $"/{id}", new { value = EditableScreen(forged, enabled: false), version = 1 })).ReadJsonAsync();
+        Assert.Equal(JsonValueKind.Null, disabled.GetProperty("value").GetProperty("edit").GetProperty("plan").ValueKind);
+    }
+
+    [Fact]
+    public async Task 確かめない保存では判定を残さない()
+    {
+        await SetUpAsync();
+        var forged = new { canEdit = true, table = new { name = "SECRET" }, columnMap = new { ID = "ID" }, readOnlyColumns = Array.Empty<string>(), reasons = Array.Empty<string>() };
+
+        var saved = await (await SendAsync(HttpMethod.Post, "?unchecked=true", new { value = EditableScreen(forged) })).ReadJsonAsync();
+
+        Assert.Equal(JsonValueKind.Null, saved.GetProperty("value").GetProperty("edit").GetProperty("plan").ValueKind);
+    }
 }

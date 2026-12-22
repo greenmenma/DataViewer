@@ -111,3 +111,11 @@ it('検索画面ごとに権限を設定できる', async () => {
     value: { entries: [{ subject: g1, right: 'print', effect: 'allow' }] },
   });
 });
+
+it('検索画面の権限で、編集と追加と削除はもう使えるので、使われない旨の注記を出さない', async () => {
+  open('Screen:*', []);
+
+  expect(await screen.findByText(/欄を押すたびに/)).toBeVisible();
+  expect(screen.queryByText(/編集、行の追加と削除/)).toBeNull();
+  expect(screen.getByText(/出力、印刷は、それぞれの機能ができてから使われます/)).toBeVisible();
+});

@@ -227,5 +227,5 @@ it('タブを矢印キーで移動できる', async () => {
   expect(await tab('列')).toHaveFocus();
   expect(screen.getByRole('tabpanel', { name: '列' })).toBeVisible();
   await userEvent.keyboard('{End}');
-  expect(await tab('列と行の制限')).toHaveAttribute('aria-selected', 'true');
+  expect(await tab('編集')).toHaveAttribute('aria-selected', 'true');
 });

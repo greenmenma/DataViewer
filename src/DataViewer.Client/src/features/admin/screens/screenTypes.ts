@@ -31,6 +31,52 @@ export interface ScreenColumn {
   filterExpression: string | null;
   options: ColumnOptions | null;
   aggregate: Aggregate | null;
+  /** 一覧で編集できるか。編集を許可した画面だけで効く。 */
+  editable: boolean;
+  /** 編集した値の検査。サーバーでも同じ規則で確かめる。 */
+  validation: ColumnValidation | null;
+}
+
+export interface ColumnValidation {
+  required: boolean;
+  maxLength: number | null;
+  /** 数値は「.」区切り、日付は「2026-01-31」の形。 */
+  min: string | null;
+  max: string | null;
+}
+
+export interface TargetTable {
+  schema: string | null;
+  name: string;
+}
+
+/** サーバーが判定した更新方法。 */
+export interface UpdatePlan {
+  canEdit: boolean;
+  table: TargetTable | null;
+  columnMap: Record<string, string>;
+  /** 自動で編集できないとした列（計算列、自動採番、長い文字、キー）。 */
+  readOnlyColumns: string[];
+  reasons: string[];
+  /** DB が値を決める列（計算列、自動採番）。 */
+  generatedColumns: string[];
+}
+
+export type UpdateMode = 'auto' | 'table' | 'sql';
+
+export interface ScreenEdit {
+  enabled: boolean;
+  allowInsert: boolean;
+  allowDelete: boolean;
+  mode: UpdateMode;
+  table: TargetTable | null;
+  versionColumn: string | null;
+  insertSql: string | null;
+  updateSql: string | null;
+  deleteSql: string | null;
+  logValues: boolean;
+  /** 最後に確かめて保存したときの判定。画面からは送らない（サーバーが捨てる）。 */
+  plan: UpdatePlan | null;
 }
 
 export interface ScreenSource {
@@ -66,6 +112,7 @@ export interface ScreenConfig {
   showTotals: boolean;
   restrictions: ScreenRestriction[];
   schemaVersion: number;
+  edit: ScreenEdit;
 }
 
 export type ScreenItem = Item<ScreenConfig>;
@@ -123,6 +170,23 @@ export const canFormat = (type: ColumnType) => type === 'number' || type === 'da
 /** SQL の中で条件を入れる位置を決めているか。 */
 export const hasFilterMarker = ({ mode, sql }: ScreenSource) => mode === 'sql' && sql.includes('{{filter}}');
 
+export const newEdit = (): ScreenEdit => ({
+  enabled: false,
+  allowInsert: false,
+  allowDelete: false,
+  mode: 'auto',
+  table: null,
+  versionColumn: null,
+  insertSql: null,
+  updateSql: null,
+  deleteSql: null,
+  logValues: false,
+  plan: null,
+});
+
+/** 編集の設定。段階 3 までに保存した定義にはないことがある。 */
+export const editOf = (config: ScreenConfig): ScreenEdit => config.edit ?? newEdit();
+
 export const newScreen = (): ScreenConfig => ({
   name: '',
   path: '/',
@@ -134,4 +198,5 @@ export const newScreen = (): ScreenConfig => ({
   showTotals: false,
   restrictions: [],
   schemaVersion: 1,
+  edit: newEdit(),
 });

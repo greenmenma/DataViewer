@@ -10,6 +10,7 @@ import { SettingsForm } from '../shared/SettingsForm';
 import { useRemove } from '../shared/useRemove';
 import { useVersionedForm } from '../shared/useVersionedForm';
 import { ColumnsTab } from './ColumnsTab';
+import { EditTab } from './EditTab';
 import { ListTab } from './ListTab';
 import { RestrictionsTab } from './RestrictionsTab';
 import { newScreen, type ScreenConfig, type ScreenItem } from './screenTypes';
@@ -19,7 +20,7 @@ const BASE = '/admin/screens';
 
 const NEW: ScreenItem = { id: '', version: 0, value: newScreen() };
 
-const TABS = ['source', 'columns', 'list', 'restrictions'] as const;
+const TABS = ['source', 'columns', 'list', 'restrictions', 'edit'] as const;
 type Tab = (typeof TABS)[number];
 
 /** その欄があるタブ。どのタブにもなければ undefined。 */
@@ -37,6 +38,8 @@ function tabOf(field: string): Tab | undefined {
       return 'list';
     case 'restrictions':
       return 'restrictions';
+    case 'edit':
+      return 'edit';
     default:
       return undefined;
   }
@@ -135,6 +138,7 @@ function Editor({ item }: { item: ScreenItem }) {
           { key: 'columns', name: '列', content: <ColumnsTab value={value} change={change} /> },
           { key: 'list', name: '一覧', content: <ListTab value={value} change={change} /> },
           { key: 'restrictions', name: '列と行の制限', content: <RestrictionsTab value={value} change={change} /> },
+          { key: 'edit', name: '編集', content: <EditTab value={value} change={change} onError={form.fail} /> },
         ].map((x) => ({ ...x, key: x.key as Tab, hasError: Object.keys(errors).some((name) => tabOf(name) === x.key) }))}
       />
     </SettingsForm>

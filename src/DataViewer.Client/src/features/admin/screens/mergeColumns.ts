@@ -1,4 +1,5 @@
 import {
+  editOf,
   aggregatesFor,
   hasFilterMarker,
   type ColumnType,
@@ -83,6 +84,8 @@ export function mergeColumns(
         filterExpression: null,
         options: null,
         aggregate: null,
+        editable: true,
+        validation: null,
       };
     }),
   ];
@@ -100,11 +103,14 @@ const keepOnly = (names: string[]) => (list: string[]) => list.filter((x) => nam
 
 /** なくなった列や、並べ替えできなくなった列を、並び順と制限から外す。 */
 export function withoutLostColumns(
-  { initialSort, restrictions }: ScreenConfig,
+  config: ScreenConfig,
   columns: ScreenColumn[],
-): Pick<ScreenConfig, 'initialSort' | 'restrictions'> {
+): Pick<ScreenConfig, 'initialSort' | 'restrictions' | 'edit'> {
+  const { initialSort, restrictions } = config;
   const keep = keepOnly(columns.map((x) => x.name));
+  const edit = editOf(config);
   return {
+    edit: edit.versionColumn && !columns.some((x) => x.name === edit.versionColumn) ? { ...edit, versionColumn: null } : edit,
     initialSort: initialSort.filter((x) => columns.some((c) => c.name === x.column && c.sortable)),
     restrictions: restrictions.map((x) => ({
       ...x,

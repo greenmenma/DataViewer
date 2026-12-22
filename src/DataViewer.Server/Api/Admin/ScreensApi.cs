@@ -45,6 +45,7 @@ public static class ScreensApi
         });
 
         group.MapPost("/preview", PreviewAsync);
+        group.MapPost("/update-plan", UpdatePlanAsync);
     }
 
     private static async Task<IResult> SaveAsync(
@@ -53,7 +54,8 @@ public static class ScreensApi
         var services = context.RequestServices;
         var store = services.GetRequiredService<IConfigStore>();
         var snapshot = await store.GetSnapshotAsync(ct);
-        var config = input with { Name = input.Name.Trim(), Path = MenuPath.Normalize(input.Path) };
+        // 更新方法の判定はサーバーで行い、画面から送られたものは使わない
+        var config = input with { Name = input.Name.Trim(), Path = MenuPath.Normalize(input.Path), Edit = input.Edit with { Plan = null } };
         // 時間のかかる確認の前に、すぐ分かる誤りと競合を知らせる
         if ((snapshot.Find<ScreenConfig>(ConfigType.Screen, id)?.Version ?? 0) != version)
         {
@@ -121,7 +123,46 @@ public static class ScreensApi
         }
 
         var types = result.Columns.DistinctBy(x => x.Name).ToDictionary(x => x.Name, x => x.DbType);
-        return config with { Columns = [.. config.Columns.Select(x => x with { DbType = types.GetValueOrDefault(x.Name, x.DbType!) })] };
+        config = config with { Columns = [.. config.Columns.Select(x => x with { DbType = types.GetValueOrDefault(x.Name, x.DbType!) })] };
+        if (!config.Edit.Enabled)
+        {
+            return config;
+        }
+
+        var services = context.RequestServices;
+        var plan = await UpdatePlanning.PlanAsync(
+            view with { Config = config, Columns = config.Columns }, Today(snapshot, context), database,
+            services.GetRequiredService<IExternalDatabase>(), ct);
+        return plan.CanEdit
+            ? config with { Edit = config.Edit with { Plan = plan } }
+            : throw new ConfigValidationException([new("edit.mode", $"編集を許可できません。{string.Join(" ", plan.Reasons)}")]);
+    }
+
+    /// <summary>編集を許可したときの更新方法と、生成する SQL を調べる。</summary>
+    private static async Task<IResult> UpdatePlanAsync(
+        ScreenConfig config, IConfigStore store, IScreenDatabase database, IExternalDatabase external, HttpContext context,
+        CancellationToken ct)
+    {
+        var snapshot = await store.GetSnapshotAsync(ct);
+        if (snapshot.Find<ConnectionConfig>(ConfigType.Connection, config.ConnectionId) is null)
+        {
+            throw new ConfigValidationException([new("connectionId", "接続を選んでください。")]);
+        }
+
+        var view = ViewOf(config, snapshot, context);
+        try
+        {
+            var plan = await UpdatePlanning.PlanAsync(view, Today(snapshot, context), database, external, ct);
+            return Results.Ok(new { plan, sql = UpdatePlanning.Sql(view, plan, Today(snapshot, context)) });
+        }
+        catch (ExternalDatabaseException ex)
+        {
+            return ApiProblems.Create(StatusCodes.Status502BadGateway, ApiProblems.ExternalUnavailable, ex.Message);
+        }
+        catch (QueryTimeoutException ex)
+        {
+            return ApiProblems.Create(StatusCodes.Status504GatewayTimeout, ApiProblems.QueryTimeout, ex.Message);
+        }
     }
 
     private static async Task CheckOptionsAsync(
