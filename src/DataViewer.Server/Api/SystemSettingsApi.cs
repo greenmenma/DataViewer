@@ -25,7 +25,8 @@ public static class SystemSettingsApi
             var value = new SystemSettings(
                 body.Value?.SystemName?.Trim() ?? "",
                 body.Value?.ShowConfidential ?? true,
-                body.Value?.ConfidentialText?.Trim()!);
+                body.Value?.ConfidentialText?.Trim()!,
+                body.Value?.TimeZone ?? SystemSettings.DefaultTimeZone);
             if (Validate(value, body.Version) is { } error)
             {
                 throw new ConfigValidationException([error]);
@@ -43,6 +44,7 @@ public static class SystemSettingsApi
             { ConfidentialText: null or { Length: > ConfidentialTextMaxLength } }
                 => new("confidentialText", $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。"),
             { ShowConfidential: true, ConfidentialText.Length: 0 } => new("confidentialText", "機密表示の文字を入力してください。"),
+            _ when !TimeZoneInfo.TryFindSystemTimeZoneById(value.TimeZone, out var _) => new("timeZone", "地域を一覧から選んでください。"),
             _ when version < 0 => new("version", "版番号が正しくありません。画面を開き直してください。"),
             _ => null,
         };

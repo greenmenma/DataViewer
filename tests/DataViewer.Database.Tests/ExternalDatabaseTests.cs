@@ -24,8 +24,9 @@ public sealed class SqlServerFixture : DatabaseFixture
 
     protected override string TextPrefix => "N";
 
-    protected override string FilterCasesTable
-        => "CREATE TABLE FILTER_CASES (ID decimal(9), T nvarchar(100), C CHAR(10), N decimal(12, 2), BIG decimal(38), D date, TS datetime2, B bit)";
+    protected override ColumnTypes Types { get; } = new("decimal", "date", "datetime2", "bit", "nvarchar(100)", "nvarchar(100)");
+
+    protected override string LargeNumbersSql => "SELECT TOP 100000 ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) N FROM sys.all_columns a, sys.all_columns b";
 
     protected override string Timestamp(string value) => $"'{value}'";
 
@@ -46,8 +47,9 @@ public class OracleFixture : DatabaseFixture
 {
     public override string SlowSql => "SELECT COUNT(*) FROM ALL_OBJECTS a, ALL_OBJECTS b, ALL_OBJECTS c";
 
-    protected override string FilterCasesTable
-        => "CREATE TABLE FILTER_CASES (ID NUMBER(9), T VARCHAR2(100), C CHAR(10), N NUMBER(12, 2), BIG NUMBER(38), D DATE, TS TIMESTAMP(9), B NUMBER(1))";
+    protected override ColumnTypes Types { get; } = new("NUMBER", "DATE", "TIMESTAMP(9)", "NUMBER(1)", "VARCHAR2(100)", "NVARCHAR2(100)");
+
+    protected override string LargeNumbersSql => "SELECT LEVEL N FROM DUAL CONNECT BY LEVEL <= 100000";
 
     protected override IContainer? Build()
         => new OracleBuilder("gvenzl/oracle-free:23-slim-faststart")
@@ -92,8 +94,9 @@ public sealed class PostgreSqlFixture : DatabaseFixture
     protected override string[] ExtraSql =>
         ["CREATE FUNCTION write_user() RETURNS int LANGUAGE sql AS $$ INSERT INTO APP_USERS VALUES ('U9', 'x', 'x') RETURNING 1 $$"];
 
-    protected override string FilterCasesTable
-        => "CREATE TABLE FILTER_CASES (ID numeric(9), T varchar(100), C CHAR(10), N numeric(12, 2), BIG numeric(38), D date, TS timestamp, B boolean)";
+    protected override ColumnTypes Types { get; } = new("numeric", "date", "timestamp", "boolean", "varchar(100)", "varchar(100)");
+
+    protected override string LargeNumbersSql => "SELECT generate_series(1, 100000) N";
 
     protected override string Boolean(bool value) => value ? "TRUE" : "FALSE";
 

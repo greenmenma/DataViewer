@@ -10,7 +10,7 @@ public sealed record UserSourceResult(
     IReadOnlyList<string> Columns, IReadOnlyDictionary<string, string?> Values, bool IsFound, string? Error);
 
 /// <summary>外部 DB からユーザーの属性を取得する。失敗は例外にせず、結果に含める。</summary>
-public sealed class UserProfileLoader(IExternalDatabase database, TimeProvider time)
+public sealed class UserProfileLoader(IExternalDatabase database, DateOnly today)
 {
     /// <param name="ct">時間切れを含む。中止されたら、残りは取得できなかったものとして扱う。</param>
     public async Task<UserProfile> LoadAsync(string userId, UserSourceConfig config, CancellationToken ct)
@@ -53,7 +53,7 @@ public sealed class UserProfileLoader(IExternalDatabase database, TimeProvider t
                 new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
                     [UserAttributes.UserId] = userId,
-                    [UserAttributes.Today] = time.GetLocalNow().Date,
+                    [UserAttributes.Today] = today.ToDateTime(TimeOnly.MinValue),
                 },
                 maxRows: 1,
                 ct);

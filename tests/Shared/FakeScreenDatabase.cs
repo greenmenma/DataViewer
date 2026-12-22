@@ -1,0 +1,24 @@
+using System.Collections.Concurrent;
+using DataViewer.Core.Queries;
+
+namespace DataViewer.Tests.Shared;
+
+/// <summary>検索画面の問い合わせの代用品。渡された SQL を記録し、決めた結果を返す。</summary>
+public sealed class FakeScreenDatabase : IScreenDatabase
+{
+    public ConcurrentQueue<SqlStatement> Statements { get; } = new();
+
+    public Func<SqlStatement, CancellationToken, Task<ScreenResult>> OnExecute { get; set; }
+        = (_, _) => Task.FromResult(new ScreenResult([], []));
+
+    public Task<ScreenResult> ExecuteAsync(
+        string connectionId, SqlStatement statement, int timeoutSeconds, bool withKeyInfo, CancellationToken ct)
+    {
+        Statements.Enqueue(statement);
+        return OnExecute(statement, ct);
+    }
+
+    /// <param name="columns">「名前:DB の型」の形。</param>
+    public static ScreenResult Rows(string[] columns, params string?[][] rows)
+        => new([.. columns.Select(x => x.Split(':')).Select(x => new ScreenResultColumn(x[0], x[1], true, false))], rows);
+}

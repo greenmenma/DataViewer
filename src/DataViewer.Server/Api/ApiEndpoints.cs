@@ -13,6 +13,7 @@ public static class ApiEndpoints
         SessionApi.Map(api);
         PagesApi.Map(api);
         IconsApi.Map(api);
+        ScreensApi.Map(api);
 
         // 管理者かどうかは AccessGate で確かめている
         var admin = api.MapGroup("/admin");

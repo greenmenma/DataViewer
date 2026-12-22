@@ -145,6 +145,11 @@ public static class DbTypeName
     /// <summary>「VARCHAR2(10)」を「varchar2」にする。</summary>
     public static string? BaseOf(string? dbType) => dbType?.Split('(')[0].Trim().ToLowerInvariant();
 
+    /// <summary>時差を持つ日時の型。地域の時刻に直すと、夏時間の切り替わりで順番が入れ替わることがある。</summary>
+    public static bool HasOffset(string? dbType)
+        => BaseOf(dbType) is "datetimeoffset" or "timestamptz" or "timestampltz" or "timestamp with time zone"
+            or "timestamp with local time zone";
+
     /// <summary>長さに足りない分を空白で埋める型。</summary>
     public static bool IsFixedText(string? dbType) => BaseOf(dbType) is { } name && FixedText.Contains(name);
 

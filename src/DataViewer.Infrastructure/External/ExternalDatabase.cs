@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Settings;
 
 namespace DataViewer.Infrastructure.External;
 
@@ -23,7 +24,7 @@ public sealed class ExternalDatabase(IConfigStore store, ConnectionSecrets secre
     {
         var snapshot = _snapshot ?? await store.GetSnapshotAsync(ct);
         var config = ConnectionRunner.Find(snapshot, connectionId);
-        var timeZone = ConnectionRunner.TimeZoneOf(snapshot);
+        var timeZone = snapshot.GetTimeZone();
         var template = SqlTemplate.Parse(sql, config.Provider);
         template.EnsureParameters(parameters);
 

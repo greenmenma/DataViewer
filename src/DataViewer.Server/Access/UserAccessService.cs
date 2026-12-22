@@ -1,6 +1,7 @@
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Settings;
 
 namespace DataViewer.Server.Access;
 
@@ -65,8 +66,9 @@ public sealed class UserAccessService(
         var sources = snapshot.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value ?? UserSourceConfig.Empty;
         // 保存する前の接続でも、その接続先に問い合わせて判定する
         var target = database.With(snapshot);
-        var profile = await new UserProfileLoader(target, time).LoadAsync(userId, sources, linked.Token);
-        var groups = await new GroupResolver(target, time).ResolveAsync(
+        var today = snapshot.GetToday(time);
+        var profile = await new UserProfileLoader(target, today).LoadAsync(userId, sources, linked.Token);
+        var groups = await new GroupResolver(target, today).ResolveAsync(
             profile, snapshot.All<GroupConfig>(ConfigType.Group).ToDictionary(x => x.Key, x => x.Value.Value), linked.Token);
         ct.ThrowIfCancellationRequested();
         return new UserAccess(profile, groups, snapshot, administrators.Contains(userId));

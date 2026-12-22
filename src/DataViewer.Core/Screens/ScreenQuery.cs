@@ -20,6 +20,24 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
     public IReadOnlyList<string> SelectedColumns(IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort)
         => [.. columns.Concat(FullSort(sort).Select(x => x.Column)).Distinct(StringComparer.Ordinal)];
 
+    /// <summary>
+    /// 読み終えた行の値を、続きの条件に使えるか。画面での型と DB の型が食い違う列では、
+    /// 並び順の規則が文字にした値と合わないことがあるため使わない。
+    /// </summary>
+    /// <param name="dbTypes">SelectedColumns と同じ順の、DB から返った型の名前。</param>
+    public bool CanContinue(IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort, IReadOnlyList<string> dbTypes)
+    {
+        var selected = SelectedColumns(columns, sort).ToList();
+        return view.Config.Source.KeyColumns.Count > 0 && FullSort(sort).All(x =>
+        {
+            var column = AnyColumn(x.Column);
+            var dbType = dbTypes[selected.IndexOf(x.Column)];
+            return DbTypeName.IsText(dbType) == (column.Type == ColumnType.Text)
+                && (column.Type != ColumnType.Text || DbTypeName.IsText(column.DbType))
+                && !DbTypeName.HasOffset(dbType);
+        });
+    }
+
     /// <param name="after">この位置の次から取る。指定したら offset は 0 にする。</param>
     public SqlStatement Rows(
         IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort, int offset, int limit, CursorPosition? after)

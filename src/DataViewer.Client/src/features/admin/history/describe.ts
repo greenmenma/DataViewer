@@ -11,6 +11,7 @@ const NAMES: Record<string, string> = {
   systemName: 'システム名',
   showConfidential: '機密表示',
   confidentialText: '機密表示の文字',
+  timeZone: '地域',
   provider: '種類',
   host: 'サーバー',
   port: 'ポート',

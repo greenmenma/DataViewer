@@ -1,7 +1,6 @@
 using System.Data.Common;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
-using DataViewer.Core.Settings;
 
 namespace DataViewer.Infrastructure.External;
 
@@ -21,9 +20,6 @@ internal static class ConnectionRunner
     public static ConnectionConfig Find(ConfigSnapshot snapshot, string connectionId)
         => snapshot.Find<ConnectionConfig>(ConfigType.Connection, connectionId)?.Value
             ?? throw new ExternalDatabaseException("接続の設定が見つかりません。");
-
-    public static TimeZoneInfo TimeZoneOf(ConfigSnapshot snapshot)
-        => (snapshot.Find<SystemSettings>(ConfigType.AppSetting, SystemSettings.Key)?.Value ?? new()).FindTimeZone();
 
     /// <exception cref="Failure">失敗した。文言に接続文字列とパスワードを含めない。</exception>
     public static async Task<T> RunAsync<T>(

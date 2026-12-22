@@ -8,7 +8,7 @@ afterEach(closeApp);
 
 /** 版番号を確かめる、実際と同じ動きのサーバー。 */
 function openSystem(put?: (body: { version: number }) => unknown) {
-  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential' }, version: 1 };
+  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo' }, version: 1 };
   return {
     ...openApp('/admin/system', {
       'GET /api/session': () => ({ ...session, ...stored.value }),
@@ -55,6 +55,18 @@ it('保存に成功すると通知し、変更なしの状態に戻る', async (
   expect(screen.queryByText('未保存の変更があります')).toBeNull();
   expect(screen.getByLabelText('システム名')).toHaveValue('新しい名前');
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+});
+
+it('「今日」を決める地域を選べる', async () => {
+  const app = openSystem();
+  const select = await screen.findByLabelText('地域');
+  expect(select).toHaveValue('Asia/Tokyo');
+
+  await userEvent.selectOptions(select, 'America/New_York');
+  await save();
+
+  await screen.findByText('保存しました');
+  expect(app.of(`PUT ${PATH}`)[0]?.body).toMatchObject({ value: { timeZone: 'America/New_York' } });
 });
 
 it('変更があるときに移動しようとすると確認する', async () => {

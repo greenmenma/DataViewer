@@ -9,9 +9,12 @@ interface SystemSettings {
   systemName: string;
   showConfidential: boolean;
   confidentialText: string;
+  timeZone: string;
 }
 
 const PATH = 'settings/system';
+
+const TIME_ZONES = Intl.supportedValuesOf('timeZone');
 
 export function SystemPage() {
   return <Loaded query={useAdminQuery<Versioned<SystemSettings>>(PATH)}>{(source) => <Editor source={source} />}</Loaded>;
@@ -51,6 +54,13 @@ function Editor({ source }: { source: Versioned<SystemSettings> }) {
           value={value.confidentialText}
           onChange={(e) => change({ confidentialText: e.target.value })}
         />
+      </Field>
+      <Field name="timeZone" label="地域" required hint="「今日」や「今週」の条件と、時差のある日時の表示に使います。">
+        <select className="input" value={value.timeZone} onChange={(e) => change({ timeZone: e.target.value })}>
+          {(TIME_ZONES.includes(value.timeZone) ? TIME_ZONES : [value.timeZone, ...TIME_ZONES]).map((x) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
       </Field>
     </SettingsForm>
   );

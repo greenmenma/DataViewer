@@ -31,7 +31,7 @@ public sealed class GroupResolverTests
     {
         var profile = new UserProfile("U1", "佐藤", "営業部",
             new Dictionary<string, string?> { ["userId"] = "U1", ["department"] = "営業部" }, isComplete);
-        var result = await new GroupResolver(_database, TimeProvider.System).ResolveAsync(profile, groups, Ct);
+        var result = await new GroupResolver(_database, new DateOnly(2026, 12, 22)).ResolveAsync(profile, groups, Ct);
         return result.ToDictionary(x => x.GroupId, x => x.State);
     }
 

@@ -1,6 +1,7 @@
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Settings;
 
 namespace DataViewer.Server.Api.Admin;
 
@@ -31,14 +32,15 @@ public static class UserSourceApi
             UserSourcePreviewInput body, IConfigStore store, ConfigWriter writer, IExternalDatabase database, TimeProvider time,
             CancellationToken ct) =>
         {
-            Check(body.Config, await store.GetSnapshotAsync(ct));
+            var snapshot = await store.GetSnapshotAsync(ct);
+            Check(body.Config, snapshot);
             var userId = writer.NormalizeUserId(body.UserId);
             if (userId.Length == 0)
             {
                 throw new ConfigValidationException([new("userId", "確認するユーザー ID を入力してください。")]);
             }
 
-            var sources = await new UserProfileLoader(database, time).LoadSourcesAsync(userId, body.Config, ct);
+            var sources = await new UserProfileLoader(database, snapshot.GetToday(time)).LoadSourcesAsync(userId, body.Config, ct);
             var profile = UserProfileLoader.Combine(userId, sources);
             return new
             {

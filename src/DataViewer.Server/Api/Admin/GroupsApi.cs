@@ -1,6 +1,7 @@
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Settings;
 
 namespace DataViewer.Server.Api.Admin;
 
@@ -81,6 +82,7 @@ public static class GroupsApi
     {
         const string temporaryId = "(preview)";
         var snapshot = await store.GetSnapshotAsync(ct);
+        var today = snapshot.GetToday(time);
         var value = Normalize(body.Value, writer);
         Check(value, snapshot);
 
@@ -98,8 +100,8 @@ public static class GroupsApi
         if (userId.Length > 0)
         {
             var source = snapshot.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value ?? UserSourceConfig.Empty;
-            var profile = await new UserProfileLoader(database, time).LoadAsync(userId, source, ct);
-            var membership = (await new GroupResolver(database, time).ResolveAsync(profile, groups, ct)).Single(x => x.GroupId == id);
+            var profile = await new UserProfileLoader(database, today).LoadAsync(userId, source, ct);
+            var membership = (await new GroupResolver(database, today).ResolveAsync(profile, groups, ct)).Single(x => x.GroupId == id);
             user = new { userId, membership.State, membership.Reason };
         }
 
@@ -161,7 +163,7 @@ public static class GroupsApi
             [UserAttributes.UserId] = userId,
             [UserAttributes.DisplayName] = "",
             [UserAttributes.Department] = "",
-            [UserAttributes.Today] = time.GetLocalNow().Date,
+            [UserAttributes.Today] = today.ToDateTime(TimeOnly.MinValue),
         };
     }
 }

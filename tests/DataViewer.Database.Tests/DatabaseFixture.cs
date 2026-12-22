@@ -4,6 +4,7 @@ using DataViewer.Core.Queries;
 using DataViewer.Infrastructure.External;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DataViewer.Database.Tests;
@@ -50,8 +51,11 @@ public abstract class DatabaseFixture : IAsyncLifetime
     /// <summary>前回の表が残っている DB で、作り直せるようにする。</summary>
     protected virtual string[] CleanUpSql => [];
 
-    /// <summary>検索条件のテストで使う表を作る SQL。</summary>
-    protected abstract string FilterCasesTable { get; }
+    /// <summary>テスト用の表で使う型の名前。</summary>
+    protected abstract ColumnTypes Types { get; }
+
+    /// <summary>1 から 100,000 までの番号 N を返す SELECT 文。</summary>
+    protected abstract string LargeNumbersSql { get; }
 
     /// <summary>日時のリテラル。</summary>
     protected virtual string Timestamp(string value) => $"TIMESTAMP '{value.Replace('T', ' ')}'";
@@ -94,9 +98,9 @@ public abstract class DatabaseFixture : IAsyncLifetime
     public ExternalDatabase CreateDatabase()
         => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", Config, 0).ToDocument(1)])), _secrets);
 
-    public ScreenDatabase CreateScreenDatabase()
+    public ScreenDatabase CreateScreenDatabase(ILogger<ScreenDatabase>? logger = null)
         => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", Config, 0).ToDocument(1)])), _secrets,
-            NullLogger<ScreenDatabase>.Instance);
+            logger ?? NullLogger<ScreenDatabase>.Instance);
 
     /// <summary>表を作るなど、結果を返さない SQL を実行する。</summary>
     public async Task ExecuteAsync(params IEnumerable<string> statements)
@@ -132,7 +136,15 @@ public abstract class DatabaseFixture : IAsyncLifetime
             $"INSERT INTO APP_USERS VALUES ('U1', {TextPrefix}'佐藤 健', {TextPrefix}'営業部')",
             $"INSERT INTO APP_USERS VALUES ('U2', {TextPrefix}'髙橋 蓮', NULL)",
             $"INSERT INTO APP_USERS VALUES ('U3', {TextPrefix}'田中 美咲', {TextPrefix}'営業部')",
-        }.Concat(ExtraSql).Append(FilterCasesTable).Concat(FilterCases.Rows.Select(ToInsert)));
+        }.Concat(ExtraSql)
+            .Append($"CREATE TABLE FILTER_CASES (ID {Types.Number}(9), T {Types.Text}, C CHAR(10), N {Types.Number}(12, 2), "
+                + $"BIG {Types.Number}(38), D {Types.Date}, TS {Types.Timestamp}, B {Types.Boolean})")
+            .Concat(FilterCases.Rows.Select(ToInsert))
+            .Append($"CREATE TABLE PAGING_CASES (CODE VARCHAR(20), T {Types.NationalText}, V VARCHAR(100), N {Types.Number}(9, 2), "
+                + $"BIG {Types.Number}(38), TS {Types.Timestamp}, C CHAR(10))")
+            .Concat(PagingCases.Rows.Select(ToInsert))
+            .Append($"CREATE TABLE LARGE_CASES (ID INT, NAME {Types.NationalText}, PRICE INT)")
+            .Append($"INSERT INTO LARGE_CASES SELECT N, {TextPrefix}'品名', 100000 + (CASE WHEN N <= 50000 THEN 1 ELSE 0 END) FROM ({LargeNumbersSql}) x"));
     }
 
     private string ToInsert(FilterCaseRow x)
@@ -142,6 +154,15 @@ public abstract class DatabaseFixture : IAsyncLifetime
             + $"{(x.Time is null ? "NULL" : Date(x.Time[..10]))}, {(x.Time is null ? "NULL" : Timestamp(x.Time))}, "
             + $"{(x.Flag is { } flag ? Boolean(flag) : "NULL")})";
     }
+
+    private string ToInsert(PagingCaseRow x)
+    {
+        string Text(string? value, string prefix = "") => value is null ? "NULL" : $"{prefix}'{value}'";
+        return $"INSERT INTO PAGING_CASES VALUES ('{x.Code}', {Text(x.Text, TextPrefix)}, {Text(x.Ascii)}, {x.Number ?? "NULL"}, "
+            + $"{x.Big ?? "NULL"}, {(x.Time is null ? "NULL" : Timestamp(x.Time))}, {Text(x.Fixed)})";
+    }
+
+    protected sealed record ColumnTypes(string Number, string Date, string Timestamp, string Boolean, string Text, string NationalText);
 
     private sealed class FixedStore(ConfigSnapshot snapshot) : IConfigStore
     {

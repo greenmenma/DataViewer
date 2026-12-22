@@ -8,10 +8,15 @@ public static class ApiProblems
     public const string AccessDenied = "system_access_denied";
     public const string AdminRequired = "admin_required";
     public const string CsrfInvalid = "csrf_invalid";
+    public const string CursorInvalid = "cursor_invalid";
+    public const string ExternalUnavailable = "external_unavailable";
     public const string InUseCode = "in_use";
     public const string PageNotFound = "page_not_found";
     public const string PermissionDenied = "permission_denied";
     public const string NotFoundCode = "not_found";
+    public const string QueryFailed = "query_failed";
+    public const string QueryTimeout = "query_timeout";
+    public const string ScreenChanged = "screen_changed";
     public const string SelfLockout = "self_lockout";
     public const string SettingsConflict = "settings_conflict";
     public const string ValidationFailed = "validation_failed";

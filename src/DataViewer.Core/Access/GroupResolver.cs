@@ -4,7 +4,7 @@ using DataViewer.Core.Queries;
 namespace DataViewer.Core.Access;
 
 /// <summary>1 人が所属するグループを決める。問い合わせの失敗は例外にせず「不明」とする。</summary>
-public sealed class GroupResolver(IExternalDatabase database, TimeProvider time)
+public sealed class GroupResolver(IExternalDatabase database, DateOnly today)
 {
     /// <summary>SQL で一覧を返す規則の上限。これより多いと判定できない。</summary>
     public const int MaxListedUsers = 100_000;
@@ -141,7 +141,7 @@ public sealed class GroupResolver(IExternalDatabase database, TimeProvider time)
         var parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             [UserAttributes.UserId] = profile.UserId,
-            [UserAttributes.Today] = time.GetLocalNow().Date,
+            [UserAttributes.Today] = today.ToDateTime(TimeOnly.MinValue),
         };
         if (profile.IsComplete)
         {

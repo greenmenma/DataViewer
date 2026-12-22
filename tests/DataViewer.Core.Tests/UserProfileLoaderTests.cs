@@ -13,7 +13,7 @@ public sealed class UserProfileLoaderTests
         => new("c", $"SELECT * FROM {table} WHERE ID = :userId", mapping.ToDictionary(x => x.Column, x => x.Attribute));
 
     private Task<UserProfile> LoadAsync(params UserSourceItem[] items)
-        => new UserProfileLoader(_database, TimeProvider.System).LoadAsync("U1", new UserSourceConfig(items), Ct);
+        => new UserProfileLoader(_database, new DateOnly(2026, 12, 22)).LoadAsync("U1", new UserSourceConfig(items), Ct);
 
     [Fact]
     public async Task 上の取得元の値を優先する()

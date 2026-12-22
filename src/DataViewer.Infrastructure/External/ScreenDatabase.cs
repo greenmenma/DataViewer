@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Diagnostics;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Settings;
 using Microsoft.Extensions.Logging;
 
 namespace DataViewer.Infrastructure.External;
@@ -14,7 +15,7 @@ public sealed partial class ScreenDatabase(IConfigStore store, ConnectionSecrets
     {
         var snapshot = await store.GetSnapshotAsync(ct);
         var config = ConnectionRunner.Find(snapshot, connectionId);
-        var timeZone = ConnectionRunner.TimeZoneOf(snapshot);
+        var timeZone = snapshot.GetTimeZone();
         var watch = Stopwatch.StartNew();
         try
         {

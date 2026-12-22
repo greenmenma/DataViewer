@@ -1,0 +1,304 @@
+using System.Net;
+using System.Text.Json;
+using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Queries;
+using DataViewer.Core.Screens;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DataViewer.Integration.Tests;
+
+public sealed class ScreensApiTests : IDisposable
+{
+    private const string Url = "/api/screens/s1";
+
+    private static readonly object ByName = new { column = "NAME", direction = "asc" };
+
+    private static readonly Resource Screen = new(ResourceType.Screen, "s1");
+
+    private readonly FakeScreenDatabase _database = new()
+    {
+        OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(
+            ["NAME:nvarchar", "ID:int"], ["あ", "1"], ["い", "2"], ["う", "3"])),
+    };
+
+    private readonly FakeExternalDatabase _options = new()
+    {
+        OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], ["1", "東京"], ["2", null])),
+    };
+
+    private readonly TestApp _app;
+
+    public ScreensApiTests() => _app = CreateApp("U1");
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _app.Dispose();
+
+    private TestApp CreateApp(string userId) => TestApp.SignedInAs(userId, "admin", x =>
+    {
+        x.AddSingleton<IScreenDatabase>(_database);
+        x.AddSingleton<IExternalDatabase>(_options);
+    });
+
+    private static ScreenConfig Config() => new(
+        "受注一覧", "/orders", "c", new(SourceMode.Sql, Sql: "SELECT * FROM SECRET_TABLE", KeyColumns: ["ID"]),
+        [
+            new("ID", "番号", ColumnType.Number, "int", Aggregate: Aggregate.Sum),
+            new("NAME", "名前", ColumnType.Text, "nvarchar", FilterExpression: "t.INNER_NAME", Options: new([new("a", "A")])),
+            new("AREA", "地域", ColumnType.Text, "nvarchar", Sortable: false, Options: new(Sql: "SELECT V, L FROM AREAS")),
+        ], [new("NAME", SortDirection.Asc)], ShowTotals: true);
+
+    private static Task SaveAsync(TestApp app, params ConfigChange[] changes)
+        => app.Services.GetRequiredService<IConfigStore>().ApplyAsync(changes, "admin", Ct);
+
+    /// <summary>U1 と U2 に閲覧を許可した検索画面を用意する。</summary>
+    private static Task SetUpAsync(TestApp app, bool canView = true)
+    {
+        Subject[] users = [new(SubjectType.User, "U1"), new(SubjectType.User, "U2")];
+        return SaveAsync(app,
+            new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id, new AccessRulesConfig([.. users.Select(x => new AccessRule(x, Effect.Allow))]), 0),
+            new SaveConfig(ConfigType.Connection, "c", new ConnectionConfig("基幹DB", DatabaseProvider.SqlServer, "db-host", null, "D", false, false, new("reader", null), null), 0),
+            new SaveConfig(ConfigType.Screen, "s1", Config(), 0),
+            new SaveConfig(ConfigType.Permissions, Screen.Key,
+                new PermissionsConfig([.. users.SelectMany(x => new PermissionEntry[]
+                {
+                    new(x, Right.View, canView ? Effect.Allow : Effect.Deny), new(x, Right.Export, Effect.Allow),
+                })]), 0));
+    }
+
+    private static object Rows(int limit = 2, string? after = null, object? filter = null, object[]? sort = null, string[]? columns = null, int offset = 0)
+        => new { filter, sort = sort ?? [ByName], columns = columns ?? ["NAME"], offset, limit, after };
+
+    private static object When(string column, string op, params string[] values) => new { kind = "condition", column, @operator = op, values };
+
+    private static async Task<string?> CodeAsync(HttpResponseMessage response)
+        => (await response.ReadJsonAsync()).GetProperty("code").GetString();
+
+    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, object body)
+        => client.SendWithTokenAsync(HttpMethod.Post, $"{Url}/{path}", body);
+
+    [Fact]
+    public async Task 閲覧できない人には定義も行も返さない()
+    {
+        await SetUpAsync(_app, canView: false);
+        var client = _app.CreateClient();
+
+        foreach (var response in new[]
+        {
+            await client.GetAsync(Url, Ct), await client.GetAsync($"{Url}/options/AREA", Ct), await PostAsync(client, "rows", Rows()),
+            await PostAsync(client, "count", new { }), await PostAsync(client, "totals", new { }),
+        })
+        {
+            Assert.Equal((HttpStatusCode.Forbidden, "permission_denied"), (response.StatusCode, await CodeAsync(response)));
+        }
+
+        Assert.Empty(_database.Statements);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/screens/none", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 応答にSQLと接続の情報を含めない()
+    {
+        await SetUpAsync(_app);
+
+        var screen = await _app.CreateClient().GetJsonAsync(Url);
+
+        var text = screen.GetRawText();
+        Assert.All(["SECRET_TABLE", "INNER_NAME", "AREAS", "db-host", "reader", "nvarchar", "基幹DB"], x => Assert.DoesNotContain(x, text));
+        Assert.Equal(["ID", "NAME", "AREA"], screen.GetProperty("columns").EnumerateArray().Select(x => x.GetProperty("name").GetString()));
+        Assert.Equal("remote", screen.GetProperty("columns")[2].GetProperty("options").GetString());
+        Assert.Equal("A", screen.GetProperty("columns")[1].GetProperty("options")[0].GetProperty("label").GetString());
+        Assert.Equal(["view", "export"], screen.GetProperty("rights").EnumerateArray().Select(x => x.GetString()));
+        Assert.True(screen.GetProperty("hasKey").GetBoolean());
+        Assert.Equal("NAME", screen.GetProperty("initialSort")[0].GetProperty("column").GetString());
+    }
+
+    [Fact]
+    public async Task 一行多く取って続きの有無を決め_並べ替えだけの列は返さない()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+
+        var first = await (await PostAsync(client, "rows", Rows())).ReadJsonAsync();
+
+        Assert.Equal("[[\"あ\"],[\"い\"]]", JsonSerializer.Serialize(first.GetProperty("rows"), JavaScriptOptions));
+        Assert.True(first.GetProperty("hasMore").GetBoolean());
+        Assert.Equal("3", _database.Statements.Last().Parameters.Single(x => x.Name == "l").Value);
+
+        await PostAsync(client, "rows", Rows(after: first.GetProperty("nextAfter").GetString(), offset: 2));
+
+        var next = _database.Statements.Last();
+        Assert.Equal(["い", "2", "0"], next.Parameters.Where(x => x.Name is "k0" or "k1" or "o").Select(x => x.Value));
+
+        var all = await (await PostAsync(client, "rows", Rows(limit: 3))).ReadJsonAsync();
+        Assert.False(all.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, all.GetProperty("nextAfter").ValueKind);
+    }
+
+    private static readonly JsonSerializerOptions JavaScriptOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    [Fact]
+    public async Task キーが空の行からは位置を返さず行番号で続ける()
+    {
+        await SetUpAsync(_app);
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["NAME:nvarchar", "ID:int"], ["あ", null], ["い", "2"]));
+
+        var body = await (await PostAsync(_app.CreateClient(), "rows", Rows(limit: 1))).ReadJsonAsync();
+
+        Assert.True(body.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("nextAfter").ValueKind);
+    }
+
+    [Fact]
+    public async Task ほかの人や別の条件の位置は使えない()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+        var after = (await (await PostAsync(client, "rows", Rows())).ReadJsonAsync()).GetProperty("nextAfter").GetString()!;
+        Assert.DoesNotContain("い", after);
+
+        foreach (var body in new[]
+        {
+            Rows(after: "x"), Rows(after: after, filter: When("ID", "eq", "1")),
+            Rows(after: after, sort: [new { column = "NAME", direction = "desc" }]),
+        })
+        {
+            var response = await PostAsync(client, "rows", body);
+            Assert.Equal((HttpStatusCode.BadRequest, "cursor_invalid"), (response.StatusCode, await CodeAsync(response)));
+        }
+
+        var cursor = _app.Services.GetRequiredService<DataViewer.Server.Api.ScreenCursor>();
+        var position = new CursorPosition([new("い", "nvarchar")]);
+        var text = cursor.Protect("U1", "s1", "h", position);
+        Assert.Equal(position.Values, cursor.Unprotect("u1", "s1", "h", text)!.Values);
+        Assert.Null(cursor.Unprotect("U2", "s1", "h", text));
+        Assert.Null(cursor.Unprotect("U1", "s2", "h", text));
+
+        // 定義が変わったら、同じ条件でも使えない
+        await SaveAsync(_app, new SaveConfig(ConfigType.Screen, "s1", Config() with { Name = "変更後" }, 1));
+        Assert.Equal("cursor_invalid", await CodeAsync(await PostAsync(client, "rows", Rows(after: after))));
+    }
+
+    [Fact]
+    public async Task 知らない列を使うと画面の変更として知らせる()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+
+        foreach (var body in new[]
+        {
+            Rows(columns: ["SECRET"]), Rows(sort: [new { column = "SECRET", direction = "asc" }]),
+            Rows(sort: [new { column = "AREA", direction = "asc" }]), Rows(filter: When("SECRET", "isNull")),
+        })
+        {
+            var response = await PostAsync(client, "rows", body);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var text = await response.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("screen_changed", text);
+            Assert.DoesNotContain("SECRET", text);
+        }
+
+        Assert.Equal("screen_changed", await CodeAsync(await PostAsync(client, "count", new { filter = When("SECRET", "isNull") })));
+        Assert.Empty(_database.Statements);
+    }
+
+    [Fact]
+    public async Task 形の合わない要求は入力エラーになる()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+
+        foreach (var body in new[]
+        {
+            Rows(limit: 0), Rows(limit: 1001), Rows(offset: -1), Rows(columns: []), Rows(columns: ["ID", "ID"]),
+            Rows(sort: [ByName, ByName]), Rows(filter: When("ID", "eq", "abc")),
+        })
+        {
+            var response = await PostAsync(client, "rows", body);
+            Assert.Equal((HttpStatusCode.BadRequest, "validation_failed"), (response.StatusCode, await CodeAsync(response)));
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(client, "rows", new { columns = new[] { "ID" }, limit = 1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task 件数と合計を返す()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+        _database.OnExecute = (x, _) => Task.FromResult(FakeScreenDatabase.Rows(["ID:int"], ["12345678901234"]));
+
+        Assert.Equal(12345678901234, (await (await PostAsync(client, "count", new { })).ReadJsonAsync()).GetProperty("count").GetInt64());
+        var totals = (await (await PostAsync(client, "totals", new { })).ReadJsonAsync()).GetProperty("totals");
+        Assert.Equal("{\"ID\":\"12345678901234\"}", totals.GetRawText());
+    }
+
+    [Fact]
+    public async Task SQLの選択肢を返す()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+
+        Assert.Equal("""[{"value":"1","label":"東京"},{"value":"2","label":"2"}]""",
+            JsonSerializer.Serialize(await client.GetJsonAsync($"{Url}/options/AREA"), JavaScriptOptions));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{Url}/options/NAME", Ct)).StatusCode);
+
+        _options.OnQuery = (_, _, _) => throw new ExternalDatabaseException("DB からの応答：AREAS がない");
+        var response = await client.GetAsync($"{Url}/options/AREA", Ct);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.DoesNotContain("AREAS", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task 時間切れと接続不可とSQLの誤りを区別する()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+        foreach (var (error, status, code) in new (Exception, HttpStatusCode, string)[]
+        {
+            (new QueryTimeoutException("基幹DB"), HttpStatusCode.GatewayTimeout, "query_timeout"),
+            (new ExternalDatabaseException("reader でログインできません"), HttpStatusCode.BadGateway, "external_unavailable"),
+            (new QueryFailedException("SECRET_TABLE がありません"), HttpStatusCode.InternalServerError, "query_failed"),
+        })
+        {
+            _database.OnExecute = (_, _) => throw error;
+            var response = await PostAsync(client, "rows", Rows());
+            var problem = await response.ReadJsonAsync();
+            Assert.Equal((status, code), (response.StatusCode, problem.GetProperty("code").GetString()));
+            var detail = problem.GetProperty("detail").GetString()!;
+            Assert.DoesNotContain("SECRET_TABLE", detail);
+            Assert.DoesNotContain("reader", detail);
+            Assert.Contains(code == "query_failed" ? "問い合わせ番号" : "基幹DB", detail);
+        }
+    }
+
+    [Fact]
+    public async Task 接続が切れたら問い合わせを取り消す()
+    {
+        await SetUpAsync(_app);
+        var client = _app.CreateClient();
+        var started = new TaskCompletionSource();
+        var canceled = new TaskCompletionSource();
+        _database.OnExecute = async (_, ct) =>
+        {
+            ct.Register(canceled.SetResult);
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException();
+        };
+        var token = (await client.GetJsonAsync("/api/session")).GetProperty("csrfToken").GetString();
+        using var source = new CancellationTokenSource();
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{Url}/rows")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(Rows()), Headers = { { "X-CSRF-Token", token } },
+        };
+
+        var sending = client.SendAsync(request, source.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        await source.CancelAsync();
+
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+    }
+}

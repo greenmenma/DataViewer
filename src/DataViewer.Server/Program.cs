@@ -27,6 +27,8 @@ builder.Services.AddSingleton<IConfigValidator, PermissionValidator>();
 builder.Services.AddScoped<ConfigWriter>();
 builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
+builder.Services.AddSingleton<IScreenDatabase, ScreenDatabase>();
+builder.Services.AddSingleton<ScreenCursor>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
