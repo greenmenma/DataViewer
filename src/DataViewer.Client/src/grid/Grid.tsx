@@ -28,9 +28,24 @@ import {
   type PlacedColumn,
   type Viewport,
 } from './layout';
+import { CellEditor, type CommitMove } from './edit/CellEditor';
+import type { EditBuffer, RowEdit, RowId } from './edit/EditBuffer';
+import { cellError, normalizeInput, type ColumnValidation } from './edit/validation';
 import type { CellValue, RowSource } from './RowSource';
 import { TotalsRow, type GridTotal } from './TotalsRow';
 import type { GridColumn, SortKey } from './types';
+
+/** 一覧で編集するときに渡すもの。なければ参照のみ。 */
+export interface GridEditProps {
+  buffer: EditBuffer;
+  /** 既存の行で編集できる列。 */
+  editableColumns: ReadonlySet<string>;
+  /** 追加した行に入力できる列。 */
+  insertColumns: ReadonlySet<string>;
+  validation: Readonly<Record<string, ColumnValidation | null | undefined>>;
+  /** 読み込んだ行の番号から、行の名前を引く。まだなければ undefined。 */
+  rowIdOf: (row: number) => RowId | undefined;
+}
 
 /** 列の名前ごとの、値から表示名への対応。 */
 export type OptionLabels = Record<string, ReadonlyMap<string, string>>;
@@ -52,6 +67,7 @@ export interface GridProps {
   totals?: Record<string, GridTotal>;
   /** 変わったら先頭の行へ戻る。 */
   resetKey?: string;
+  edit?: GridEditProps;
 }
 
 const EMPTY: Viewport = { firstRow: 0, lastRow: 0, firstColumn: 0, lastColumn: 0, slots: 1 };
@@ -69,6 +85,21 @@ const isSame = (a: Viewport, b: Viewport) =>
   a.firstColumn === b.firstColumn &&
   a.lastColumn === b.lastColumn &&
   a.slots === b.slots;
+
+const NO_IDS: RowId[] = [];
+const NO_ERRORS: Readonly<Record<string, string>> = {};
+const subscribeNothing = () => () => {};
+const zero = () => 0;
+
+/** 行の状態とセルの状態を、読み上げの文にする。 */
+function describe(kind: RowEdit['kind'] | undefined, isChanged: boolean, error: string | undefined): string | undefined {
+  const parts = [
+    kind === 'insert' ? '追加する行' : kind === 'delete' ? '削除する行' : '',
+    isChanged ? '変更あり' : '',
+    error ?? '',
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join('、') : undefined;
+}
 
 const cellId = (gridId: string, { row, column }: CellPosition) => `${gridId}-${row}-${column}`;
 
@@ -89,13 +120,25 @@ export function Grid({
   optionLabels = NO_LABELS,
   totals,
   resetKey,
+  edit,
 }: GridProps) {
   const gridId = useId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [selected, setSelected] = useState<{ source: RowSource; row: number; name: string } | null>(null);
   const table = useColumnTable(columns, sort, onSortChange);
   const layout = useColumnLayout(table, columns);
-  const rowCount = useSyncExternalStore(source.subscribe, () => source.rowCount);
+  const sourceRows = useSyncExternalStore(source.subscribe, () => source.rowCount);
+  const buffer = edit?.buffer;
+  const editVersion = useSyncExternalStore(buffer?.subscribe ?? subscribeNothing, buffer?.getVersion ?? zero);
+  // 追加した行は先頭に並べる
+  const insertIds = useMemo(() => (buffer ? buffer.insertedIds() : NO_IDS), [buffer, editVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const extra = insertIds.length;
+  const rowCount = sourceRows + extra;
+  const emptyRow = useMemo(() => source.fields.map(() => null), [source]);
+  const valuesOf = (row: number) => (row < extra ? emptyRow : source.getRow(row - extra));
+  const idOf = (row: number) => (row < extra ? insertIds[row] : edit?.rowIdOf(row - extra));
+  const [editing, setEditing] = useState<{ row: number; name: string; text: string } | null>(null);
+  const [notice, setNotice] = useState({ text: '', count: 0 });
   const placed = useMemo(() => [...layout.pinned, ...layout.scrolling], [layout]);
   const widths = useMemo(() => widthsOf(layout), [layout]);
   const bottom = totals ? TOTALS_HEIGHT : 0;
@@ -112,8 +155,94 @@ export function Grid({
     return column < 0 ? null : { row: selected.row, column };
   }, [selected, source, placed, rowCount]);
 
-  const select = (position: CellPosition | null) =>
+  const select = (position: CellPosition | null) => {
+    setEditing(null);
     setSelected(position && { source, row: position.row, name: placed[position.column]!.column.name });
+  };
+  const isEditing = !!(editing && active && editing.row === active.row && editing.name === placed[active.column]?.column.name);
+
+  /** 読み込んだ値。控えにある変更は含めない。 */
+  const originalOf = (row: number, name: string): CellValue => {
+    if (row < extra) return null;
+    return source.getRow(row - extra)?.[source.fields.indexOf(name)] ?? null;
+  };
+  /** 画面に出す値。控えにあればそれ。 */
+  const currentOf = (row: number, name: string): CellValue => {
+    const id = idOf(row);
+    const change = id === undefined ? undefined : buffer?.rowOf(id)?.cells[name];
+    return change ? change.value : originalOf(row, name);
+  };
+  /** 編集できない理由。編集できるなら undefined。 */
+  const blockedReason = (row: number, name: string): string | undefined => {
+    const id = idOf(row);
+    if (!edit || id === undefined || !valuesOf(row)) return 'この行はまだ読み込んでいません。';
+    const kind = edit.buffer.rowOf(id)?.kind;
+    if (kind === 'delete') return '削除する行は編集できません。';
+    if (kind === 'insert') return edit.insertColumns.has(name) ? undefined : 'この列は、追加する行には入力できません。';
+    return edit.editableColumns.has(name) ? undefined : 'この列は編集できません。';
+  };
+  const announce = (text: string) => setNotice((x) => ({ text, count: x.count + 1 }));
+
+  /** 値を控えに書き、入力の検査の印を付ける。 */
+  const write = (row: number, column: GridColumn, value: string | null) => {
+    const id = idOf(row)!;
+    edit!.buffer.setCell(id, column.name, value, originalOf(row, column.name));
+    edit!.buffer.markCell(id, column.name, cellError(value, column.type, edit!.validation[column.name]));
+  };
+
+  /** 選んだセルの編集を始める。始められなければ理由を読み上げて false を返す。 */
+  const startEdit = (position: CellPosition, typed?: string): boolean => {
+    if (!edit || position.row === HEADER_ROW) return false;
+    const { column } = placed[position.column]!;
+    const reason = blockedReason(position.row, column.name);
+    if (reason) {
+      announce(reason);
+      return false;
+    }
+    if (column.type === 'boolean') {
+      // 文字を打っても変えない。Space と F2 で切り替える
+      if (typed !== undefined) return false;
+      write(position.row, column, currentOf(position.row, column.name) === 'true' ? 'false' : 'true');
+      return false;
+    }
+    const current = currentOf(position.row, column.name) ?? '';
+    const isText = column.type === 'text' || column.type === 'number';
+    setEditing({ row: position.row, name: column.name, text: typed !== undefined && isText && !optionLabels[column.name] ? typed : current });
+    return true;
+  };
+
+  const commit = (text: string, move: CommitMove) => {
+    if (!active || !editing) return;
+    const { column } = placed[active.column]!;
+    setEditing(null);
+    const value = optionLabels[column.name] ? (text === '' ? null : text) : normalizeInput(text, column.type);
+    if (value !== currentOf(active.row, column.name)) write(active.row, column, value);
+    if (move === 'down') {
+      const next = moveCell(active, { key: 'Enter', shiftKey: false, ctrlKey: false, metaKey: false }, { rowCount, columnCount: placed.length, pageRows: 1 });
+      if (next) {
+        select(next);
+        reveal(next);
+      }
+    } else if (move) {
+      const next = nextEditable(active, move === 'previous');
+      if (next) {
+        select(next);
+        reveal(next);
+      }
+    }
+  };
+
+  /** Tab で移る先の、編集できるセル。 */
+  const nextEditable = (from: CellPosition, isBackward: boolean): CellPosition | null => {
+    let position: CellPosition | null | undefined = from;
+    const key = { key: 'Tab', shiftKey: isBackward, ctrlKey: false, metaKey: false };
+    for (let i = 0; i < placed.length * 2; i++) {
+      position = moveCell(position, key, { rowCount, columnCount: placed.length, pageRows: 1 });
+      if (!position || position.row === HEADER_ROW) return null;
+      if (!blockedReason(position.row, placed[position.column]!.column.name)) return position;
+    }
+    return null;
+  };
 
   const bodyHeight = () => Math.max(0, scroller!.clientHeight - HEADER_HEIGHT - bottom);
 
@@ -159,6 +288,21 @@ export function Grid({
       reveal(next);
       return;
     }
+    if (edit && active.row !== HEADER_ROW && !event.ctrlKey && !event.metaKey) {
+      const isBoolean = column!.type === 'boolean';
+      if (event.key === 'F2' || (event.key === ' ' && isBoolean)) {
+        event.preventDefault();
+        startEdit(active);
+        return;
+      }
+      if (event.key === 'Delete') {
+        event.preventDefault();
+        const reason = blockedReason(active.row, column!.name);
+        if (reason) announce(reason);
+        else if (currentOf(active.row, column!.name) !== null) write(active.row, column!, null);
+        return;
+      }
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       select(null);
@@ -181,14 +325,17 @@ export function Grid({
   };
 
   const handleCopy = (event: ClipboardEvent) => {
-    if (!active) return;
+    // 編集中は、入力欄で選んだ文字をコピーする
+    if (!active || isEditing) return;
     const { column } = placed[active.column]!;
-    const values = source.getRow(active.row);
+    const id = active.row === HEADER_ROW ? undefined : idOf(active.row);
+    const change = id === undefined ? undefined : buffer?.rowOf(id)?.cells[column.name];
+    const values = active.row === HEADER_ROW ? undefined : valuesOf(active.row);
     if (active.row !== HEADER_ROW && !values) return;
     event.preventDefault();
     event.clipboardData.setData(
       'text/plain',
-      values ? textOf(values[source.fields.indexOf(column.name)], column, optionLabels) : column.label,
+      values ? textOf(change ? change.value : values[source.fields.indexOf(column.name)], column, optionLabels) : column.label,
     );
   };
 
@@ -231,14 +378,51 @@ export function Grid({
             columns={columns}
             source={source}
             rowCount={rowCount}
+            extra={extra}
+            valuesOf={valuesOf}
+            idOf={idOf}
+            buffer={buffer}
+            editVersion={editVersion}
             optionLabels={optionLabels}
             active={active}
-            onSelect={select}
+            onSelect={(position) => {
+              const isSame = active && active.row === position.row && active.column === position.column;
+              // 選んだセルをもう一度押すと編集を始める
+              if (isSame && edit && !isEditing) startEdit(position);
+              else if (!isSame) select(position);
+            }}
+            editor={
+              edit && active && active.row !== HEADER_ROW ? (
+                <CellEditor
+                  key={`${active.row}-${active.column}`}
+                  column={placed[active.column]!.column}
+                  editing={isEditing ? editing!.text : null}
+                  description={(() => {
+                    const { column } = placed[active.column]!;
+                    const id = idOf(active.row);
+                    const row = id === undefined ? undefined : buffer!.rowOf(id);
+                    const text = textOf(currentOf(active.row, column.name), column, optionLabels);
+                    const state = describe(row?.kind, !!row?.cells[column.name], id === undefined ? undefined : buffer!.errorOf(id, column.name) ?? buffer!.errorOf(id));
+                    return [text || '空', state].filter(Boolean).join('、');
+                  })()}
+                  options={optionLabels[placed[active.column]!.column.name]}
+                  scroller={scroller}
+                  onStart={(text) => startEdit(active, text)}
+                  onCommit={commit}
+                  onCancel={() => setEditing(null)}
+                />
+              ) : null
+            }
           />
           {totals && <TotalsRow layout={layout} totals={totals} rowIndex={rowCount + 2} />}
         </div>
       </div>
       <Failure source={source} />
+      {edit && (
+        <div key={notice.count} role="status" className="visually-hidden">
+          {notice.text}
+        </div>
+      )}
     </div>
   );
 }
@@ -271,13 +455,23 @@ interface BodyProps {
   columns: GridColumn[];
   source: RowSource;
   rowCount: number;
+  /** 先頭に並べた、追加した行の数。 */
+  extra: number;
+  valuesOf: (row: number) => CellValue[] | undefined;
+  idOf: (row: number) => RowId | undefined;
+  buffer: EditBuffer | undefined;
+  /** 控えが変わったら描き直す。 */
+  editVersion: number;
   optionLabels: OptionLabels;
   active: CellPosition | null;
   onSelect: (position: CellPosition) => void;
+  /** 選んだセルに重ねる入力欄。 */
+  editor: React.ReactNode;
 }
 
 /** スクロールで描き直すのはここだけにする。 */
-function Body({ gridId, scroller, bottom, layout, columns, source, rowCount, optionLabels, active, onSelect }: BodyProps) {
+function Body(props: BodyProps) {
+  const { gridId, scroller, bottom, layout, columns, source, rowCount, extra, valuesOf, idOf, buffer, optionLabels, active, onSelect, editor } = props;
   useSyncExternalStore(source.subscribe, source.getVersion);
   const [viewport, setViewport] = useState(EMPTY);
 
@@ -288,7 +482,10 @@ function Body({ gridId, scroller, bottom, layout, columns, source, rowCount, opt
       const height = Math.max(0, clientHeight - HEADER_HEIGHT - bottom);
       const next = viewportOf(layout, rowCount, { top: scrollTop, left: scrollLeft, width: clientWidth, height });
       setViewport((current) => (isSame(current, next) ? current : next));
-      source.setRange(Math.floor(scrollTop / ROW_HEIGHT), Math.floor((scrollTop + height) / ROW_HEIGHT));
+      source.setRange(
+        Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - extra),
+        Math.max(0, Math.floor((scrollTop + height) / ROW_HEIGHT) - extra),
+      );
     };
     measure();
     scroller.addEventListener('scroll', measure, { passive: true });
@@ -298,7 +495,7 @@ function Body({ gridId, scroller, bottom, layout, columns, source, rowCount, opt
       scroller.removeEventListener('scroll', measure);
       observer.disconnect();
     };
-  }, [scroller, bottom, layout, rowCount, source]);
+  }, [scroller, bottom, layout, rowCount, extra, source]);
 
   const valueIndexes = useMemo(
     () => new Map(columns.map((x) => [x.name, source.fields.indexOf(x.name)])),
@@ -315,23 +512,39 @@ function Body({ gridId, scroller, bottom, layout, columns, source, rowCount, opt
   );
 
   const { firstRow, lastRow, firstColumn, lastColumn, slots } = viewport;
-  const row = (rowIndex: number, key: React.Key) => (
+  const row = (rowIndex: number, key: React.Key) => {
+    const id = buffer ? idOf(rowIndex) : undefined;
+    const isActiveRow = active?.row === rowIndex;
+    return (
     <Row
       key={key}
       gridId={gridId}
       rowIndex={rowIndex}
-      values={source.getRow(rowIndex)}
+      values={valuesOf(rowIndex)}
+      edit={id === undefined ? undefined : buffer!.rowOf(id)}
+      errors={id === undefined ? NO_ERRORS : buffer!.rowErrors(id)}
+      editor={isActiveRow ? editor : null}
       layout={layout}
       firstColumn={firstColumn}
       lastColumn={lastColumn}
       valueIndexes={valueIndexes}
       optionLabels={optionLabels}
-      activeColumn={active?.row === rowIndex ? active.column : null}
+      activeColumn={isActiveRow ? active.column : null}
     />
-  );
+    );
+  };
   const isActiveHidden = active && active.row !== HEADER_ROW && (active.row < firstRow || active.row >= lastRow);
   return (
-    <div className="grid-body" style={{ height: rowCount * ROW_HEIGHT }} onClick={handleClick}>
+    <div
+      className="grid-body"
+      style={{ height: rowCount * ROW_HEIGHT }}
+      onClick={handleClick}
+      onMouseDown={(event) => {
+        // 選んだセルを押しても、重ねた入力欄からフォーカスを外さない
+        const target = event.target as Element;
+        if (editor && target.closest('.grid-active') && !target.closest('.grid-editor')) event.preventDefault();
+      }}
+    >
       {/* 画面から出た行の要素を、入ってきた行に使い回す */}
       {Array.from({ length: lastRow - firstRow }, (_, i) => row(firstRow + i, (firstRow + i) % slots))}
       {/* 読み上げの対象がなくならないように、選んだセルの行は残す */}
@@ -407,28 +620,39 @@ interface RowProps {
   optionLabels: OptionLabels;
   /** この行で選んでいる列。 */
   activeColumn: number | null;
+  /** 保存していない変更。 */
+  edit: RowEdit | undefined;
+  /** 列の名前ごとの問題。'' は行全体。 */
+  errors: Readonly<Record<string, string>>;
+  /** 選んだセルに重ねる入力欄。 */
+  editor: React.ReactNode;
 }
 
 const Row = memo(function Row(props: RowProps) {
-  const { gridId, rowIndex, values, layout, firstColumn, lastColumn, valueIndexes, optionLabels, activeColumn } = props;
+  const { gridId, rowIndex, values, layout, firstColumn, lastColumn, valueIndexes, optionLabels, activeColumn, edit, errors, editor } = props;
   const isActive = (x: PlacedColumn) => x.index === activeColumn;
   const cell = (x: PlacedColumn) => {
     const { column, index } = x;
-    const text = textOf(values?.[valueIndexes.get(column.name)!], column, optionLabels);
+    const change = edit?.cells[column.name];
+    const text = textOf(change ? change.value : values?.[valueIndexes.get(column.name)!], column, optionLabels);
     const isNumber = column.type === 'number' && !optionLabels[column.name];
+    const error = errors[column.name] ?? errors[''];
+    const cellError = errors[column.name];
     return (
       <div
         key={column.name}
         id={isActive(x) ? cellId(gridId, { row: rowIndex, column: index }) : undefined}
-        className={`grid-cell${isNumber ? ' grid-number' : ''}${isActive(x) ? ' grid-active' : ''}`}
+        className={`grid-cell${index === 0 ? ' grid-lead' : ''}${isNumber ? ' grid-number' : ''}${isActive(x) ? ' grid-active' : ''}${change && edit?.kind !== 'delete' ? ' grid-changed' : ''}${cellError ? ' grid-invalid' : ''}`}
         role="gridcell"
         aria-colindex={index + 1}
         aria-selected={isActive(x) || undefined}
-        // 幅に収まらない値も、選べば全体を読める
-        title={isActive(x) ? text : undefined}
+        aria-description={describe(edit?.kind, !!change, error)}
+        // 幅に収まらない値も、選べば全体を読める。問題があれば理由を出す
+        title={error ?? (isActive(x) ? text : undefined)}
         style={placeOf(index)}
       >
         {text}
+        {isActive(x) && editor}
       </div>
     );
   };
@@ -437,7 +661,7 @@ const Row = memo(function Row(props: RowProps) {
   const scrolling = layout.scrolling.filter((x, i) => isActive(x) || (values && i >= firstColumn && i < lastColumn));
   return (
     <div
-      className={`grid-row${rowIndex % 2 === 1 ? ' grid-row-odd' : ''}${values ? '' : ' grid-loading'}${activeColumn === null ? '' : ' grid-row-active'}`}
+      className={`grid-row${rowIndex % 2 === 1 ? ' grid-row-odd' : ''}${values ? '' : ' grid-loading'}${activeColumn === null ? '' : ' grid-row-active'}${edit ? ` grid-row-${edit.kind}` : ''}${errors[''] ? ' grid-row-invalid' : ''}`}
       role="row"
       aria-rowindex={rowIndex + 2}
       aria-busy={!values || undefined}

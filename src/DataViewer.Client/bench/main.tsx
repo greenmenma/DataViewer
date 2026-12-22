@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Grid } from '../src/grid/Grid';
+import { EditBuffer } from '../src/grid/edit/EditBuffer';
+import { Grid, type GridEditProps } from '../src/grid/Grid';
 import { RowSource, type CellValue } from '../src/grid/RowSource';
 import type { ColumnType, GridColumn, SortKey } from '../src/grid/types';
 import '../src/styles/tokens.css';
 import '../src/styles/base.css';
 
-// 発行物には含めない、性能測定だけの画面。?rows= で行数を指定する
-const ROWS = Number(new URLSearchParams(location.search).get('rows') ?? 100_000);
+// 発行物には含めない、性能測定だけの画面。?rows= で行数、?edit=1 で編集中（1,000 行を変更済み）にする
+const params = new URLSearchParams(location.search);
+const ROWS = Number(params.get('rows') ?? 100_000);
+const IS_EDITING = params.get('edit') === '1';
 const DELAY_MS = 50;
 const TYPES: ColumnType[] = ['text', 'number', 'date', 'text', 'number'];
 const FORMATS: Partial<Record<ColumnType, string>> = { number: '#,##0.00' };
@@ -48,7 +51,19 @@ function Bench() {
     created.setTotal(ROWS);
     return created;
   }, []);
-  return <Grid label="性能測定" columns={COLUMNS} source={source} sort={sort} onSortChange={setSort} onColumnResize={() => {}} onColumnMove={() => {}} />;
+  const edit = useMemo((): GridEditProps | undefined => {
+    if (!IS_EDITING) return undefined;
+    const buffer = new EditBuffer();
+    // 画面全体に散らばった変更と削除
+    for (let i = 0; i < 1000; i++) {
+      const row = Math.floor((i * ROWS) / 1000);
+      if (i % 10 === 0) buffer.deleteRow(`r${row}`);
+      else buffer.setCell(`r${row}`, `C${i % 30}`, `変更 ${i}`, valueOf(row, i % 30));
+    }
+    const names = new Set(COLUMNS.map((x) => x.name));
+    return { buffer, editableColumns: names, insertColumns: names, validation: {}, rowIdOf: (row) => `r${row}` };
+  }, []);
+  return <Grid label="性能測定" columns={COLUMNS} source={source} sort={sort} onSortChange={setSort} onColumnResize={() => {}} onColumnMove={() => {}} edit={edit} />;
 }
 
 createRoot(document.getElementById('root')!).render(<Bench />);
