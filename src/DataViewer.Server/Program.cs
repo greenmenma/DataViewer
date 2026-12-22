@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Identity;
@@ -18,7 +17,7 @@ builder.Services.AddSingleton<IAccessEvaluator, BootstrapAdminAccessEvaluator>()
 builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false)));
+builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
 // 開発環境でも、本文の形が違うときは例外ではなく 400 にする
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);

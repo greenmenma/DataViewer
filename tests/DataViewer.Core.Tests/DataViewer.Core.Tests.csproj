@@ -6,6 +6,8 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
+    <Using Include="DataViewer.Tests.Shared" />
+    <Compile Include="../Shared/*.cs" LinkBase="Shared" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/DataViewer.Core/DataViewer.Core.csproj" />

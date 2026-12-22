@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using DataViewer.Core.Queries;
 
-namespace DataViewer.Integration.Tests;
+namespace DataViewer.Tests.Shared;
 
 /// <summary>外部 DB の代用品。渡された SQL とパラメーターを記録し、決めた結果を返す。</summary>
 public sealed class FakeExternalDatabase : IExternalDatabase
