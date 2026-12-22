@@ -1,0 +1,13 @@
+{
+  "name": "dataviewer-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "pretest": "npm run build --prefix ../../src/DataViewer.Client && dotnet build ../../src/DataViewer.Server",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}
