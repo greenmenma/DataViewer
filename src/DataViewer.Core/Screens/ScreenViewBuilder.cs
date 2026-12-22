@@ -20,7 +20,8 @@ public static class ScreenViewBuilder
             provider,
             [.. config.Columns.Where(x => !hidden.Contains(x.Name))],
             [.. restrictions.Select(x => x.RowFilterSql).OfType<string>().Where(x => !string.IsNullOrWhiteSpace(x))],
-            UserParameters(access.Profile, today));
+            UserParameters(access.Profile, today),
+            restrictions.SelectMany(x => x.ReadOnlyColumns).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>設定を試すための、列と行を制限しない範囲。</summary>

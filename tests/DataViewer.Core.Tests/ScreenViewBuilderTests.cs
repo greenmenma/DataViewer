@@ -11,7 +11,7 @@ public sealed class ScreenViewBuilderTests
     {
         var config = new ScreenConfig("x", "/x", "c", new(SourceMode.Table, Table: "T", KeyColumns: ["A"]),
             [.. new[] { "A", "B", "C", "D" }.Select(x => new ScreenColumn(x, x, ColumnType.Text))],
-            Restrictions: [new("g1", ["B"], RowFilterSql: "X = 1"), new("g2", ["C", "B"], RowFilterSql: "Y = :userId"), new("g3", ["D"], RowFilterSql: " ")]);
+            Restrictions: [new("g1", ["B"], ["C"], RowFilterSql: "X = 1"), new("g2", ["C", "B"], ["D", "C"], RowFilterSql: "Y = :userId"), new("g3", ["D"], ["A"], RowFilterSql: " ")]);
         var access = new UserAccess(new UserProfile("U1", "佐藤", "営業部", new Dictionary<string, string?>(), true),
             [.. groups.Select(x => new GroupMembership(x.Id, x.State, ""))], ConfigSnapshot.Empty, isBootstrap: true);
         return ScreenViewBuilder.Build("s", config, DatabaseProvider.Oracle, access, new DateOnly(2026, 12, 22));
@@ -37,6 +37,15 @@ public sealed class ScreenViewBuilderTests
 
         Assert.Equal("AD", Columns(view));
         Assert.Equal(["X = 1", "Y = :userId"], view.RowFilters);
+    }
+
+    [Fact]
+    public void 複数のグループの編集させない列をすべて合わせる()
+    {
+        var view = Build(("g1", Membership.Member), ("g2", Membership.Member), ("g3", Membership.NotMember));
+
+        Assert.Equal(["C", "D"], view.ReadOnlyColumns.Order());
+        Assert.Empty(Build(("g1", Membership.NotMember), ("g2", Membership.NotMember), ("g3", Membership.NotMember)).ReadOnlyColumns);
     }
 
     [Fact]

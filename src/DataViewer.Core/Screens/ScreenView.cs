@@ -6,14 +6,18 @@ namespace DataViewer.Core.Screens;
 /// <param name="Columns">見られる列だけ。</param>
 /// <param name="RowFilters">見られる行の条件。すべてを満たす行だけを見せる。</param>
 /// <param name="UserParameters">管理者の SQL で使える、本人の情報。</param>
+/// <param name="ReadOnlyColumns">本人のグループの「編集させない列」をすべて合わせたもの。</param>
 public sealed record ScreenView(
     string ScreenId,
     ScreenConfig Config,
     DatabaseProvider Provider,
     IReadOnlyList<ScreenColumn> Columns,
     IReadOnlyList<string> RowFilters,
-    IReadOnlyDictionary<string, object?> UserParameters)
+    IReadOnlyDictionary<string, object?> UserParameters,
+    IReadOnlySet<string> ReadOnlyColumns = null!)
 {
+    public IReadOnlySet<string> ReadOnlyColumns { get; init; } = ReadOnlyColumns ?? new HashSet<string>();
+
     public ScreenColumn? FindColumn(string name) => Columns.FirstOrDefault(x => x.Name == name);
 }
 

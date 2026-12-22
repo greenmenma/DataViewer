@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
+using DataViewer.Core.Editing;
 using DataViewer.Core.Filtering;
 using DataViewer.Core.Queries;
 using DataViewer.Core.Screens;
@@ -17,7 +18,9 @@ public sealed record RowsRequest(
     FilterNode? Filter, IReadOnlyList<SortKey>? Sort, IReadOnlyList<string>? Columns, int Offset, int Limit, string? After);
 
 /// <param name="NextAfter">続きの位置。null なら Offset で続ける。</param>
-public sealed record RowsResponse(IReadOnlyList<IReadOnlyList<string?>> Rows, int Offset, string? NextAfter, bool HasMore);
+/// <param name="RowKeys">行と同じ順の行の印。編集も削除もできなければ null。</param>
+public sealed record RowsResponse(
+    IReadOnlyList<IReadOnlyList<string?>> Rows, int Offset, string? NextAfter, bool HasMore, IReadOnlyList<string>? RowKeys = null);
 
 public sealed record CountRequest(FilterNode? Filter);
 
@@ -30,7 +33,7 @@ public sealed record ScreenColumnResponse(
 
 public sealed record ScreenResponse(
     string Id, string Name, IReadOnlyList<ScreenColumnResponse> Columns, IReadOnlyList<SortKey> InitialSort,
-    ScreenPaging Paging, bool ShowTotals, bool HasKey, IReadOnlyList<Right> Rights);
+    ScreenPaging Paging, bool ShowTotals, bool HasKey, IReadOnlyList<Right> Rights, EditInfo? Edit);
 
 /// <summary>検索画面の内容と検索結果。管理者が書いた SQL と接続の情報は返さない。</summary>
 public static partial class ScreensApi
@@ -58,16 +61,22 @@ public static partial class ScreensApi
                 config.Paging,
                 config.ShowTotals,
                 config.Source.KeyColumns.Count > 0,
-                [.. Enum.GetValues<Right>().Where(x => access.Can(new Resource(ResourceType.Screen, id), x).IsAllowed)]);
+                [.. Enum.GetValues<Right>().Where(x => access.Can(new Resource(ResourceType.Screen, id), x).IsAllowed)],
+                EditAccess.For(view, access)?.Info);
         });
 
         group.MapPost("/rows", async (
-            string id, RowsRequest body, HttpContext context, IScreenDatabase database, ScreenCursor cursor, CancellationToken ct) =>
+            string id, RowsRequest body, HttpContext context, IScreenDatabase database, ScreenCursor cursor, RowKeyProtector rowKeys,
+            CancellationToken ct) =>
         {
             var screen = await OpenedScreen.OpenAsync(id, context, ct);
-            var (columns, sort) = (body.Columns.WithoutNulls(), body.Sort.WithoutNulls());
+            var (requested, sort) = (body.Columns.WithoutNulls(), body.Sort.WithoutNulls());
             var query = screen.Query(body.Filter);
-            Check(body, columns, sort, screen.View);
+            Check(body, requested, sort, screen.View);
+            // 行の印を作るため、版の列は見せない列でも取り出す（キーは並べ替えのために必ず取り出す）
+            var edit = EditAccess.For(screen.View, context.GetUserAccess());
+            var version = edit?.NeedsRowKeys == true ? screen.View.Config.Edit.VersionColumn : null;
+            IReadOnlyList<string> columns = version is null || requested.Contains(version) ? requested : [.. requested, version];
 
             var userId = context.GetUserAccess().Profile.UserId;
             var hash = HashOf(body.Filter, sort, screen.Version);
@@ -89,13 +98,17 @@ public static partial class ScreensApi
             // 画面側の処理時間を、DB の時間と分けて測れるようにする（性能の確認用。値は本人の問い合わせの時間だけ）
             context.Response.Headers["Server-Timing"] = $"db;dur={watch.ElapsedMilliseconds}";
             var hasMore = result.Rows.Count > body.Limit;
+            var rows = result.Rows.Take(body.Limit).ToList();
             return new RowsResponse(
-                [.. result.Rows.Take(body.Limit).Select(x => x.Take(columns.Count).ToArray())],
+                [.. rows.Select(x => x.Take(requested.Count).ToArray())],
                 body.Offset,
                 hasMore && PositionOf(query, columns, sort, result, body.Limit - 1, screen.View) is { } next
                     ? cursor.Protect(userId, id, hash, next)
                     : null,
-                hasMore);
+                hasMore,
+                edit?.NeedsRowKeys == true
+                    ? [.. rows.Select(x => rowKeys.Protect(userId, id, screen.Version, RowKeyOf(query.SelectedColumns(columns, sort), x, result, screen.View, version)))]
+                    : null);
         });
 
         group.MapPost("/count", async (
@@ -207,6 +220,18 @@ public static partial class ScreensApi
             ? null
             : new CursorPosition([.. query.FullSort(sort).Select(x => selected.IndexOf(x.Column))
                 .Select(i => new CursorValue(row[i], result.Columns[i].DbType))]);
+    }
+
+    private static RowKey RowKeyOf(
+        IReadOnlyList<string> selected, IReadOnlyList<string?> row, ScreenResult result, ScreenView view, string? version)
+    {
+        CursorValue ValueOf(string name)
+        {
+            var i = selected.ToList().IndexOf(name);
+            return new(row[i], result.Columns[i].DbType);
+        }
+
+        return new([.. view.Config.Source.KeyColumns.Select(ValueOf)], version is null ? null : ValueOf(version));
     }
 
     private static string HashOf(FilterNode? filter, IReadOnlyList<SortKey> sort, int version)

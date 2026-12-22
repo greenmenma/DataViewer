@@ -148,6 +148,7 @@ public sealed record SortKey(string Column, SortDirection Direction)
 /// <summary>一覧での編集の設定。省略されたら編集を許可しない。</summary>
 /// <param name="VersionColumn">競合の確認に使う列（更新日時や rowversion など）。null なら変えた列の元の値で確かめる。</param>
 /// <param name="LogValues">変更の記録に、元の値と新しい値を残すか。</param>
+/// <param name="Plan">保存のときにサーバーが判定した更新方法。画面から送られた値は使わない。</param>
 public sealed record ScreenEdit(
     bool Enabled = false,
     bool AllowInsert = false,
@@ -158,7 +159,8 @@ public sealed record ScreenEdit(
     string? InsertSql = null,
     string? UpdateSql = null,
     string? DeleteSql = null,
-    bool LogValues = false);
+    bool LogValues = false,
+    UpdatePlan? Plan = null);
 
 /// <param name="PageSize">1 ページの行数。続きを読む方式では使わない。</param>
 public sealed record ScreenPaging(PagingMode Mode, int PageSize = 100);
