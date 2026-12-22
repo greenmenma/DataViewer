@@ -34,13 +34,15 @@ export function RegisteredPage() {
   if (isRoot) {
     return <MenuPage page={ROOT} />;
   }
-  if (query.data) {
+  const status = query.error instanceof ApiError ? query.error.status : undefined;
+  // 権限の変更や削除で見られなくなったら、前に読み込んだ内容も表示しない
+  if (query.data && status !== 403 && status !== 404) {
     return <MenuPage page={query.data} />;
   }
   if (!query.error) {
     return <Loading />;
   }
-  switch (query.error instanceof ApiError ? query.error.status : undefined) {
+  switch (status) {
     case 403:
       return <MessagePage kind="forbidden" name="権限がありません" />;
     case 404:

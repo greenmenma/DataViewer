@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
+using DataViewer.Core.Menus;
 using DataViewer.Core.Queries;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,6 +80,46 @@ public sealed class PermissionAdminApiTests : IDisposable
         // 確認済みなら保存でき、次の操作から入れなくなる
         Assert.Equal(HttpStatusCode.OK, (await PutAsync(path, value, 1, "?confirmed=true")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"{Admin}/groups", Ct)).StatusCode);
+    }
+
+    /// <summary>管理者かどうかを SQL で決めている状態で始める。</summary>
+    private async Task StartWithSqlManagersAsync()
+    {
+        _database.OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["ID"], ["U1"]));
+        _database.UnreachableHosts.Add("wrong");
+        await StartAsync();
+        await SaveAsync(new SaveConfig(ConfigType.Group, "managers",
+            new GroupConfig("管理者", "", [new SqlListRule("c", "SELECT ID FROM T")]), 1));
+    }
+
+    [Fact]
+    public async Task 接続先を変えて自分が入れなくなる保存は確認を求める()
+    {
+        await StartWithSqlManagersAsync();
+        var value = new
+        {
+            name = "人事", provider = "oracle", host = "wrong", database = "d",
+            integratedSecurity = false, trustServerCertificate = false, read = new { userName = "r", password = "p" },
+        };
+
+        await AssertProblemAsync(HttpStatusCode.Conflict, "self_lockout", await PutAsync("/connections/c", value, 1));
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync($"{Admin}/groups", Ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await PutAsync("/connections/c", value, 1, "?confirmed=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"{Admin}/groups", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task 自分が入れなくなる接続の復元は確認を求める()
+    {
+        await StartWithSqlManagersAsync();
+        ConnectionConfig To(string host) => new("人事", DatabaseProvider.Oracle, host, null, "d", false, false, new("r", "暗号"), null);
+        await SaveAsync(new SaveConfig(ConfigType.Connection, "c", To("wrong"), 1));
+        await SaveAsync(new SaveConfig(ConfigType.Connection, "c", To("h"), 2));
+        var items = (await _client.GetJsonAsync($"{Admin}/history?type=connection")).GetProperty("items");
+
+        await AssertProblemAsync(HttpStatusCode.Conflict, "self_lockout",
+            await PostAsync($"/history/{items[1].GetProperty("id").GetString()}/restore", new { version = 3 }));
     }
 
     [Fact]
@@ -275,6 +316,58 @@ public sealed class PermissionAdminApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("未使用", (await Store.GetSnapshotAsync(Ct)).Find<GroupConfig>(ConfigType.Group, "free")!.Value.Name);
+    }
+
+    private static SaveConfig Menu(string id, string? parent = null) => new(ConfigType.Menu, id,
+        new MenuConfig(parent, 0, id, "", "#2F7D5B", "#FFFFFF", "builtin:folder", MenuLinkType.Page, $"/{id}"), 0);
+
+    private static readonly PermissionsConfig DenyMe = new([new(Me, Right.View, Effect.Deny)]);
+
+    [Fact]
+    public async Task 削除したメニューを復元すると一緒に消した権限も戻る()
+    {
+        await StartAsync("U1", Menu("board"), new SaveConfig(ConfigType.Permissions, "Menu:board", DenyMe, 0));
+        await _client.SendWithTokenAsync(HttpMethod.Delete, $"{Admin}/menus/board?version=1");
+
+        var response = await PostAsync(
+            $"/history/{(await LatestHistoryAsync("menu")).GetProperty("id").GetString()}/restore", new { version = 0 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var entry = Assert.Single((await Store.GetSnapshotAsync(Ct))
+            .Find<PermissionsConfig>(ConfigType.Permissions, "Menu:board")!.Value.Entries);
+        Assert.Equal((Me, Effect.Deny), (entry.Subject, entry.Effect));
+    }
+
+    [Fact]
+    public async Task 権限を戻せないメニューは復元しない()
+    {
+        await StartAsync("U1", Menu("board"),
+            new SaveConfig(ConfigType.Group, "temp", new GroupConfig("臨時", "", []), 0),
+            new SaveConfig(ConfigType.Permissions, "Menu:board",
+                new PermissionsConfig([new(new(SubjectType.Group, "temp"), Right.View, Effect.Deny)]), 0));
+        await _client.SendWithTokenAsync(HttpMethod.Delete, $"{Admin}/menus/board?version=1");
+        var deleted = await LatestHistoryAsync("menu");
+        await _client.SendWithTokenAsync(HttpMethod.Delete, $"{Admin}/groups/temp?version=1");
+
+        var response = await PostAsync($"/history/{deleted.GetProperty("id").GetString()}/restore", new { version = 0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("一緒に削除した権限", await response.Content.ReadAsStringAsync(Ct));
+        Assert.Null((await Store.GetSnapshotAsync(Ct)).Find<MenuConfig>(ConfigType.Menu, "board"));
+    }
+
+    [Fact]
+    public async Task 削除より前に消した権限はメニューの復元で戻さない()
+    {
+        await StartAsync("U1", Menu("board"), new SaveConfig(ConfigType.Permissions, "Menu:board", DenyMe, 0));
+        await SaveAsync(new DeleteConfig(ConfigType.Permissions, "Menu:board", 1));
+        await _client.SendWithTokenAsync(HttpMethod.Delete, $"{Admin}/menus/board?version=1");
+
+        await PostAsync($"/history/{(await LatestHistoryAsync("menu")).GetProperty("id").GetString()}/restore", new { version = 0 });
+
+        var snapshot = await Store.GetSnapshotAsync(Ct);
+        Assert.NotNull(snapshot.Find<MenuConfig>(ConfigType.Menu, "board"));
+        Assert.Null(snapshot.Find<PermissionsConfig>(ConfigType.Permissions, "Menu:board"));
     }
 
     [Fact]

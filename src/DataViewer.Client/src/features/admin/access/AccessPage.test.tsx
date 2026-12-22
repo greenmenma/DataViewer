@@ -20,6 +20,7 @@ const open = (rules: object[], routes = {}) =>
 it('グループとユーザーを、許可か拒否で並べられる', async () => {
   const app = open([allow], { [`PUT ${PATH}`]: () => ({ version: 6 }) });
   await userEvent.selectOptions(await screen.findByLabelText('追加するグループ'), '派遣社員');
+  await userEvent.click(screen.getByRole('button', { name: 'グループを追加' }));
   await userEvent.type(screen.getByLabelText('追加するユーザー ID'), 'U9001{Enter}');
   await userEvent.click(within(screen.getByRole('row', { name: /U9001/ })).getByRole('button', { name: /許可/ }));
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -66,4 +67,26 @@ it('自分が入れなくなる変更では、確認してから保存する', a
   await waitFor(() => expect(app.of(`PUT ${PATH}`)).toHaveLength(2));
   expect(app.of(`PUT ${PATH}`)[1]!.body).toEqual({ version: 5, value: { rules: [] } });
   expect(await screen.findByText('保存しました')).toBeVisible();
+});
+
+it('グループを選んだだけでは追加しない', async () => {
+  open([allow]);
+  await userEvent.selectOptions(await screen.findByLabelText('追加するグループ'), '派遣社員');
+
+  expect(screen.queryByRole('row', { name: /派遣社員/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+});
+
+it('保存中は入力欄を操作できず、終わると元に戻る', async () => {
+  let finish = (_: object) => {};
+  open([allow], { [`PUT ${PATH}`]: () => new Promise((resolve) => (finish = resolve)) });
+  const input = await screen.findByLabelText('追加するユーザー ID');
+  await userEvent.type(input, 'U2{Enter}');
+  expect(input.closest('[inert]')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  expect(await screen.findByRole('button', { name: '保存中…' })).toBeDisabled();
+  expect(input.closest('[inert]')).not.toBeNull();
+  finish({ version: 6 });
+  await waitFor(() => expect(input.closest('[inert]')).toBeNull());
 });

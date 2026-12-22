@@ -24,8 +24,15 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
 
   // 送信した後、最初の誤りへ移動する。入力中に誤りが減ったときは動かさない
   const [submitCount, setSubmitCount] = useState(0);
+  const focused = useRef<Element>(null);
   useEffect(() => {
-    ref.current!.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const invalid = ref.current!.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (invalid) {
+      invalid.focus();
+    } else if (document.activeElement === document.body && focused.current instanceof HTMLElement) {
+      // 保存中に外れたフォーカスを、元の欄に戻す
+      focused.current.focus();
+    }
   }, [submitCount]);
 
   return (
@@ -35,6 +42,7 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        focused.current = document.activeElement;
         void form.submit().then(() => setSubmitCount((x) => x + 1));
       }}
     >
@@ -55,7 +63,10 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
           ))}
         </div>
       )}
-      <FieldErrorsContext value={{ errors, clear: clearError }}>{children}</FieldErrorsContext>
+      {/* 保存中に入力した内容は残せないため、終わるまで操作できなくする */}
+      <div inert={isSaving}>
+        <FieldErrorsContext value={{ errors, clear: clearError }}>{children}</FieldErrorsContext>
+      </div>
     </form>
   );
 }

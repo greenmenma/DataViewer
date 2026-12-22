@@ -83,3 +83,12 @@ it('登録した画像をアイコンに使う', async () => {
 
   await waitFor(() => expect(link.querySelector('img')).toHaveAttribute('src', 'api/icons/123'));
 });
+
+it('見られなくなった画面は、以前の内容を残さない', async () => {
+  const app = openApp('/sales', { ...root, ...sales });
+  await userEvent.click(await screen.findByRole('link', { name: 'ホーム' }));
+  app.routes[RESOLVE] = () => problem(403, 'permission_denied');
+  await userEvent.click(await screen.findByRole('link', { name: /^販売/ }));
+
+  expect(await screen.findByRole('heading', { name: 'この画面を表示する権限がありません' })).toBeVisible();
+});

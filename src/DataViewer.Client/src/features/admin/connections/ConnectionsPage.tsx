@@ -146,10 +146,10 @@ function Editor({ item }: { item: Item<Connection> }) {
     source: { value: saved, version: item.version },
     isNew: !item.id,
     validate,
-    save: async (value, version) => {
+    save: async (value, version, isConfirmed) => {
       const body = { value: toInput(value), version };
       const result = item.id
-        ? await apiSend<Item<Connection>>('PUT', `api/admin/connections/${item.id}`, body)
+        ? await apiSend<Item<Connection>>('PUT', `api/admin/connections/${item.id}${isConfirmed ? '?confirmed=true' : ''}`, body)
         : await apiSend<Item<Connection>>('POST', 'api/admin/connections', body);
       return { id: result.id, value: toForm(result.value), version: result.version };
     },

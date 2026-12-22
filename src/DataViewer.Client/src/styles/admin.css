@@ -414,8 +414,9 @@ fieldset.field {
   margin: 10px 0;
 }
 
+/* 最小の画面幅でも 1 行に収まる幅 */
 .subject-adder .input {
-  width: 190px;
+  width: 160px;
 }
 
 .checks {

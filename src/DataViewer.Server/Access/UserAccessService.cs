@@ -31,8 +31,6 @@ public sealed class UserAccessService(
 
     private static readonly TimeSpan AdministratorWait = TimeSpan.FromSeconds(1);
 
-    private readonly UserProfileLoader _profiles = new(database, time);
-    private readonly GroupResolver _groups = new(database, time);
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _lock = new();
 
@@ -65,8 +63,10 @@ public sealed class UserAccessService(
         using var timeout = new CancellationTokenSource(Limit, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, ct);
         var sources = snapshot.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value ?? UserSourceConfig.Empty;
-        var profile = await _profiles.LoadAsync(userId, sources, linked.Token);
-        var groups = await _groups.ResolveAsync(
+        // 保存する前の接続でも、その接続先に問い合わせて判定する
+        var target = database.With(snapshot);
+        var profile = await new UserProfileLoader(target, time).LoadAsync(userId, sources, linked.Token);
+        var groups = await new GroupResolver(target, time).ResolveAsync(
             profile, snapshot.All<GroupConfig>(ConfigType.Group).ToDictionary(x => x.Key, x => x.Value.Value), linked.Token);
         ct.ThrowIfCancellationRequested();
         return new UserAccess(profile, groups, snapshot, administrators.Contains(userId));

@@ -6,7 +6,13 @@ namespace DataViewer.Infrastructure.External;
 
 public sealed class ExternalDatabase(IConfigStore store, ConnectionSecrets secrets) : IExternalDatabase
 {
+    // null なら、保存されている設定を使う
+    private ConfigSnapshot? _snapshot;
+
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+
+    public IExternalDatabase With(ConfigSnapshot snapshot)
+        => new ExternalDatabase(store, secrets) { _snapshot = snapshot };
 
     public async Task<QueryResult> QueryAsync(
         string connectionId,
@@ -15,7 +21,7 @@ public sealed class ExternalDatabase(IConfigStore store, ConnectionSecrets secre
         int maxRows,
         CancellationToken ct)
     {
-        var config = (await store.GetSnapshotAsync(ct)).Find<ConnectionConfig>(ConfigType.Connection, connectionId)?.Value
+        var config = (_snapshot ?? await store.GetSnapshotAsync(ct)).Find<ConnectionConfig>(ConfigType.Connection, connectionId)?.Value
             ?? throw new ExternalDatabaseException("接続の設定が見つかりません。");
         if (sql.ParameterNames.FirstOrDefault(x => !parameters.ContainsKey(x)) is { } unknown)
         {

@@ -35,6 +35,7 @@ interface SubjectAdderProps {
 
 /** 権限を設定する相手を、一覧に加える。 */
 export function SubjectAdder({ groups, existing, onAdd }: SubjectAdderProps) {
+  const [groupId, setGroupId] = useState('');
   const [userId, setUserId] = useState('');
   const [error, setError] = useState('');
   const rest = groups.filter((x) => !existing.some((s) => s.type === 'group' && s.id === x.id));
@@ -57,17 +58,29 @@ export function SubjectAdder({ groups, existing, onAdd }: SubjectAdderProps) {
       <select
         className="input"
         aria-label="追加するグループ"
-        value=""
+        value={groupId}
         disabled={rest.length === 0}
-        onChange={(e) => onAdd({ type: 'group', id: e.target.value })}
+        onChange={(e) => setGroupId(e.target.value)}
       >
-        <option value="">{rest.length === 0 ? '追加できるグループなし' : 'グループを追加…'}</option>
+        <option value="">{rest.length === 0 ? '追加できるグループなし' : 'グループを選ぶ…'}</option>
         {rest.map(({ id, value }) => (
           <option key={id} value={id}>
             {value.name}
           </option>
         ))}
       </select>
+      {/* 選んだだけで追加すると、矢印キーで選ぶ途中のグループが加わる */}
+      <button
+        type="button"
+        className="btn"
+        disabled={!groupId}
+        onClick={() => {
+          setGroupId('');
+          onAdd({ type: 'group', id: groupId });
+        }}
+      >
+        グループを追加
+      </button>
       <input
         className="input"
         aria-label="追加するユーザー ID"

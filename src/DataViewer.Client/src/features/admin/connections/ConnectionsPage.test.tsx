@@ -123,3 +123,18 @@ it('接続がないときは、追加を案内する', async () => {
   await userEvent.click(screen.getByRole('link', { name: '接続を追加' }));
   expect(await screen.findByLabelText('名前')).toBeVisible();
 });
+
+it('自分が入れなくなる接続の変更では、確認してから保存する', async () => {
+  const app = open(undefined, {
+    [`PUT ${PATH}/c1`]: (_: unknown, url: URL) =>
+      url.searchParams.get('confirmed') === 'true'
+        ? { ...sales, version: 4 }
+        : problem(409, 'self_lockout', '保存すると、あなたは設定画面に入れなくなります。'),
+  });
+  await userEvent.type(await screen.findByLabelText('名前'), '2');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+  await userEvent.click(await screen.findByRole('button', { name: '入れなくなっても保存する' }));
+
+  expect(await screen.findByText('保存しました')).toBeVisible();
+  expect(app.of(`PUT ${PATH}/c1`)).toHaveLength(2);
+});

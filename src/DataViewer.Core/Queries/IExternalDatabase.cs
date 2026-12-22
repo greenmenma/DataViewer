@@ -1,3 +1,5 @@
+using DataViewer.Core.Configuration;
+
 namespace DataViewer.Core.Queries;
 
 public sealed record QueryResult(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows);
@@ -7,6 +9,9 @@ public sealed class ExternalDatabaseException(string message) : Exception(messag
 
 public interface IExternalDatabase
 {
+    /// <summary>指定した設定の接続先に問い合わせるものを返す。保存する前の接続を確かめるときに使う。</summary>
+    IExternalDatabase With(ConfigSnapshot snapshot);
+
     /// <summary>参照用のアカウントで問い合わせる。10 秒で打ち切る。</summary>
     /// <exception cref="ExternalDatabaseException">接続や問い合わせに失敗した。</exception>
     Task<QueryResult> QueryAsync(

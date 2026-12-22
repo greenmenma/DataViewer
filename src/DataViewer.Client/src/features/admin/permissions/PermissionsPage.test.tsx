@@ -81,6 +81,7 @@ it('対象を選べて、設定があるものに印を付ける', async () => {
 it('追加した相手は、未設定のままなら保存しない', async () => {
   const app = open('Menu:*', []);
   await userEvent.selectOptions(await screen.findByLabelText('追加するグループ'), '営業部');
+  await userEvent.click(screen.getByRole('button', { name: 'グループを追加' }));
   await userEvent.type(screen.getByLabelText('追加するユーザー ID'), 'U5{Enter}');
   await userEvent.click(screen.getByRole('button', { name: 'U5の閲覧：未設定' }));
   await userEvent.click(screen.getByRole('button', { name: '保存' }));

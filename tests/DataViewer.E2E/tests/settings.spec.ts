@@ -49,6 +49,7 @@ test('管理者がグループ、利用許可、メニュー、権限を画面�
 
   await openSection(page, '利用許可');
   await page.getByLabel('追加するグループ').selectOption('営業部');
+  await page.getByRole('button', { name: 'グループを追加' }).click();
   await page.getByLabel('追加するユーザー ID').fill('U3001');
   await page.getByLabel('追加するユーザー ID').press('Enter');
   await save(page);
@@ -69,6 +70,7 @@ test('管理者がグループ、利用許可、メニュー、権限を画面�
   await page.getByRole('list', { name: '権限の対象' }).getByRole('link', { name: '販売' }).click();
   await expect(page.getByRole('heading', { name: '販売の権限' })).toBeVisible();
   await page.getByLabel('追加するグループ').selectOption('営業部');
+  await page.getByRole('button', { name: 'グループを追加' }).click();
   await page.getByRole('button', { name: '営業部の閲覧：未設定' }).click();
   await save(page);
 
@@ -159,4 +161,25 @@ test('SQL の入力欄に入力でき、保存すると残る', async ({ browser
   await save(page);
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'SQL' })).toHaveText('SELECT USER_ID FROM EMPLOYEES');
+});
+
+test('保存中に打った文字で、保存した内容と表示が食い違わない', async ({ browser }) => {
+  const page = await openAs(browser, 'U1001', '/admin/system');
+  await page.route('**/api/admin/settings/**', async (route) => {
+    if (route.request().method() === 'PUT') {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+    await route.continue();
+  });
+  const name = page.getByLabel('システム名');
+  await name.fill('一回目');
+  await name.press('Enter');
+  await expect(page.getByRole('button', { name: '保存中…' })).toBeVisible();
+  await page.keyboard.type('と追記');
+
+  await expect(page.getByText('保存しました')).toBeVisible();
+  await expect(name).toHaveValue('一回目');
+  await expect(name).toBeFocused();
+  await page.keyboard.type('の続き');
+  await expect(name).toHaveValue('一回目の続き');
 });

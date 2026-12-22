@@ -56,14 +56,20 @@ public sealed class PostgreSqlFixture : DatabaseFixture
             false, false, new("app", null), null);
 }
 
+[Collection(ExternalDatabaseTests.OneAtATime)]
 public sealed class SqlServerTests(SqlServerFixture fixture) : ExternalDatabaseTests(fixture), IClassFixture<SqlServerFixture>;
 
+[Collection(ExternalDatabaseTests.OneAtATime)]
 public sealed class OracleTests(OracleFixture fixture) : ExternalDatabaseTests(fixture), IClassFixture<OracleFixture>;
 
+[Collection(ExternalDatabaseTests.OneAtATime)]
 public sealed class PostgreSqlTests(PostgreSqlFixture fixture) : ExternalDatabaseTests(fixture), IClassFixture<PostgreSqlFixture>;
 
 public abstract class ExternalDatabaseTests
 {
+    /// <summary>3 種類の DB を同時に動かすとメモリが足りなくなるため、1 種類ずつ起動して片付ける。</summary>
+    public const string OneAtATime = "外部 DB";
+
     private readonly DatabaseFixture _fixture;
 
     protected ExternalDatabaseTests(DatabaseFixture fixture)

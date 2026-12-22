@@ -59,12 +59,14 @@ public static class ConnectionsApi
                 ? Results.Ok(new VersionedItem<ConnectionOutput>(id, ConnectionOutput.From(x.Value), x.Version))
                 : ApiProblems.NotFound());
 
+        // 新しい接続は、まだどこからも使われていないため、締め出しの検査は不要
         group.MapPost("/", (NewItem<ConnectionInput> body, IConfigStore store, ConnectionSecrets secrets,
-            ICurrentUser user, CancellationToken ct) => SaveAsync(NewId(), body.Value, 0, store, secrets, user, ct));
+            ConfigWriter writer, CancellationToken ct)
+            => SaveAsync(NewId(), body.Value, 0, store, secrets, writer, confirmed: true, ct));
 
         group.MapPut("/{id}", (string id, VersionedInput<ConnectionInput> body, IConfigStore store,
-            ConnectionSecrets secrets, ICurrentUser user, CancellationToken ct)
-            => SaveAsync(id, body.Value, body.Version, store, secrets, user, ct));
+            ConnectionSecrets secrets, ConfigWriter writer, CancellationToken ct, bool confirmed = false)
+            => SaveAsync(id, body.Value, body.Version, store, secrets, writer, confirmed, ct));
 
         group.MapDelete("/{id}", async (string id, int version, IConfigStore store, ICurrentUser user, CancellationToken ct) =>
         {
@@ -101,11 +103,11 @@ public static class ConnectionsApi
 
     private static async Task<IResult> SaveAsync(
         string id, ConnectionInput input, int version, IConfigStore store, ConnectionSecrets secrets,
-        ICurrentUser user, CancellationToken ct)
+        ConfigWriter writer, bool confirmed, CancellationToken ct)
     {
         var current = (await store.GetSnapshotAsync(ct)).Find<ConnectionConfig>(ConfigType.Connection, id)?.Value;
-        var after = await store.ApplyAsync(
-            [new SaveConfig(ConfigType.Connection, id, ToConfig(input, current, secrets), version)], user.UserId, ct);
+        var after = await writer.ApplyAsync(
+            [new SaveConfig(ConfigType.Connection, id, ToConfig(input, current, secrets), version)], confirmed, ct);
         var saved = after.Find<ConnectionConfig>(ConfigType.Connection, id)!;
         return Results.Ok(new VersionedItem<ConnectionOutput>(id, ConnectionOutput.From(saved.Value), saved.Version));
     }

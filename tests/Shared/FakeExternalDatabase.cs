@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
 
 namespace DataViewer.Tests.Shared;
@@ -15,6 +16,11 @@ public sealed class FakeExternalDatabase : IExternalDatabase
 
     public Func<ConnectionConfig, Task> OnTest { get; set; } = _ => Task.CompletedTask;
 
+    /// <summary>応答しない接続先。</summary>
+    public HashSet<string> UnreachableHosts { get; } = [];
+
+    public IExternalDatabase With(ConfigSnapshot snapshot) => new View(this, snapshot);
+
     public Task<QueryResult> QueryAsync(
         string connectionId, SqlTemplate sql, IReadOnlyDictionary<string, object?> parameters, int maxRows, CancellationToken ct)
     {
@@ -27,6 +33,20 @@ public sealed class FakeExternalDatabase : IExternalDatabase
     {
         Tests.Enqueue(config);
         return OnTest(config);
+    }
+
+    private sealed class View(FakeExternalDatabase database, ConfigSnapshot snapshot) : IExternalDatabase
+    {
+        public IExternalDatabase With(ConfigSnapshot other) => database.With(other);
+
+        public Task<QueryResult> QueryAsync(
+            string connectionId, SqlTemplate sql, IReadOnlyDictionary<string, object?> parameters, int maxRows, CancellationToken ct)
+            => snapshot.Find<ConnectionConfig>(ConfigType.Connection, connectionId) is { } x
+                && database.UnreachableHosts.Contains(x.Value.Host)
+                    ? throw new ExternalDatabaseException("接続できません。")
+                    : database.QueryAsync(connectionId, sql, parameters, maxRows, ct);
+
+        public Task TestAsync(ConnectionConfig config, CancellationToken ct) => database.TestAsync(config, ct);
     }
 
     public static QueryResult Rows(string[] columns, params object?[][] rows) => new(columns, rows);
