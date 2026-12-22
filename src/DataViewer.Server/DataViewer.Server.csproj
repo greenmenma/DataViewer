@@ -1,4 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <ClientRoot>$(MSBuildThisFileDirectory)../DataViewer.Client/</ClientRoot>
+    <!-- 開発中のデータ（DB、鍵、このサーバー固有の設定）を発行物に入れない -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);App_Data/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" />
     <PackageReference Include="Microsoft.Identity.Web" />
@@ -7,4 +15,17 @@
   <ItemGroup>
     <ProjectReference Include="../DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
   </ItemGroup>
+
+  <!-- 発行のときだけ画面をビルドし、発行物の wwwroot に入れる -->
+  <Target Name="PublishClient" AfterTargets="ComputeFilesToPublish">
+    <Exec WorkingDirectory="$(ClientRoot)" Command="npm ci --no-audit --no-fund" />
+    <Exec WorkingDirectory="$(ClientRoot)" Command="npm run build" />
+    <ItemGroup>
+      <ClientFile Include="$(ClientRoot)dist/**" />
+      <ResolvedFileToPublish Include="@(ClientFile->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">
+        <RelativePath>wwwroot/%(ClientFile.RecursiveDir)%(ClientFile.Filename)%(ClientFile.Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>
