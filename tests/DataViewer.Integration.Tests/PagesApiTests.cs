@@ -1,6 +1,9 @@
 using System.Net;
 using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
 using DataViewer.Core.Menus;
+using DataViewer.Core.Queries;
+using DataViewer.Core.Screens;
 using DataViewer.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +13,7 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
 {
     private static string Resolve(string path) => "/api/routes/resolve?path=" + Uri.EscapeDataString(path);
 
-    private Task SetupAsync(params Core.Configuration.ConfigChange[] permissions)
+    private Task SetupAsync(params ConfigChange[] permissions)
         => SaveAsync([
             AllowAccess(U1),
             Menu("sales", null, "販売", "/sales", 1),
@@ -99,5 +102,64 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("page_not_found", (await response.ReadJsonAsync()).GetProperty("code").GetString());
+    }
+
+    private static readonly SaveConfig ScreenPermission = new(ConfigType.Permissions,
+        new Resource(ResourceType.Screen, "s1").Key, new PermissionsConfig([new(U1, Right.View, Effect.Allow)]), 0);
+
+    /// <summary>同じ検索画面を、「販売」と「在庫」の下に置く。</summary>
+    private Task SetupScreenAsync(params ConfigChange[] permissions)
+        => SaveAsync([
+            AllowAccess(U1),
+            new SaveConfig(ConfigType.Connection, "c",
+                new ConnectionConfig("基幹DB", DatabaseProvider.SqlServer, "h", null, "D", false, false, new("reader", null), null), 0),
+            new SaveConfig(ConfigType.Screen, "s1",
+                new ScreenConfig("受注検索", "/orders", "c", new(SourceMode.Table, Table: "T"), [new("ID", "番号", ColumnType.Number)]), 0),
+            Menu("sales", null, "販売", "/sales", 1),
+            Menu("stock", null, "在庫", "/stock", 2),
+            Menu("m1", "sales", "受注を探す", "s1", 1, MenuLinkType.Screen),
+            Menu("m2", "stock", "引当を探す", "s1", 1, MenuLinkType.Screen),
+            .. permissions]);
+
+    private static IEnumerable<string?> Crumbs(System.Text.Json.JsonElement page)
+        => page.GetProperty("crumbs").EnumerateArray().Select(x => x.GetProperty("name").GetString());
+
+    [Fact]
+    public async Task リンク先を見られないメニューは表示しない()
+    {
+        await SetupScreenAsync(View(Resource.All, Effect.Allow));
+        Assert.Empty((await Client.GetJsonAsync("/api/menus/sales")).GetProperty("items").EnumerateArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client.GetAsync(Resolve("/orders"), Ct)).StatusCode);
+
+        await SaveAsync(ScreenPermission);
+
+        var item = Assert.Single((await Client.GetJsonAsync("/api/menus/sales")).GetProperty("items").EnumerateArray());
+        Assert.Equal(("m1", "screen", "/orders"),
+            (item.GetProperty("id").GetString(), item.GetProperty("linkType").GetString(), item.GetProperty("target").GetString()));
+    }
+
+    [Fact]
+    public async Task メニューを隠しても検索画面自体の権限で開ける()
+    {
+        await SetupScreenAsync(ScreenPermission);
+
+        var page = await Client.GetJsonAsync(Resolve("/Orders/"));
+
+        Assert.Equal(("screen", "s1", "受注検索"),
+            (page.GetProperty("type").GetString(), page.GetProperty("id").GetString(), page.GetProperty("name").GetString()));
+        Assert.Equal(["受注検索"], Crumbs(page));
+        Assert.DoesNotContain("販売", page.GetRawText());
+    }
+
+    [Fact]
+    public async Task たどってきたメニューのパンくずになる()
+    {
+        await SetupScreenAsync(ScreenPermission, View(Resource.All, Effect.Allow));
+
+        Assert.Equal(["在庫", "受注検索"], Crumbs(await Client.GetJsonAsync(Resolve("/orders") + "&menu=m2")));
+        Assert.Equal(["販売", "受注検索"], Crumbs(await Client.GetJsonAsync(Resolve("/orders"))));
+        // 別の画面のメニューや、知らない ID は無視する
+        Assert.Equal(["販売", "受注検索"], Crumbs(await Client.GetJsonAsync(Resolve("/orders") + "&menu=stock")));
+        Assert.Equal(["販売", "受注検索"], Crumbs(await Client.GetJsonAsync(Resolve("/orders") + "&menu=x")));
     }
 }

@@ -105,6 +105,22 @@ public abstract class ScreenFilterTests
     }
 
     [Fact]
+    public async Task 行の条件が行と件数と合計のすべてに効く()
+    {
+        var view = await ViewAsync(AllColumns, "\"ID\" <= 5 OR \"ID\" = 7", "\"ID\" <> 2");
+        view = view with { Columns = [.. view.Columns.Select(x => x.Name == "ID" ? x with { Aggregate = Aggregate.Sum } : x)] };
+
+        // 件数は IdsAsync の中で確かめている
+        var all = await IdsAsync(view, new FilterGroup(FilterOp.And, []));
+        Assert.Equal([1, 3, 4, 5, 7], all);
+        var some = await IdsAsync(view, new FilterGroup(FilterOp.Or,
+            [new FilterCondition("ID", FilterOperator.In, ["1", "2", "6"]), new FilterCondition("ID", FilterOperator.Gt, ["5"])]));
+        Assert.Equal([1, 7], some);
+        var totals = await ExecuteAsync(new ScreenQuery(view, new FilterGroup(FilterOp.And, []), FilterCases.Today).Totals(["ID"]));
+        Assert.Equal("20", totals.Rows[0][0]);
+    }
+
+    [Fact]
     public async Task 途中のページを取れる()
     {
         var query = new ScreenQuery(await ViewAsync(), new FilterGroup(FilterOp.And, []), FilterCases.Today);

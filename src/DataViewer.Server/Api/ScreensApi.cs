@@ -154,20 +154,19 @@ public static partial class ScreensApi
         }
 
         var access = context.GetUserAccess();
-        if (!access.Can(ResourceOf(id), Right.View).IsAllowed)
+        var today = snapshot.GetToday(services.GetRequiredService<TimeProvider>());
+        if (ScreenViewBuilder.Find(id, snapshot, access, today) is not { } view)
         {
             await services.GetRequiredService<AccessLogger>()
                 .DeniedAsync(access.Profile.UserId, stored.Value.Path, ApiProblems.PermissionDenied);
             throw new ScreenRequestException(StatusCodes.Status403Forbidden, ApiProblems.PermissionDenied);
         }
 
-        var today = snapshot.GetToday(services.GetRequiredService<TimeProvider>());
-        var connectionId = stored.Value.ConnectionId;
         return new OpenedScreen(
-            ScreenViewBuilder.Build(id, stored.Value, snapshot.ProviderOf(connectionId), access, today),
+            view,
             stored.Version,
             today,
-            snapshot.Find<ConnectionConfig>(ConfigType.Connection, connectionId)?.Value.Name ?? "");
+            snapshot.Find<ConnectionConfig>(ConfigType.Connection, stored.Value.ConnectionId)?.Value.Name ?? "");
     }
 
     private static void Check(RowsRequest body, IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort, ScreenView view)

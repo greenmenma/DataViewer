@@ -301,4 +301,69 @@ public sealed class ScreensApiTests : IDisposable
         await canceled.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
     }
+
+    /// <summary>U1 に、番号と地域の列を見せない。</summary>
+    private async Task RestrictAsync(params string[] hidden)
+    {
+        await SetUpAsync(_app);
+        await SaveAsync(_app,
+            new SaveConfig(ConfigType.Group, "g", new GroupConfig("社外", "", [new UserListRule(["U1"])]), 0),
+            new SaveConfig(ConfigType.Screen, "s1", Config() with
+            {
+                InitialSort = [new("ID", SortDirection.Desc), new("NAME", SortDirection.Asc)],
+                Restrictions = [new("g", hidden, RowFilterSql: "OWNER = :userId")],
+            }, 1));
+    }
+
+    [Fact]
+    public async Task 隠した列を指定しても値を得られず_存在しない列と同じ応答になる()
+    {
+        await RestrictAsync("ID", "AREA");
+        var client = _app.CreateClient();
+
+        var screen = await client.GetJsonAsync(Url);
+        Assert.Equal("NAME", Assert.Single(screen.GetProperty("columns").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal("NAME", Assert.Single(screen.GetProperty("initialSort").EnumerateArray()).GetProperty("column").GetString());
+
+        foreach (var name in new[] { "ID", "なし" })
+        {
+            foreach (var body in new[]
+            {
+                Rows(columns: [name]), Rows(sort: [new { column = name, direction = "asc" }]), Rows(filter: When(name, "isNull")),
+            })
+            {
+                var response = await PostAsync(client, "rows", body);
+                Assert.Equal((HttpStatusCode.Conflict, "screen_changed"), (response.StatusCode, await CodeAsync(response)));
+            }
+
+            Assert.Equal("screen_changed", await CodeAsync(await PostAsync(client, "totals", new { filter = When(name, "isNull") })));
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{Url}/options/AREA", Ct)).StatusCode);
+        Assert.Equal("{}", (await (await PostAsync(client, "totals", new { })).ReadJsonAsync()).GetProperty("totals").GetRawText());
+        Assert.Empty(_database.Statements);
+    }
+
+    [Fact]
+    public async Task 隠したキーの値が続きの位置から読めない()
+    {
+        await RestrictAsync("ID");
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["NAME:nvarchar", "ID:int"], ["あ", "987654"], ["い", "2"]));
+
+        var body = await (await PostAsync(_app.CreateClient(), "rows", Rows(limit: 1))).ReadJsonAsync();
+
+        Assert.NotNull(body.GetProperty("nextAfter").GetString());
+        Assert.DoesNotContain("987654", body.GetRawText());
+        Assert.Contains("(OWNER = @userId", Assert.Single(_database.Statements).Text);
+    }
+
+    [Fact]
+    public async Task すべての列が隠れる人には見せない()
+    {
+        await RestrictAsync("ID", "NAME", "AREA");
+
+        var response = await _app.CreateClient().GetAsync(Url, Ct);
+
+        Assert.Equal((HttpStatusCode.Forbidden, "permission_denied"), (response.StatusCode, await CodeAsync(response)));
+    }
 }
