@@ -129,3 +129,16 @@ it('画像を登録すると、そのまま選ばれる', async () => {
   expect(await screen.findByRole('radio', { name: '車.png' })).toBeChecked();
   expect((app.of('POST /api/admin/icons')[0]!.body as FormData).get('file')).toBeInstanceOf(File);
 });
+
+it('メニューのリンク先に検索画面を選べる', async () => {
+  const app = open('a1', {
+    'GET /api/admin/screens': () => [{ id: 's1', version: 1, value: { name: '受注一覧', path: '/orders' } }],
+    [`PUT ${PATH}/a1`]: (body: object) => ({ id: 'a1', ...body, version: 2 }),
+  });
+  await userEvent.selectOptions(await screen.findByLabelText('開くもの'), '検索画面');
+  await userEvent.selectOptions(screen.getByLabelText('検索画面'), '受注一覧');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await waitFor(() => expect(app.of(`PUT ${PATH}/a1`)).toHaveLength(1));
+  expect(app.of(`PUT ${PATH}/a1`)[0]!.body).toMatchObject({ value: { linkType: 'screen', target: 's1' } });
+});

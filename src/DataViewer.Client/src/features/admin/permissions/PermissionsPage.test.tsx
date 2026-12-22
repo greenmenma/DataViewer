@@ -92,3 +92,22 @@ it('追加した相手は、未設定のままなら保存しない', async () =
     value: { entries: [{ subject: { type: 'user', id: 'U5' }, right: 'view', effect: 'allow' }] },
   });
 });
+
+it('検索画面ごとに権限を設定できる', async () => {
+  const app = open(
+    'Screen:s1',
+    [],
+    [{ key: 'Screen:*', label: 'すべての検索画面', entries: [{ subject: g1, right: 'view', effect: 'allow' }] }],
+    { 'GET /api/admin/screens': () => [{ id: 's1', version: 1, value: { name: '受注一覧', path: '/orders' } }] },
+  );
+  expect(await screen.findByRole('link', { name: '受注一覧' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByText(/かっこ付きの文字は/)).toBeVisible();
+
+  await userEvent.click(await screen.findByRole('button', { name: '営業部の印刷：未設定' }));
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await waitFor(() => expect(app.of(`PUT ${PATH}/Screen:s1`)).toHaveLength(1));
+  expect(app.of(`PUT ${PATH}/Screen:s1`)[0]!.body).toMatchObject({
+    value: { entries: [{ subject: g1, right: 'print', effect: 'allow' }] },
+  });
+});

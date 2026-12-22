@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FieldErrorsContext } from '../../../ui/Field';
 import type { VersionedForm } from './useVersionedForm';
 
@@ -15,6 +15,9 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
   const ref = useRef<HTMLFormElement>(null);
   const [orphans, setOrphans] = useState<string[]>([]);
   const { errors, isSaving, isDirty, isNew, clearError } = form;
+
+  // 誤りが変わらない限り、欄を描き直さない
+  const context = useMemo(() => ({ errors, clear: clearError }), [errors, clearError]);
 
   // 欄が見つからない誤りは、上にまとめて表示する
   useLayoutEffect(() => {
@@ -65,7 +68,7 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
       )}
       {/* 保存中に入力した内容は残せないため、終わるまで操作できなくする */}
       <div inert={isSaving}>
-        <FieldErrorsContext value={{ errors, clear: clearError }}>{children}</FieldErrorsContext>
+        <FieldErrorsContext value={context}>{children}</FieldErrorsContext>
       </div>
     </form>
   );

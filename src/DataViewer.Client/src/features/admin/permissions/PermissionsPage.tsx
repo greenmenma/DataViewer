@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Navigate, NavLink, useParams } from 'react-router';
 import { Loaded } from '../../../ui/Loaded';
+import { Loading } from '../../../ui/Loading';
 import type { GroupConfig } from '../groups/groupTypes';
 import { flatten, type MenuItem } from '../menus/hierarchy';
+import type { ScreenItem } from '../screens/screenTypes';
 import { useAdminQuery, type Item } from '../shared/api';
 import { saveOne } from '../shared/saveOne';
 import { SettingsForm } from '../shared/SettingsForm';
@@ -35,6 +37,7 @@ const BASE = '/admin/permissions';
 export function PermissionsPage() {
   const { id } = useParams();
   const menus = useAdminQuery<MenuItem[]>('menus');
+  const screens = useAdminQuery<ScreenItem[]>('screens').data;
   const groups = useAdminQuery<Item<GroupConfig>[]>('groups');
   const configured = useAdminQuery<string[]>('permissions').data ?? [];
 
@@ -43,11 +46,15 @@ export function PermissionsPage() {
       {(menuItems) => {
         const targets = [
           { key: 'Screen:*', name: 'すべての検索画面', depth: 0 },
+          ...(screens ?? []).map((x) => ({ key: `Screen:${x.id}`, name: x.value.name, depth: 1 })),
           { key: 'Menu:*', name: 'すべてのメニュー', depth: 0 },
           ...flatten(menuItems).map((x) => ({ key: `Menu:${x.id}`, name: x.value.name, depth: x.depth + 1 })),
           { key: 'Admin:*', name: '設定画面', depth: 0 },
         ];
         const target = targets.find((x) => x.key === id);
+        if (!target && id?.startsWith('Screen:') && !screens) {
+          return <Loading />;
+        }
         if (!target) {
           return <Navigate to={`${BASE}/${targets[0]!.key}`} replace />;
         }
@@ -141,7 +148,9 @@ function Editor({ resource, name, groups, source }: TargetProps & { source: Perm
     <SettingsForm form={form} title={`${name}の権限`}>
       <p className="settings-lead">
         欄を押すたびに「許可」「拒否」「未設定」と切り替わります。どこにも設定がない人は利用できません。
-        {resource.startsWith('Menu:') && resource !== 'Menu:*' && 'かっこ付きの文字は、上位から引き継いだ設定です。'}
+        {!resource.endsWith(':*') && 'かっこ付きの文字は、上位から引き継いだ設定です。'}
+        {resource.startsWith('Screen:') &&
+          '編集、行の追加と削除、出力、印刷は、それぞれの機能ができてから使われます。今は設定だけできます。'}
       </p>
       {subjects.length > 0 && (
         <div className="table-scroll">

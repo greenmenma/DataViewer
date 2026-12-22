@@ -4,6 +4,8 @@ import { apiSend } from '../../../api/client';
 import { Field } from '../../../ui/Field';
 import { contrastRatio } from '../../menu/contrast';
 import { MenuSample } from '../../menu/MenuButton';
+import type { ScreenItem } from '../screens/screenTypes';
+import { useAdminQuery } from '../shared/api';
 import { SettingsForm } from '../shared/SettingsForm';
 import { useRemove } from '../shared/useRemove';
 import { useVersionedForm } from '../shared/useVersionedForm';
@@ -11,6 +13,9 @@ import { IconPicker } from './IconPicker';
 import { MENUS, type MenuConfig, type MenuItem } from './hierarchy';
 
 const MIN_CONTRAST = 4.5;
+
+/** 開くものを変えたときの、最初の値。 */
+const NEW_TARGETS: Record<MenuConfig['linkType'], string> = { page: '/', screen: '', url: 'https://' };
 
 interface MenuEditorProps {
   item: MenuItem;
@@ -37,6 +42,7 @@ export function MenuEditor({ item, parentName, descendantCount, onDirtyChange }:
     },
   });
   const { value, change, isDirty } = form;
+  const { data: screens = [] } = useAdminQuery<ScreenItem[]>('screens');
 
   useEffect(() => {
     onDirtyChange(isDirty);
@@ -104,28 +110,42 @@ export function MenuEditor({ item, parentName, descendantCount, onDirtyChange }:
           onChange={(e) => {
             const linkType = e.target.value as MenuConfig['linkType'];
             // 種類が違うと URL の形も違うため、元に戻したときだけ前の URL を使う
-            const target = linkType === item.value.linkType ? item.value.target : linkType === 'url' ? 'https://' : '/';
+            const target = linkType === item.value.linkType ? item.value.target : NEW_TARGETS[linkType];
             change({ linkType, target });
           }}
         >
           <option value="page">下位メニューのページ</option>
+          <option value="screen">検索画面</option>
           <option value="url">外部の URL（別のタブで開く）</option>
         </select>
       </Field>
-      <Field
-        name="target"
-        label="URL"
-        required
-        hint={value.linkType === 'page' ? '「/sales/orders」のように入力します。日本語も使えます。' : undefined}
-      >
-        <input
-          className="input input-long"
-          autoComplete="off"
-          spellCheck={false}
-          value={value.target}
-          onChange={(e) => change({ target: e.target.value })}
-        />
-      </Field>
+      {value.linkType === 'screen' ? (
+        <Field name="target" label="検索画面" required hint={screens.length === 0 ? '先に「検索画面」の設定で画面を追加してください。' : undefined}>
+          <select className="input" value={value.target} onChange={(e) => change({ target: e.target.value })}>
+            <option value="">選んでください</option>
+            {screens.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.value.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : (
+        <Field
+          name="target"
+          label="URL"
+          required
+          hint={value.linkType === 'page' ? '「/sales/orders」のように入力します。日本語も使えます。' : undefined}
+        >
+          <input
+            className="input input-long"
+            autoComplete="off"
+            spellCheck={false}
+            value={value.target}
+            onChange={(e) => change({ target: e.target.value })}
+          />
+        </Field>
+      )}
       <Field name="backColor" label="背景色">
         <input
           className="input input-color"

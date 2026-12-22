@@ -12,6 +12,7 @@ export const TYPES: Record<string, string> = {
   appSetting: 'システム',
   connection: '接続',
   menu: 'メニュー',
+  screen: '検索画面',
   userSource: 'ユーザー情報',
   group: 'グループ',
   accessRules: '利用許可',

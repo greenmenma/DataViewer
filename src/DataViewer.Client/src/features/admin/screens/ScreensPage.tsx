@@ -1,0 +1,159 @@
+import { useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { apiSend } from '../../../api/client';
+import type { FieldErrors } from '../../../ui/Field';
+import { Loaded } from '../../../ui/Loaded';
+import { Tabs } from '../../../ui/Tabs';
+import { useAdminQuery } from '../shared/api';
+import { EmptyItems, ItemList } from '../shared/ItemList';
+import { SettingsForm } from '../shared/SettingsForm';
+import { useRemove } from '../shared/useRemove';
+import { useVersionedForm } from '../shared/useVersionedForm';
+import { ColumnsTab } from './ColumnsTab';
+import { ListTab } from './ListTab';
+import { RestrictionsTab } from './RestrictionsTab';
+import { newScreen, type ScreenConfig, type ScreenItem } from './screenTypes';
+import { SourceTab } from './SourceTab';
+
+const BASE = '/admin/screens';
+
+const NEW: ScreenItem = { id: '', version: 0, value: newScreen() };
+
+const TABS = ['source', 'columns', 'list', 'restrictions'] as const;
+type Tab = (typeof TABS)[number];
+
+/** その欄があるタブ。どのタブにもなければ undefined。 */
+function tabOf(field: string): Tab | undefined {
+  switch (/^\w*/.exec(field)![0]) {
+    case 'name':
+    case 'path':
+    case 'connectionId':
+    case 'source':
+      return 'source';
+    case 'columns':
+      return 'columns';
+    case 'initialSort':
+    case 'paging':
+      return 'list';
+    case 'restrictions':
+      return 'restrictions';
+    default:
+      return undefined;
+  }
+}
+
+export function ScreensPage() {
+  const { id } = useParams();
+  return (
+    <Loaded query={useAdminQuery<ScreenItem[]>('screens')}>
+      {(items) => {
+        const selected = id === 'new' ? NEW : items.find((x) => x.id === id);
+        if (!selected && items[0]) {
+          return <Navigate to={`${BASE}/${items[0].id}`} replace />;
+        }
+        return (
+          <div className="split-page">
+            <ItemList
+              label="検索画面の一覧"
+              base={BASE}
+              addLabel="検索画面を追加"
+              items={items.map((x) => ({ id: x.id, name: x.value.name, note: x.value.path }))}
+            />
+            {selected ? (
+              <Editor key={selected.id} item={selected} />
+            ) : (
+              <EmptyItems
+                title="検索画面がまだありません"
+                body="表やビューを選ぶか SQL を書くと、条件で探せる一覧の画面ができます。"
+              />
+            )}
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+function Editor({ item }: { item: ScreenItem }) {
+  const navigate = useNavigate();
+  const remove = useRemove();
+  const form = useVersionedForm<ScreenConfig>({
+    source: item,
+    isNew: !item.id,
+    save: (value, version, isConfirmed) => {
+      const query = isConfirmed ? '?unchecked=true' : '';
+      return item.id
+        ? apiSend<ScreenItem>('PUT', `api/admin/screens/${item.id}${query}`, { value, version })
+        : apiSend<ScreenItem>('POST', `api/admin/screens${query}`, { value });
+    },
+    onSaved: ({ id }) => {
+      if (!item.id) {
+        void navigate(`${BASE}/${id}`);
+      }
+    },
+  });
+  const { value, change, errors } = form;
+  const [tab, setTab] = useErrorTab(errors);
+
+  return (
+    <SettingsForm
+      form={form}
+      title={item.id ? item.value.name : '新しい検索画面'}
+      actions={
+        item.id && (
+          <>
+            <Link to={item.value.path} className="btn">
+              画面を開く
+            </Link>
+            <Link to={`/admin/permissions/Screen:${item.id}`} className="btn">
+              権限
+            </Link>
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                void remove({
+                  path: `api/admin/screens/${item.id}?version=${item.version}`,
+                  name: item.value.name,
+                  note: <p>この検索画面の権限の設定も一緒に消えます。</p>,
+                  onRemoved: () => void navigate(BASE),
+                })
+              }
+            >
+              削除
+            </button>
+          </>
+        )
+      }
+    >
+      <Tabs
+        label="検索画面の設定"
+        selected={tab}
+        onSelect={setTab}
+        items={[
+          { key: 'source', name: '検索の定義', content: <SourceTab value={value} change={change} onError={form.fail} /> },
+          { key: 'columns', name: '列', content: <ColumnsTab value={value} change={change} /> },
+          { key: 'list', name: '一覧', content: <ListTab value={value} change={change} /> },
+          { key: 'restrictions', name: '列と行の制限', content: <RestrictionsTab value={value} change={change} /> },
+        ].map((x) => ({ ...x, key: x.key as Tab, hasError: Object.keys(errors).some((name) => tabOf(name) === x.key) }))}
+      />
+    </SettingsForm>
+  );
+}
+
+/** 開いているタブ。新しい誤りが届いたら、最初の誤りがあるタブへ移る。 */
+function useErrorTab(errors: FieldErrors) {
+  const [tab, setTab] = useState<Tab>('source');
+  const [seen, setSeen] = useState(errors);
+  if (errors !== seen) {
+    setSeen(errors);
+    // 直した誤りが消えただけなら、入力の途中なので動かさない
+    const isNew = Object.keys(errors).some((x) => !(x in seen));
+    const tabs = Object.keys(errors).map(tabOf);
+    const first = TABS.find((x) => tabs.includes(x));
+    if (isNew && first) {
+      setTab(first);
+    }
+  }
+  return [tab, setTab] as const;
+}

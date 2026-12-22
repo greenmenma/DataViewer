@@ -129,6 +129,7 @@ function useNames() {
     useAdminQuery<Item<{ name: string }>[]>('connections').data,
     useAdminQuery<Item<{ name: string }>[]>('groups').data,
     useAdminQuery<Item<{ name: string }>[]>('menus').data,
+    useAdminQuery<Item<{ name: string }>[]>('screens').data,
   ];
   const names = new Map(lists.flatMap((x) => x ?? []).map((x) => [x.id, x.value.name]));
   return (id: string) => names.get(id);

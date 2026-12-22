@@ -19,7 +19,7 @@ interface FormOptions<T> {
   source: Versioned<T>;
   /** 新しく作る。何も変えなくても保存できる。 */
   isNew?: boolean;
-  /** @param isConfirmed 自分が設定画面に入れなくなることを確認した。 */
+  /** @param isConfirmed 自分が設定画面に入れなくなることや、確かめずに保存することを確認した。 */
   save: (value: T, version: number, isConfirmed: boolean) => Promise<Saved<T>>;
   /** 送る前に分かる誤りを返す。 */
   validate?: (value: T) => FieldErrors;
@@ -129,6 +129,20 @@ export function useVersionedForm<T extends object>({
         body: <p>{error.message}</p>,
         action: '入れなくなっても保存する',
         isDanger: true,
+      });
+      return isAccepted ? submit(true) : undefined;
+    }
+    if (error.code === 'definition_unchecked') {
+      const isAccepted = await confirm({
+        title: 'SQL を確かめられませんでした',
+        body: (
+          <>
+            <p>{error.message}</p>
+            <p>このまま保存すると、SQL に誤りがあっても、利用者が画面を開くまで分かりません。</p>
+          </>
+        ),
+        action: '確かめずに保存',
+        cancel: '編集を続ける',
       });
       return isAccepted ? submit(true) : undefined;
     }

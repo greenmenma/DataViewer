@@ -508,7 +508,8 @@ fieldset.field {
   gap: 4px;
 }
 
-.tabs a {
+.tabs a,
+.tabs button {
   display: flex;
   align-items: center;
   padding: 0 14px;
@@ -516,11 +517,13 @@ fieldset.field {
   text-decoration: none;
 }
 
-.tabs a:hover {
+.tabs a:hover,
+.tabs button:hover {
   background: var(--band);
 }
 
-.tabs a[aria-current] {
+.tabs a[aria-current],
+.tabs button[aria-selected='true'] {
   box-shadow: inset 0 -3px 0 var(--green);
   font-weight: 700;
 }
@@ -562,4 +565,204 @@ fieldset.field {
 
 .field:has(> .field-body > textarea) {
   align-items: start;
+}
+
+/* 検索画面の設定 */
+.tab-list {
+  height: 38px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.tab-list button {
+  gap: 7px;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-list button:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab-error {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--red);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.table-finder {
+  max-width: 760px;
+  margin: -4px 0 14px;
+  padding-left: 164px;
+}
+
+.table-finder ul {
+  overflow-y: auto;
+  max-height: 220px;
+  margin-top: 8px;
+  border: 1px solid var(--rule);
+}
+
+.table-finder li .btn {
+  width: 100%;
+  text-align: left;
+}
+
+.column-checks {
+  overflow-y: auto;
+  max-height: 150px;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+}
+
+legend.field-label {
+  padding: 0;
+}
+
+.column-diff {
+  margin: 14px 0;
+}
+
+.column-diff .btn {
+  margin-top: 8px;
+}
+
+.column-diff li {
+  overflow-wrap: anywhere;
+}
+
+.preview-table {
+  overflow: auto;
+  max-height: 300px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.preview-table .table {
+  margin: 0;
+}
+
+.preview-table th {
+  position: sticky;
+  top: 0;
+}
+
+.preview-table th small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.preview-table td {
+  overflow: hidden;
+  max-width: 260px;
+  padding-block: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-table > p {
+  padding: 12px;
+}
+
+.preview-sql {
+  margin: 10px 0 0;
+}
+
+.preview-sql pre {
+  overflow-x: auto;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-family: Consolas, Menlo, monospace;
+}
+
+.tryout {
+  margin-block: 20px;
+}
+
+.column-table th,
+.column-table td {
+  padding: 4px 8px;
+}
+
+.column-table .input {
+  width: 150px;
+}
+
+.column-table select.input {
+  width: 112px;
+}
+
+.column-table .input-short {
+  width: 58px;
+}
+
+.column-name {
+  max-width: 150px;
+}
+
+.column-name span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.column-actions {
+  white-space: nowrap;
+}
+
+.column-actions .btn {
+  padding-inline: 7px;
+}
+
+.column-details > td {
+  padding: 10px 16px 14px;
+  background: var(--surface);
+}
+
+.detail-field {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 8px 0;
+}
+
+.detail-field > :not(label) {
+  grid-column: 2;
+}
+
+.column-details .input,
+.column-details select.input {
+  width: 260px;
+}
+
+.sort-keys li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sort-keys .input {
+  width: 100px;
+}
+
+.sort-keys li:last-child .input {
+  width: 200px;
 }

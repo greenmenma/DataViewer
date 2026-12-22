@@ -1,5 +1,6 @@
 import { RULE_NAMES } from '../groups/RuleFields';
 import { RIGHTS } from '../permissions/rights';
+import { AGGREGATE_NAMES, TYPE_NAMES } from '../screens/screenTypes';
 import { KNOWN_ATTRIBUTES } from '../shared/attributes';
 import { TEXT_OPERATORS } from '../../../ui/filter/operators';
 import { EFFECT_LABELS } from '../shared/subjects';
@@ -47,6 +48,38 @@ const NAMES: Record<string, string> = {
   id: 'ID',
   effect: '結果',
   right: '操作',
+  path: 'URL',
+  source: '検索の定義',
+  mode: '方式',
+  schema: '所有者（スキーマ）',
+  table: '表かビュー',
+  withClause: 'WITH 句',
+  timeoutSeconds: '制限時間（秒）',
+  keyColumns: '行を一意にする列',
+  columns: '列',
+  label: '表示名',
+  dbType: 'DB の型',
+  format: '書式',
+  width: '幅',
+  visible: '表示',
+  pinned: '左に固定',
+  filterable: '検索条件に使う',
+  sortable: '並べ替えに使う',
+  filterExpression: '内側の列名',
+  options: '選択肢',
+  value: '値',
+  aggregate: '集計',
+  initialSort: '初期の並び順',
+  direction: '向き',
+  paging: '続きの表示',
+  pageSize: '1 ページの行数',
+  showTotals: '合計の行',
+  restrictions: '列と行の制限',
+  groupId: 'グループ',
+  hiddenColumns: '見せない列',
+  readOnlyColumns: '編集させない列',
+  rowFilterSql: '見られる行の条件',
+  schemaVersion: '設定の形式',
 };
 
 const YES_NO = { true: 'はい', false: 'いいえ' };
@@ -58,14 +91,22 @@ const WORDS: Record<string, Record<string, string>> = {
   trustServerCertificate: YES_NO,
   effect: EFFECT_LABELS,
   right: RIGHTS,
-  type: { user: 'ユーザー', group: 'グループ' },
+  visible: YES_NO,
+  pinned: YES_NO,
+  filterable: YES_NO,
+  sortable: YES_NO,
+  showTotals: YES_NO,
+  type: { user: 'ユーザー', group: 'グループ', ...TYPE_NAMES },
+  aggregate: AGGREGATE_NAMES,
+  direction: { asc: '昇順', desc: '降順' },
+  mode: { table: '表かビューを選ぶ', sql: 'SQL を書く', infinite: 'スクロールで続きを読む', page: 'ページを切り替える' },
   kind: RULE_NAMES,
   op: { and: 'すべてに当てはまる', or: 'どれかに当てはまる' },
   operator: Object.fromEntries(TEXT_OPERATORS.map((x) => [x.key, x.label])),
   column: KNOWN_ATTRIBUTES,
   mapping: KNOWN_ATTRIBUTES,
   provider: { sqlServer: 'SQL Server', oracle: 'Oracle', postgreSql: 'PostgreSQL' },
-  linkType: { page: '下位メニューのページ', url: '外部の URL' },
+  linkType: { page: '下位メニューのページ', screen: '検索画面', url: '外部の URL' },
 };
 
 /** 条件の入れ子を区別するためだけの種類。見せても役に立たない。 */
