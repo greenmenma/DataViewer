@@ -69,6 +69,8 @@ docker run -d --name ora11 -p 15211:1521 -e ORACLE_PASSWORD=Test-Passw0rd-7 -e A
 ORACLE11G=localhost:15211/XE dotnet test tests/DataViewer.Database.Tests
 ```
 
+Oracle のドライバー（Oracle.ManagedDataAccess.Core 23 系）は、Oracle 社の公式な対応が 19c 以降です。11g R2 の実物で全テストが通ることは確かめていますが、運用で問題が出たら、11g R2 に公式対応する 2.19 系に替えてください。
+
 ### 画面のテスト
 
 ```bash

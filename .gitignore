@@ -4,6 +4,7 @@ obj/
 node_modules/
 dist/
 artifacts/
+*.tsbuildinfo
 
 # 実行時のデータとサーバー固有の設定
 App_Data/
