@@ -83,8 +83,11 @@ public static partial class ScreensApi
             }
 
             // 1 行多く取り、続きがあるかを調べる
+            var watch = Stopwatch.StartNew();
             var result = await screen.ExecuteAsync(
                 database, query.Rows(columns, sort, position is null ? body.Offset : 0, body.Limit + 1, position), ct);
+            // 画面側の処理時間を、DB の時間と分けて測れるようにする（性能の確認用。値は本人の問い合わせの時間だけ）
+            context.Response.Headers["Server-Timing"] = $"db;dur={watch.ElapsedMilliseconds}";
             var hasMore = result.Rows.Count > body.Limit;
             return new RowsResponse(
                 [.. result.Rows.Take(body.Limit).Select(x => x.Take(columns.Count).ToArray())],

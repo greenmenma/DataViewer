@@ -139,6 +139,24 @@ public sealed class ScreensApiTests : IDisposable
     private static readonly JsonSerializerOptions JavaScriptOptions = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [Fact]
+    public async Task 行の応答にDBの時間を示し_画面側の処理時間と分けて測れる()
+    {
+        await SetUpAsync(_app);
+        _database.OnExecute = async (_, ct) =>
+        {
+            await Task.Delay(60, ct);
+            return FakeScreenDatabase.Rows(["NAME:nvarchar"], ["あ"]);
+        };
+
+        var response = await PostAsync(_app.CreateClient(), "rows", Rows());
+
+        var timing = Assert.Single(response.Headers.GetValues("Server-Timing"));
+        var match = System.Text.RegularExpressions.Regex.Match(timing, @"^db;dur=(\d+)$");
+        Assert.True(match.Success, timing);
+        Assert.InRange(int.Parse(match.Groups[1].Value), 50, 5_000);
+    }
+
+    [Fact]
     public async Task キーが空の行からは位置を返さず行番号で続ける()
     {
         await SetUpAsync(_app);

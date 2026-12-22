@@ -164,6 +164,20 @@ it('同じ名前で保存しようとすると上書きを確かめる', async (
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
+it('保存と呼び出しのダイアログは、検索条件のフォームの外に出す', async () => {
+  // フォームが入れ子だと、実際のブラウザーでは「保存」でページが読み込み直されて保存されない
+  open({ 'GET /api/screens/s1/filters': () => [] });
+  await screen.findByText('N0');
+  await userEvent.type(screen.getByLabelText('値'), 'A');
+  for (const name of ['条件を保存', '条件を呼び出す']) {
+    await userEvent.click(screen.getByRole('button', { name }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.closest('form')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^(キャンセル|閉じる)$/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
+});
+
 it('保存した条件を呼び出すと、その条件で検索する', async () => {
   const app = open({ 'GET /api/screens/s1/filters': () => [{ id: 'f1', name: '今月', filter: and(eq('ID', 'Z')) }] });
   await screen.findByText('N0');

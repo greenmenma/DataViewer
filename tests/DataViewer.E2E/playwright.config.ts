@@ -4,6 +4,8 @@ export const ALLOWED = 'http://localhost:5181';
 export const DENIED = 'http://localhost:5182';
 /** 設定を変えるテスト専用。ほかのテストに影響させない。 */
 export const SETTINGS = 'http://localhost:5183';
+/** 検索画面のテスト専用。 */
+export const SEARCH = 'http://localhost:5184';
 
 const server = (url: string, userId: string) => ({
   command: `node server.mjs ${new URL(url).port} ${userId}`,
@@ -13,6 +15,7 @@ const server = (url: string, userId: string) => ({
 
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './globalSetup.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
@@ -24,5 +27,5 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
-  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001')],
+  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001')],
 });

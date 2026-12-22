@@ -35,58 +35,61 @@ export function FilterPane({ screen, columns, value, onChange, searched, onSearc
   };
 
   return (
-    // Enter での検索はフォームの機能に任せる。日本語の変換を確定する Enter では送信されない
-    <form
-      className="search-filter"
-      aria-label="検索条件"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        withValid(onSearch);
-      }}
-    >
-      <div className="search-bar">
-        <h2>検索条件</h2>
-        <button type="submit" className="btn btn-primary">
-          検索
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            setError(null);
-            onChange(emptyGroup());
-          }}
-        >
-          クリア
-        </button>
-        <span className="search-divider" />
-        <button type="button" className="btn" disabled={count === 0} onClick={() => withValid(() => setDialog('save'))}>
-          条件を保存
-        </button>
-        <button type="button" className="btn" onClick={() => setDialog('load')}>
-          条件を呼び出す
-        </button>
-        {error ? (
-          <p className="field-error" role="alert">
-            {error}
-          </p>
-        ) : (
-          isChanged && <p className="search-pending">変更した条件は、まだ検索していません</p>
-        )}
-        <button type="button" className="btn btn-quiet search-toggle" aria-expanded={isOpen} onClick={onToggle}>
-          {isOpen ? '条件を閉じる' : `条件を開く（${count} 個）`}
-        </button>
-      </div>
-      {isOpen && (
-        <div className="search-conditions">
-          {columns.length === 0 ? (
-            <p className="muted">この画面には、条件に使える項目がありません。</p>
+    <>
+      {/* Enter での検索はフォームの機能に任せる。日本語の変換を確定する Enter では送信されない */}
+      <form
+        className="search-filter"
+        aria-label="検索条件"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          withValid(onSearch);
+        }}
+      >
+        <div className="search-bar">
+          <h2>検索条件</h2>
+          <button type="submit" className="btn btn-primary">
+            検索
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setError(null);
+              onChange(emptyGroup());
+            }}
+          >
+            クリア
+          </button>
+          <span className="search-divider" />
+          <button type="button" className="btn" disabled={count === 0} onClick={() => withValid(() => setDialog('save'))}>
+            条件を保存
+          </button>
+          <button type="button" className="btn" onClick={() => setDialog('load')}>
+            条件を呼び出す
+          </button>
+          {error ? (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
           ) : (
-            <FilterBuilder value={value} onChange={onChange} columns={columns} defaultTextOperator="contains" />
+            isChanged && <p className="search-pending">変更した条件は、まだ検索していません</p>
           )}
+          <button type="button" className="btn btn-quiet search-toggle" aria-expanded={isOpen} onClick={onToggle}>
+            {isOpen ? '条件を閉じる' : `条件を開く（${count} 個）`}
+          </button>
         </div>
-      )}
+        {isOpen && (
+          <div className="search-conditions">
+            {columns.length === 0 ? (
+              <p className="muted">この画面には、条件に使える項目がありません。</p>
+            ) : (
+              <FilterBuilder value={value} onChange={onChange} columns={columns} defaultTextOperator="contains" />
+            )}
+          </div>
+        )}
+      </form>
+      {/* ダイアログにもフォームがあるため、入れ子にならないようフォームの外に置く */}
       {dialog === 'save' && <SaveFilterDialog screen={screen} filter={prepared} onClose={() => setDialog(undefined)} />}
       {dialog === 'load' && (
         <LoadFilterDialog
@@ -100,6 +103,6 @@ export function FilterPane({ screen, columns, value, onChange, searched, onSearc
           }}
         />
       )}
-    </form>
+    </>
   );
 }

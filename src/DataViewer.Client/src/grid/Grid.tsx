@@ -149,11 +149,14 @@ export function Grid({
       return;
     }
     if (!active) {
-      if (event.ctrlKey || event.metaKey || !START_KEYS.includes(event.key)) return;
-      event.preventDefault();
       const first = { row: rowCount > 0 ? 0 : HEADER_ROW, column: 0 };
-      select(first);
-      reveal(first);
+      // Ctrl+Home と Ctrl+End は、どこから押しても行き先が同じなので、そのまま移る
+      const jump = (event.ctrlKey || event.metaKey) && ['Home', 'End'].includes(event.key);
+      if (!jump && (event.ctrlKey || event.metaKey || !START_KEYS.includes(event.key))) return;
+      event.preventDefault();
+      const next = jump ? moveCell(first, event, { rowCount, columnCount: placed.length, pageRows: 1 })! : first;
+      select(next);
+      reveal(next);
       return;
     }
     if (event.key === 'Escape') {

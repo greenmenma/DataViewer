@@ -110,6 +110,19 @@ it('矢印を押すと、最初のセルから選び始める', async () => {
   expect(active(grid)).toHaveTextContent('N0');
 });
 
+it('セルを選ぶ前や並べ替えの後でも、Ctrl+End で最後の行へ移る', async () => {
+  const { grid } = await openGrid();
+  await userEvent.tab();
+  await userEvent.tab();
+  expect(active(grid)).toBeNull();
+
+  await userEvent.keyboard('{Control>}{End}{/Control}');
+  expect(active(grid)?.parentElement).toHaveAttribute('aria-rowindex', '1001');
+
+  await userEvent.keyboard('{Escape}{Control>}{Home}{/Control}');
+  expect(active(grid)).toHaveTextContent('N0');
+});
+
 it('離れたセルを選んでも描画し、見える位置まで動かす', async () => {
   const { grid } = await openGrid();
   await userEvent.click(screen.getByText('N1'));
