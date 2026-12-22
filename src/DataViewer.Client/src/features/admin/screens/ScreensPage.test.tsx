@@ -60,7 +60,7 @@ const open = (routes = {}, value: object = orders, path = '/admin/screens/s1') =
     ...routes,
   });
 
-const tab = (name: string) => screen.findByRole('tab', { name: new RegExp(`^${name}`) });
+const tab = (name: string) => screen.findByRole('tab', { name: new RegExp(`^${name}(（|$)`) });
 const goTo = async (name: string) => userEvent.click(await tab(name));
 const save = () => userEvent.click(screen.getByRole('button', { name: '保存' }));
 const run = async () => userEvent.click(await screen.findByRole('button', { name: '試し実行' }));
@@ -210,7 +210,7 @@ it('接続できず確かめられないときは、確認してから保存す�
         ? { id: 's1', ...body, version: 4 }
         : problem(409, 'definition_unchecked', '基幹DBに接続できません。'),
   });
-  await userEvent.type(await screen.findByLabelText('名前'), '2');
+  await userEvent.type(await screen.findByRole('textbox', { name: '名前' }), '2');
   await save();
 
   const dialog = await screen.findByRole('dialog', { name: 'SQL を確かめられませんでした' });

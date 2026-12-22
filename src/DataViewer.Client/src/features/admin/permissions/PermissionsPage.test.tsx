@@ -101,7 +101,7 @@ it('検索画面ごとに権限を設定できる', async () => {
     { 'GET /api/admin/screens': () => [{ id: 's1', version: 1, value: { name: '受注一覧', path: '/orders' } }] },
   );
   expect(await screen.findByRole('link', { name: '受注一覧' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByText(/かっこ付きの文字は/)).toBeVisible();
+  expect(await screen.findByText(/かっこ付きの文字は/)).toBeVisible();
 
   await userEvent.click(await screen.findByRole('button', { name: '営業部の印刷：未設定' }));
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
