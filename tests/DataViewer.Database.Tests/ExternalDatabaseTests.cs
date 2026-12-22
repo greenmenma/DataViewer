@@ -76,6 +76,10 @@ public sealed class Oracle11Fixture : OracleFixture
 
     protected override IContainer? Build() => null;
 
+    // Apple シリコンでは x86 を再現して動かすため、DB 自体の並べ替えが数倍遅く、アプリ側の時間が分からない
+    public override string? TimingUnreliable
+        => "Oracle 11g は x86 を再現する環境で動かしているため、時間は記録だけにします（アプリ側の処理は 23ai と同じです）。";
+
     protected override ConnectionConfig Describe(IContainer? container)
     {
         var parts = Target!.Split(':', '/');

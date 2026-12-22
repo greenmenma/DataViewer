@@ -173,6 +173,7 @@ public abstract class ScreenPagingTests
 
         TestContext.Current.SendDiagnosticMessage(
             $"{_fixture.Config.Provider}: 100,000 行の最初の 200 行 {total:0}ms（DB で数えるだけなら {database:0}ms）");
+        Assert.SkipWhen(_fixture.TimingUnreliable is not null, _fixture.TimingUnreliable ?? "");
         // DB の時間を引かなくても収まる
         Assert.InRange(total, 0, 1_000);
 

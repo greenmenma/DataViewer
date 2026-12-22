@@ -28,6 +28,9 @@ public abstract class DatabaseFixture : IAsyncLifetime
     /// <summary>実行中の SlowSql を数える SQL。権限がなくて調べられない DB では null。</summary>
     public virtual string? RunningSql => null;
 
+    /// <summary>時間を測っても DB の速さが表れない環境なら、その理由。性能の基準の判定を省く。</summary>
+    public virtual string? TimingUnreliable => null;
+
     /// <summary>関数を通して書き込む、見た目は参照だけの SQL。</summary>
     public virtual string? WriteThroughFunctionSql => null;
 
