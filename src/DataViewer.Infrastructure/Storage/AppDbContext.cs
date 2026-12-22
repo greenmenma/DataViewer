@@ -10,6 +10,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<ConfigHistoryEntity> ConfigHistories => Set<ConfigHistoryEntity>();
 
+    public DbSet<AccessLogEntity> AccessLogs => Set<AccessLogEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ConfigDocumentEntity>(e =>
@@ -34,6 +36,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Action).HasMaxLength(10).HasDefaultValue("Save");
             e.Property(x => x.ChangedBy).HasMaxLength(256);
             e.HasIndex(x => new { x.EntityType, x.EntityId, x.Version }).IsUnique();
+        });
+        modelBuilder.Entity<AccessLogEntity>(e =>
+        {
+            e.ToTable("AccessLog");
+            e.Property(x => x.UserId).HasMaxLength(256);
+            e.Property(x => x.Path).HasMaxLength(500);
+            e.Property(x => x.Reason).HasMaxLength(50);
+            e.Property(x => x.At).HasMaxLength(40);
+            e.HasIndex(x => x.At);
         });
     }
 }
@@ -78,4 +89,20 @@ public sealed class ConfigHistoryEntity
 
     /// <summary>UTC の ISO 8601 文字列。</summary>
     public required string ChangedAt { get; set; }
+}
+
+/// <summary>拒否したアクセス 1 件。</summary>
+public sealed class AccessLogEntity
+{
+    public Guid Id { get; set; }
+
+    public required string UserId { get; set; }
+
+    public required string Path { get; set; }
+
+    /// <summary>API の理由コード。</summary>
+    public required string Reason { get; set; }
+
+    /// <summary>UTC の ISO 8601 文字列。</summary>
+    public required string At { get; set; }
 }

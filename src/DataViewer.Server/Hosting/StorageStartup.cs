@@ -26,8 +26,9 @@ public static class StorageStartup
 
         AppDatabase.Migrate(directory);
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<Func<AppDbContext>>(() => AppDatabase.Open(directory));
         builder.Services.AddSingleton<IConfigStore>(s => new EfConfigStore(
-            () => AppDatabase.Open(directory),
+            s.GetRequiredService<Func<AppDbContext>>(),
             s.GetRequiredService<TimeProvider>(),
             s.GetServices<IConfigValidator>()));
         builder.Services.AddSingleton<ISettingsStore, SettingsStore>();

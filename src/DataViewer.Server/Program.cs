@@ -13,7 +13,10 @@ var dataDirectory = StorageStartup.Prepare(builder);
 builder.Services.AddSingleton(InstanceId.FromDataDirectory(dataDirectory));
 var authentication = AuthenticationStartup.Add(
     builder, StorageStartup.ReadStored<AuthenticationSettings>(dataDirectory, AuthenticationSettings.Key));
-builder.Services.AddSingleton<IAccessEvaluator, BootstrapAdminAccessEvaluator>();
+builder.Services.AddSingleton(BootstrapAdministrators.Create);
+builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
+builder.Services.AddSingleton<AccessLogger>();
+builder.Services.AddSingleton<IConfigValidator, GroupValidator>();
 builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();

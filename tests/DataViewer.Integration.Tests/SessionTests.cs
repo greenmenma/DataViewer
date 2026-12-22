@@ -1,5 +1,7 @@
 using System.Net;
 using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Server.Access;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DataViewer.Integration.Tests;
@@ -40,22 +42,29 @@ public class SessionTests
     public async Task 例外の詳細を返さない()
     {
         using var app = TestApp.SignedInAs("U1001", administrator: "U1001",
-            s => s.AddSingleton<IAccessEvaluator, ThrowingEvaluator>());
+            s => s.AddSingleton<IUserAccessService, ThrowingAccess>());
 
         var response = await app.CreateClient().GetAsync("/api/session", Ct);
         var body = await response.Content.ReadAsStringAsync(Ct);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.NotEqual("", (await response.ReadJsonAsync()).GetProperty("traceId").GetString());
-        Assert.DoesNotContain(ThrowingEvaluator.Message, body);
-        Assert.DoesNotContain(nameof(ThrowingEvaluator), body);
+        Assert.DoesNotContain(ThrowingAccess.Message, body);
+        Assert.DoesNotContain(nameof(ThrowingAccess), body);
     }
 
-    private sealed class ThrowingEvaluator : IAccessEvaluator
+    private sealed class ThrowingAccess : IUserAccessService
     {
         public const string Message = "internal-detail";
 
-        public ValueTask<AccessDecision> EvaluateAsync(string userId, CancellationToken ct)
+        public Task<UserAccess> GetAsync(string userId, CancellationToken ct)
             => throw new InvalidOperationException(Message);
+
+        public Task<UserAccess> EvaluateFreshAsync(string userId, ConfigSnapshot snapshot, CancellationToken ct)
+            => throw new InvalidOperationException(Message);
+
+        public void Clear()
+        {
+        }
     }
 }

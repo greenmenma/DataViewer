@@ -23,16 +23,15 @@ public static class SessionApi
             HttpContext context, ICurrentUser user, ISettingsStore store, IAntiforgery antiforgery, CancellationToken ct) =>
         {
             var system = (await store.GetAsync<SystemSettings>(SystemSettings.Key, ct))?.Value ?? new SystemSettings();
-            var access = context.Features.GetRequiredFeature<AccessDecision>();
+            var access = context.Features.GetRequiredFeature<UserAccess>();
             return new SessionResponse(
                 user.UserId,
-                // 氏名と所属の取得は段階 2 で追加する
-                DisplayName: user.UserId,
-                Department: "",
+                access.Profile.DisplayName,
+                access.Profile.Department,
                 system.SystemName,
                 system.ShowConfidential,
                 system.ConfidentialText,
-                access.IsAdministrator,
+                access.Administrator.IsAllowed,
                 antiforgery.GetAndStoreTokens(context).RequestToken!);
         });
 }

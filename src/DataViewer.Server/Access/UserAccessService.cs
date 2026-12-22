@@ -1,0 +1,123 @@
+using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Queries;
+
+namespace DataViewer.Server.Access;
+
+public interface IUserAccessService
+{
+    /// <summary>判定結果を返す。同じ人の結果はしばらく保持する。</summary>
+    Task<UserAccess> GetAsync(string userId, CancellationToken ct);
+
+    /// <summary>指定した設定で判定する。結果は保持しない。</summary>
+    Task<UserAccess> EvaluateFreshAsync(string userId, ConfigSnapshot snapshot, CancellationToken ct);
+
+    /// <summary>保持している結果を破棄する。</summary>
+    void Clear();
+}
+
+public sealed class UserAccessService(
+    IConfigStore store, IExternalDatabase database, BootstrapAdministrators administrators, TimeProvider time)
+    : IUserAccessService
+{
+    private const int MaxEntries = 10_000;
+
+    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
+
+    // 問い合わせに失敗した結果は、復旧後すぐに戻るよう短くする
+    private static readonly TimeSpan IncompleteLifetime = TimeSpan.FromSeconds(30);
+
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
+
+    private static readonly TimeSpan AdministratorWait = TimeSpan.FromSeconds(1);
+
+    private readonly UserProfileLoader _profiles = new(database, time);
+    private readonly GroupResolver _groups = new(database, time);
+    private readonly Dictionary<string, Entry> _entries = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _lock = new();
+
+    public async Task<UserAccess> GetAsync(string userId, CancellationToken ct)
+    {
+        var snapshot = await store.GetSnapshotAsync(ct);
+        var entry = GetEntry(userId, snapshot);
+        if (!administrators.Contains(userId) || entry.Work.IsCompleted)
+        {
+            return await entry.Work.WaitAsync(ct);
+        }
+
+        // 設定ファイルの管理者は、外部 DB の応答を待たずに設定画面を開けるようにする
+        var wait = entry.StartedAt + AdministratorWait - time.GetUtcNow();
+        try
+        {
+            return await entry.Work.WaitAsync(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, time, ct);
+        }
+        catch (TimeoutException)
+        {
+            var groups = snapshot.All<GroupConfig>(ConfigType.Group).Keys
+                .Select(x => new GroupMembership(x, Membership.Unknown, "問い合わせ中"));
+            return new UserAccess(
+                UserProfileLoader.Combine(userId, []) with { IsComplete = false }, [.. groups], snapshot, isBootstrap: true);
+        }
+    }
+
+    public async Task<UserAccess> EvaluateFreshAsync(string userId, ConfigSnapshot snapshot, CancellationToken ct)
+    {
+        using var timeout = new CancellationTokenSource(Limit, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, ct);
+        var sources = snapshot.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value ?? UserSourceConfig.Empty;
+        var profile = await _profiles.LoadAsync(userId, sources, linked.Token);
+        var groups = await _groups.ResolveAsync(
+            profile, snapshot.All<GroupConfig>(ConfigType.Group).ToDictionary(x => x.Key, x => x.Value.Value), linked.Token);
+        ct.ThrowIfCancellationRequested();
+        return new UserAccess(profile, groups, snapshot, administrators.Contains(userId));
+    }
+
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _entries.Clear();
+        }
+    }
+
+    private Entry GetEntry(string userId, ConfigSnapshot snapshot)
+    {
+        lock (_lock)
+        {
+            var now = time.GetUtcNow();
+            if (_entries.TryGetValue(userId, out var current)
+                && current.Revision == snapshot.Revision && !current.IsExpired(now))
+            {
+                return current;
+            }
+
+            if (_entries.Count >= MaxEntries)
+            {
+                _entries.Clear();
+            }
+
+            // 1 つの要求が中止されても、まとめて待っているほかの要求のために続ける
+            var work = Task.Run(() => EvaluateFreshAsync(userId, snapshot, CancellationToken.None));
+            return _entries[userId] = new Entry(snapshot.Revision, now, work);
+        }
+    }
+
+    private sealed record Entry(long Revision, DateTimeOffset StartedAt, Task<UserAccess> Work)
+    {
+        public bool IsExpired(DateTimeOffset now)
+        {
+            if (!Work.IsCompleted)
+            {
+                return false;
+            }
+
+            if (!Work.IsCompletedSuccessfully)
+            {
+                return true;
+            }
+
+            var isComplete = Work.Result.Profile.IsComplete && Work.Result.Groups.All(x => x.State != Membership.Unknown);
+            return now >= StartedAt + (isComplete ? Lifetime : IncompleteLifetime);
+        }
+    }
+}

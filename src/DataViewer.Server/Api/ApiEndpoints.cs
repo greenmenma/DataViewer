@@ -15,7 +15,7 @@ public static class ApiEndpoints
         SessionApi.Map(api);
 
         var admin = api.MapGroup("/admin").AddEndpointFilter(async (context, next) =>
-            context.HttpContext.Features.GetRequiredFeature<AccessDecision>().IsAdministrator
+            context.HttpContext.Features.GetRequiredFeature<UserAccess>().Administrator.IsAllowed
                 ? await next(context)
                 : ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AdminRequired));
         admin.AddEndpointFilter(async (context, next) =>

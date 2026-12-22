@@ -1,5 +1,7 @@
 using System.Net;
 using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Server.Access;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DataViewer.Integration.Tests;
@@ -35,7 +37,7 @@ public class AccessGateTests
     public async Task 管理者でない人は設定のAPIを使えない()
     {
         using var app = TestApp.SignedInAs("U1002", administrator: "U1001",
-            s => s.AddSingleton<IAccessEvaluator>(new FixedEvaluator(new AccessDecision(true, false))));
+            s => s.AddSingleton<IUserAccessService>(new FixedAccess()));
 
         var client = app.CreateClient();
         var response = await client.GetAsync("/api/admin/settings/system", Ct);
@@ -45,8 +47,18 @@ public class AccessGateTests
         Assert.False((await client.GetJsonAsync("/api/session")).GetProperty("isAdministrator").GetBoolean());
     }
 
-    private sealed class FixedEvaluator(AccessDecision decision) : IAccessEvaluator
+    /// <summary>システムは利用できるが、管理者ではない人。</summary>
+    private sealed class FixedAccess : IUserAccessService
     {
-        public ValueTask<AccessDecision> EvaluateAsync(string userId, CancellationToken ct) => new(decision);
+        public Task<UserAccess> GetAsync(string userId, CancellationToken ct)
+            => EvaluateFreshAsync(userId, ConfigSnapshot.Empty.With([new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id,
+                new AccessRulesConfig([new(new Subject(SubjectType.User, userId), Effect.Allow)]), 0)]), ct);
+
+        public Task<UserAccess> EvaluateFreshAsync(string userId, ConfigSnapshot snapshot, CancellationToken ct)
+            => Task.FromResult(new UserAccess(UserProfileLoader.Combine(userId, []), [], snapshot, false));
+
+        public void Clear()
+        {
+        }
     }
 }
