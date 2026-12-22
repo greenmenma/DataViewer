@@ -67,6 +67,7 @@ export function useColumnTable(columns: GridColumn[], sort: SortKey[], onSortCha
     data: NO_ROWS,
     state,
     manualSorting: true,
+    enableMultiSort: true,
     maxMultiSortColCount: 5,
     onSortingChange: (update) => {
       const next = typeof update === 'function' ? update(state.sorting) : update;
@@ -120,4 +121,28 @@ export function viewportOf(
   while (lastColumn < scrolling.length && scrolling[lastColumn]!.left < right) lastColumn++;
   const slots = Math.ceil(scroll.height / ROW_HEIGHT) + 1 + EXTRA_ROWS * 2;
   return { firstRow: Math.min(firstRow, lastRow), lastRow, firstColumn, lastColumn, slots };
+}
+
+export const clampWidth = (width: number) => Math.round(Math.max(MIN_WIDTH, Math.min(width, MAX_WIDTH)));
+
+/** 列の位置と幅は CSS の変数で渡し、幅を変えている間に行を描き直さずに済ませる。 */
+export const placeOf = (index: number) => ({ left: `var(--x${index})`, width: `var(--w${index})` });
+
+/** @param resized 幅を変えている途中の列。 */
+export function widthsOf(layout: ColumnLayout, resized?: { index: number; width: number }): Record<string, string> {
+  const style: Record<string, string> = {};
+  const place = (columns: PlacedColumn[], total: number) => {
+    let shift = 0;
+    for (const { index, left, column } of columns) {
+      const width = index === resized?.index ? resized.width : column.width;
+      style[`--x${index}`] = `${left + shift}px`;
+      style[`--w${index}`] = `${width}px`;
+      shift += width - column.width;
+    }
+    return total + shift;
+  };
+  const pinnedWidth = place(layout.pinned, layout.pinnedWidth);
+  style['--pinned-width'] = `${pinnedWidth}px`;
+  style['--canvas-width'] = `${pinnedWidth + place(layout.scrolling, layout.scrollingWidth)}px`;
+  return style;
 }

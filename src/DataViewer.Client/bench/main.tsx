@@ -48,7 +48,7 @@ function Bench() {
     created.setTotal(ROWS);
     return created;
   }, []);
-  return <Grid label="性能測定" columns={COLUMNS} source={source} sort={sort} onSortChange={setSort} />;
+  return <Grid label="性能測定" columns={COLUMNS} source={source} sort={sort} onSortChange={setSort} onColumnResize={() => {}} onColumnMove={() => {}} />;
 }
 
 createRoot(document.getElementById('root')!).render(<Bench />);

@@ -13,6 +13,12 @@ export type LoadBlock = (
   signal: AbortSignal,
 ) => Promise<RowBlock>;
 
+export interface RowFailure {
+  offset: number;
+  limit: number;
+  error: unknown;
+}
+
 interface RowSourceOptions {
   /** 行の値が並ぶ順の、列の名前。 */
   fields: readonly string[];
@@ -47,8 +53,8 @@ export class RowSource {
   #end: number | null = null;
   /** 続きがあると分かっている行数。 */
   #reached = 0;
-  #error: unknown = null;
-  #failed: number | null = null;
+  /** 取得できなかった単位と、その理由。再試行するまで取り直さない。 */
+  readonly #failed = new Map<number, unknown>();
   #timer: ReturnType<typeof setTimeout> | undefined;
   #version = 0;
   #isDisposed = false;
@@ -65,7 +71,14 @@ export class RowSource {
   }
 
   get error(): unknown {
-    return this.#error;
+    return this.failures[0]?.error ?? null;
+  }
+
+  /** 取得できなかった範囲。上の行から順に並ぶ。 */
+  get failures(): RowFailure[] {
+    return [...this.#failed]
+      .sort(([a], [b]) => a - b)
+      .map(([index, error]) => ({ offset: index * this.#blockSize, limit: this.#blockSize, error }));
   }
 
   /** 見えている範囲を知らせる。 */
@@ -93,8 +106,7 @@ export class RowSource {
   }
 
   retry(): void {
-    this.#error = null;
-    this.#failed = null;
+    this.#failed.clear();
     this.#notify();
     this.#update();
   }
@@ -137,7 +149,7 @@ export class RowSource {
       }
     }
     for (const index of visible) {
-      if (this.#blocks.has(index) || this.#loading.has(index) || index === this.#failed) continue;
+      if (this.#blocks.has(index) || this.#loading.has(index) || this.#failed.has(index)) continue;
       // 前の単位を読んでいる間は待ち、届いた位置から続ける
       if (!this.#positions.has(index) && this.#loading.has(index - 1)) continue;
       void this.#fetch(index);
@@ -165,8 +177,7 @@ export class RowSource {
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      this.#error = error;
-      this.#failed = index;
+      this.#failed.set(index, error);
     }
     this.#loading.delete(index);
     this.#notify();

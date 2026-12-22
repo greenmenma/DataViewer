@@ -194,3 +194,22 @@ it('取得に失敗すると理由を持ち、再試行で続きから取る', a
   await settle();
   expect(source.getRow(0)).toEqual(['0']);
 });
+
+it('見えている2つの単位がどちらも失敗しても、取り直しを繰り返さない', async () => {
+  const { source, calls } = setup({ auto: false });
+  source.setTotal(1000);
+  source.setRange(190, 220);
+  await settle(100);
+  calls.forEach((x) => x.reject(new Error('1')));
+  await settle(100);
+  calls.slice(1).forEach((x) => x.reject(new Error('2')));
+  await settle(100);
+
+  expect(calls).toHaveLength(2);
+  expect(source.failures).toEqual([{ offset: 0, limit: 200, error: new Error('1') }, { offset: 200, limit: 200, error: new Error('2') }]);
+
+  source.retry();
+  expect(source.failures).toEqual([]);
+  await settle(100);
+  expect(calls.length).toBeGreaterThan(2);
+});
