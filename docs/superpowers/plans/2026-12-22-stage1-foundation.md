@@ -65,7 +65,7 @@ tests/DataViewer.Core.Tests/, tests/DataViewer.Integration.Tests/, tests/DataVie
 
 ---
 
-### タスク 1：開発環境とリポジトリ
+### Task 1: 開発環境とリポジトリ
 
 **ファイル:** 作成：`.gitignore`、`global.json`、`Directory.Build.props`、`Directory.Packages.props`、`DataViewer.slnx`、`README.md`、上記 5 プロジェクトの `.csproj`、`src/DataViewer.Server/Program.cs`。テスト：`tests/DataViewer.Integration.Tests/HealthTests.cs`
 
@@ -102,7 +102,7 @@ public async Task Health_は認証なしで応答する()
 
 ---
 
-### タスク 2：データの置き場所と設定の保存
+### Task 2: データの置き場所と設定の保存
 
 **ファイル:** 作成：`Core/Settings/*`、`Infrastructure/Storage/*`、`Server/Hosting/StorageStartup.cs`。テスト：`Core.Tests/DataDirectoryResolverTests.cs`、`Integration.Tests/SettingsStoreTests.cs`、`Integration.Tests/StorageStartupTests.cs`
 
@@ -167,7 +167,7 @@ Windows のパスは Mac のテストでも判定できるよう、`Path` では
 
 ---
 
-### タスク 3：認証とユーザー ID の変換
+### Task 3: 認証とユーザー ID の変換
 
 **ファイル:** 作成：`Core/Identity/*`、`Server/Authentication/*`。テスト：`Core.Tests/UserIdNormalizerTests.cs`、`Integration.Tests/AuthenticationTests.cs`
 
@@ -213,7 +213,7 @@ public interface ICurrentUser { string UserId { get; } }   // 変換後の ID。
 
 ---
 
-### タスク 4：利用許可、セッション、設定の API
+### Task 4: 利用許可、セッション、設定の API
 
 **ファイル:** 作成：`Core/Access/IAccessEvaluator.cs`、`Server/Access/*`、`Server/Api/*`。テスト：`Integration.Tests/AccessGateTests.cs`、`SessionTests.cs`、`SystemSettingsApiTests.cs`
 
@@ -254,7 +254,7 @@ public async Task 許可のない人は全APIで403になる(string path)
 
 ---
 
-### タスク 5：サブフォルダーに対応した画面の配信
+### Task 5: サブフォルダーに対応した画面の配信
 
 **ファイル:** 作成：`Server/Hosting/SpaIndexRenderer.cs`、`SpaEndpoints.cs`、`Client/index.html`、`Client/vite.config.ts`、`Client/src/app/basePath.ts`、`Client/src/api/client.ts`。テスト：`Integration.Tests/SpaHostingTests.cs`、`Client/src/app/basePath.test.ts`、`Client/src/api/client.test.ts`
 
@@ -295,7 +295,7 @@ public void baseを書き込む(string pathBase, string expected)
 
 ---
 
-### タスク 6：共通レイアウトと状態の画面
+### Task 6: 共通レイアウトと状態の画面
 
 **ファイル:** 作成：`Client/src/main.tsx`、`app/App.tsx`、`Layout.tsx`、`SessionProvider.tsx`、`StatusPage.tsx`、`HomePage.tsx`、`styles/*.css`。テスト：`Client/src/app/App.test.tsx`
 
@@ -330,7 +330,7 @@ it('サブフォルダーの下でもリンクが正しい')          // basenam
 
 ---
 
-### タスク 7：Web Deploy での発行
+### Task 7: Web Deploy での発行
 
 **ファイル:** 作成：`Server/Properties/PublishProfiles/IIS-WebDeploy.pubxml`、`scripts/iis/Setup-DataViewerSite.ps1`、`docs/deployment/iis.md`。変更：`Server/DataViewer.Server.csproj`
 
@@ -376,7 +376,7 @@ dotnet publish src/DataViewer.Server -c Release -o /tmp/dataviewer-publish
 
 ---
 
-### タスク 8：通しのテストとレビュー
+### Task 8: 通しのテストとレビュー
 
 **ファイル:** 作成：`tests/DataViewer.E2E/package.json`、`playwright.config.ts`、`tests/foundation.spec.ts`。変更：`README.md`
 

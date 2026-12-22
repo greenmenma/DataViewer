@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DataViewer.Core/DataViewer.Core.csproj" />
+    <ProjectReference Include="../../src/DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

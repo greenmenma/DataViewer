@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DataViewer.Core/DataViewer.Core.csproj" />
+    <Project Path="src/DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
+    <Project Path="src/DataViewer.Server/DataViewer.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DataViewer.Core.Tests/DataViewer.Core.Tests.csproj" />
+    <Project Path="tests/DataViewer.Integration.Tests/DataViewer.Integration.Tests.csproj" />
+  </Folder>
+</Solution>
