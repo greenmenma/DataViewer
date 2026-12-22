@@ -10,6 +10,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<ConfigHistoryEntity> ConfigHistories => Set<ConfigHistoryEntity>();
 
+    public DbSet<IconAssetEntity> IconAssets => Set<IconAssetEntity>();
+
     public DbSet<AccessLogEntity> AccessLogs => Set<AccessLogEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -36,6 +38,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Action).HasMaxLength(10).HasDefaultValue("Save");
             e.Property(x => x.ChangedBy).HasMaxLength(256);
             e.HasIndex(x => new { x.EntityType, x.EntityId, x.Version }).IsUnique();
+        });
+        modelBuilder.Entity<IconAssetEntity>(e =>
+        {
+            e.ToTable("IconAsset");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.ContentType).HasMaxLength(50);
         });
         modelBuilder.Entity<AccessLogEntity>(e =>
         {
@@ -89,6 +97,18 @@ public sealed class ConfigHistoryEntity
 
     /// <summary>UTC の ISO 8601 文字列。</summary>
     public required string ChangedAt { get; set; }
+}
+
+/// <summary>登録したアイコンの画像。</summary>
+public sealed class IconAssetEntity
+{
+    public Guid Id { get; set; }
+
+    public required string Name { get; set; }
+
+    public required string ContentType { get; set; }
+
+    public required byte[] Data { get; set; }
 }
 
 /// <summary>拒否したアクセス 1 件。</summary>

@@ -1,8 +1,7 @@
-using DataViewer.Core.Access;
+using DataViewer.Server.Access;
 using DataViewer.Core.Settings;
 using DataViewer.Server.Authentication;
 using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.AspNetCore.Http.Features;
 
 namespace DataViewer.Server.Api;
 
@@ -23,7 +22,7 @@ public static class SessionApi
             HttpContext context, ICurrentUser user, ISettingsStore store, IAntiforgery antiforgery, CancellationToken ct) =>
         {
             var system = (await store.GetAsync<SystemSettings>(SystemSettings.Key, ct))?.Value ?? new SystemSettings();
-            var access = context.Features.GetRequiredFeature<UserAccess>();
+            var access = context.GetUserAccess();
             return new SessionResponse(
                 user.UserId,
                 access.Profile.DisplayName,

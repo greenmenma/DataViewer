@@ -1,6 +1,7 @@
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Identity;
+using DataViewer.Core.Menus;
 using DataViewer.Core.Queries;
 using DataViewer.Infrastructure.External;
 using DataViewer.Server.Access;
@@ -17,6 +18,7 @@ builder.Services.AddSingleton(BootstrapAdministrators.Create);
 builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
 builder.Services.AddSingleton<AccessLogger>();
 builder.Services.AddSingleton<IConfigValidator, GroupValidator>();
+builder.Services.AddSingleton<IConfigValidator, MenuValidator>();
 builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();

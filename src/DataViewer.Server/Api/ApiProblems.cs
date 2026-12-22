@@ -8,6 +8,9 @@ public static class ApiProblems
     public const string AccessDenied = "system_access_denied";
     public const string AdminRequired = "admin_required";
     public const string CsrfInvalid = "csrf_invalid";
+    public const string InUseCode = "in_use";
+    public const string PageNotFound = "page_not_found";
+    public const string PermissionDenied = "permission_denied";
     public const string NotFoundCode = "not_found";
     public const string SettingsConflict = "settings_conflict";
     public const string ValidationFailed = "validation_failed";
@@ -18,6 +21,10 @@ public static class ApiProblems
 
     public static IResult NotFound()
         => Create(StatusCodes.Status404NotFound, NotFoundCode, "見つかりません。ほかの管理者が削除した可能性があります。");
+
+    /// <param name="users">使っている設定の名前。</param>
+    public static IResult InUse(IEnumerable<string> users)
+        => Create(StatusCodes.Status409Conflict, InUseCode, $"使われているため削除できません：{string.Join("、", users)}");
 
     /// <summary>入力の誤りを、欄ごとに返す。</summary>
     public static IResult Validation(IReadOnlyList<ConfigError> errors)

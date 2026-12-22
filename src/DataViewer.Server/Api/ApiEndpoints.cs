@@ -1,8 +1,7 @@
-using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
+using DataViewer.Server.Access;
 using DataViewer.Server.Api.Admin;
-using Microsoft.AspNetCore.Http.Features;
 
 namespace DataViewer.Server.Api;
 
@@ -13,9 +12,11 @@ public static class ApiEndpoints
         var api = app.MapGroup("/api");
         api.MapGet("/health", () => new { status = "ok" }).AllowAnonymous();
         SessionApi.Map(api);
+        PagesApi.Map(api);
+        IconsApi.Map(api);
 
         var admin = api.MapGroup("/admin").AddEndpointFilter(async (context, next) =>
-            context.HttpContext.Features.GetRequiredFeature<UserAccess>().Administrator.IsAllowed
+            context.HttpContext.GetUserAccess().Administrator.IsAllowed
                 ? await next(context)
                 : ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AdminRequired));
         admin.AddEndpointFilter(async (context, next) =>
@@ -35,6 +36,8 @@ public static class ApiEndpoints
         });
         SystemSettingsApi.Map(admin);
         ConnectionsApi.Map(admin);
+        MenusApi.Map(admin);
+        IconsApi.MapAdmin(admin);
 
         // 存在しない API に、画面の HTML を返さないようにする
         api.Map("/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));

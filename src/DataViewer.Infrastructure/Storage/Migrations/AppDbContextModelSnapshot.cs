@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222092150_AccessLog";
+    public override string LastMigrationId => "20261222092442_IconAsset";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -142,6 +142,31 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         Id = 1,
                         Value = 1L
                     });
+            });
+
+        modelBuilder.Entity("DataViewer.Infrastructure.Storage.IconAssetEntity", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<byte[]>("Data")
+                    .IsRequired()
+                    .HasColumnType("BLOB");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("IconAsset");
             });
 #pragma warning restore 612, 618
     }

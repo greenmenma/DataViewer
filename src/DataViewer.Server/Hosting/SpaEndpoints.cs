@@ -13,7 +13,8 @@ public static class SpaEndpoints
             context.Response.OnStarting(() =>
             {
                 var headers = context.Response.Headers;
-                headers.ContentSecurityPolicy =
+                // 登録画像のように、個別にもっと厳しい指定をした応答はそのままにする
+                headers.ContentSecurityPolicy = headers.ContentSecurityPolicy.Count > 0 ? headers.ContentSecurityPolicy :
                     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'";
                 headers.XContentTypeOptions = "nosniff";
                 return Task.CompletedTask;
