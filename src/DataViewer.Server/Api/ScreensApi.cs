@@ -119,22 +119,23 @@ public static partial class ScreensApi
         });
 
         group.MapGet("/options/{column}", async (
-            string id, string column, HttpContext context, IExternalDatabase database, CancellationToken ct) =>
+            string id, string column, HttpContext context, IExternalDatabase database, IScreenDatabase screens, CancellationToken ct) =>
         {
             var screen = await OpenedScreen.OpenAsync(id, context, ct);
-            if (screen.View.FindColumn(column)?.Options?.Sql is not { Length: > 0 } sql)
+            if (screen.View.FindColumn(column) is not { Options.Sql: { Length: > 0 } sql } definition)
             {
                 return ApiProblems.NotFound();
             }
 
+            List<OptionItem> items;
             try
             {
                 var result = await database.QueryAsync(
                     screen.View.Config.ConnectionId, sql, screen.View.UserParameters, MaxOptions, ct);
-                return Results.Ok(result.Rows
+                items = [.. result.Rows
                     .Select(x => (Value: UserProfileLoader.ToText(x[0]), Label: UserProfileLoader.ToText(x[^1])))
                     .Where(x => !string.IsNullOrEmpty(x.Value))
-                    .Select(x => new OptionItem(x.Value!, string.IsNullOrEmpty(x.Label) ? x.Value! : x.Label)));
+                    .Select(x => new OptionItem(x.Value!, string.IsNullOrEmpty(x.Label) ? x.Value! : x.Label))];
             }
             catch (Exception ex) when (ex is ExternalDatabaseException or SqlTemplateException)
             {
@@ -142,8 +143,29 @@ public static partial class ScreensApi
                 return ApiProblems.Create(
                     StatusCodes.Status502BadGateway, ApiProblems.ExternalUnavailable, "選択肢を取得できませんでした。");
             }
+
+            // 選択肢の SQL には行の制限が効かないため、見られる行にある値だけに絞る（ほかの部署の値などを見せない）
+            if (screen.View.RowFilters.Count > 0 && items.Count > 0)
+            {
+                var values = items.Select(x => x.Value).Distinct().ToList();
+                var filter = new FilterGroup(FilterOp.Or, [.. values.Chunk(FilterValidator.MaxValues)
+                    .Select(x => new FilterCondition(definition.Name, FilterOperator.In, x))]);
+                var found = await screen.ExecuteAsync(screens, screen.Query(filter).Values(definition.Name), ct);
+                var visible = found.Rows.Select(x => OptionKey(x[0], definition.Type)).ToHashSet();
+                items = [.. items.Where(x => visible.Contains(OptionKey(x.Value, definition.Type)))];
+            }
+
+            return Results.Ok(items);
         });
     }
+
+    private static readonly System.Globalization.CultureInfo Invariant = System.Globalization.CultureInfo.InvariantCulture;
+
+    /// <summary>選択肢の値と一覧の値を比べる形。数値は「1」と「1.00」を同じとみなす。</summary>
+    private static string? OptionKey(string? value, ColumnType type)
+        => type == ColumnType.Number && decimal.TryParse(value, System.Globalization.NumberStyles.Float, Invariant, out var number)
+            ? number.ToString("G29", Invariant)
+            : value;
 
     private static void Check(RowsRequest body, IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort, ScreenView view)
     {

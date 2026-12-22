@@ -334,6 +334,32 @@ public sealed class ScreensApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 行の制限がある人の選択肢は_見られる行にある値だけにする()
+    {
+        await RestrictAsync();
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["AREA:nvarchar"], ["1"]));
+        var client = _app.CreateClient();
+
+        Assert.Equal("""[{"value":"1","label":"東京"}]""",
+            JsonSerializer.Serialize(await client.GetJsonAsync($"{Url}/options/AREA"), JavaScriptOptions));
+
+        var statement = Assert.Single(_database.Statements);
+        Assert.Contains("SELECT DISTINCT", statement.Text);
+        Assert.Contains("OWNER = ", statement.Text);
+        Assert.Equal(["1", "2"], statement.Parameters.Where(x => x.Name.StartsWith('p')).Select(x => x.Value));
+    }
+
+    [Fact]
+    public async Task 行の制限がない人の選択肢は_一覧を調べずに返す()
+    {
+        await SetUpAsync(_app);
+
+        await _app.CreateClient().GetJsonAsync($"{Url}/options/AREA");
+
+        Assert.Empty(_database.Statements);
+    }
+
+    [Fact]
     public async Task 隠した列を指定しても値を得られず_存在しない列と同じ応答になる()
     {
         await RestrictAsync("ID", "AREA");

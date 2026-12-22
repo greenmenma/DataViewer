@@ -62,7 +62,7 @@ public sealed class ScreenQueryTests
         var columns = new[] { Columns[0] with { FilterExpression = "t.INNER_ID" } };
         var view = View(sql: "SELECT ID FROM T t WHERE {{filter}} GROUP BY ID", rowFilters: ["ID > 0"], columns: columns);
 
-        Assert.Equal("SELECT COUNT(*) FROM ( SELECT ID FROM T t WHERE ((t.INNER_ID) = :p0) GROUP BY ID ) q WHERE (ID > 0 )",
+        Assert.Equal("SELECT COUNT(*) FROM ( SELECT ID FROM T t WHERE ((t.INNER_ID ) = :p0) GROUP BY ID ) q WHERE (ID > 0 )",
             Flat(Count(view, And(When("ID", FilterOperator.Eq, "1"))).Text));
         Assert.Contains("WHERE 1 = 1 GROUP BY", Flat(Count(view).Text));
     }
@@ -76,6 +76,29 @@ public sealed class ScreenQueryTests
         {
             Assert.DoesNotContain(")", line[line.IndexOf("--", StringComparison.Ordinal)..]);
         }
+    }
+
+    [Fact]
+    public void 内側の列名の末尾のコメントで後ろの条件が消えない()
+    {
+        var columns = new[] { Columns[0] with { FilterExpression = "t.INNER_ID -- 番号" }, Columns[1] with { FilterExpression = "t.NAME" } };
+        var view = View(sql: "SELECT ID, NAME FROM T t WHERE {{filter}}", columns: columns);
+
+        var text = Count(view, And(When("ID", FilterOperator.Eq, "1"), When("NAME", FilterOperator.Eq, "a"))).Text;
+
+        var line = text.Split('\n').Single(x => x.Contains("--"));
+        Assert.DoesNotContain(":p", line[line.IndexOf("--", StringComparison.Ordinal)..]);
+        Assert.Contains(":p1", text);
+    }
+
+    [Fact]
+    public void 列の値の一覧は行の条件と渡した条件で絞る()
+    {
+        var view = View(rowFilters: ["AREA = 1"]);
+
+        var statement = new ScreenQuery(view, And(When("NAME", FilterOperator.In, "a", "b")), Today).Values("NAME");
+
+        Assert.Equal(@"SELECT DISTINCT q.""NAME"" FROM ( SELECT * FROM T ) q WHERE (AREA = 1 ) AND q.""NAME"" IN (:p0, :p1)", Flat(statement.Text));
     }
 
     [Theory]

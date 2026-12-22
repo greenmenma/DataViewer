@@ -75,6 +75,9 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
 
     public SqlStatement Count() => Build("COUNT(*)", null, [], x => x);
 
+    /// <summary>列の値の一覧（重複なし）。行の条件と、この問い合わせの条件で絞る。選択肢を見られる行の値に限るために使う。</summary>
+    public SqlStatement Values(string column) => Build($"DISTINCT {Column(column)}", null, [], x => x);
+
     /// <param name="columns">集計が決まっている列。</param>
     public SqlStatement Totals(IReadOnlyList<string> columns)
         => Build(string.Join(", ", columns.Select(Total)), null, [], x => x);
@@ -104,7 +107,8 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
         var condition = compiler.Compile(filter, name =>
         {
             var column = view.FindColumn(name)!;
-            return (column, isInside ? $"({column.FilterExpression})" : Column(name));
+            // 管理者が書いた列名の末尾に「--」があっても、後ろの条件が消えないよう改行を入れる
+            return (column, isInside ? $"({column.FilterExpression}\n)" : Column(name));
         });
 
         // 管理者の SQL の後には必ず改行を入れ、末尾の「--」で閉じ括弧が消えないようにする
