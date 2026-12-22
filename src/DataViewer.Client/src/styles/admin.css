@@ -400,6 +400,11 @@ fieldset.field {
   padding-inline: 8px;
 }
 
+/* 最小の画面幅でも、入力欄 3 つと削除のボタンが 1 行に収まる幅 */
+.table-form .input {
+  width: 200px;
+}
+
 .rule-adder,
 .subject-adder {
   display: flex;
@@ -475,8 +480,8 @@ fieldset.field {
 }
 
 .effect {
-  min-width: 78px;
-  padding: 4px 10px;
+  min-width: 66px;
+  padding: 4px 8px;
   border: 1px solid var(--edge);
   border-radius: 4px;
   background: var(--paper);
@@ -501,13 +506,14 @@ fieldset.field {
   border-style: dashed;
 }
 
+/* 最小の画面幅でも、6 種類の権限がスクロールせずに収まる幅 */
 .permission-table td:first-child {
   min-width: 170px;
 }
 
 .permission-table th:not(:first-child),
 .permission-table td:not(:first-child) {
-  padding-inline: 5px;
+  padding-inline: 3px;
   text-align: center;
 }
 
