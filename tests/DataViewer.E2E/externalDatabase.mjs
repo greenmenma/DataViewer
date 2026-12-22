@@ -5,6 +5,11 @@ import { execFileSync } from 'node:child_process';
 export const CONTAINER = 'dataviewer-e2e-postgres';
 export const DATABASE = 'sales';
 export const READER = { userName: 'reader', password: 'Read-Only-Passw0rd' };
+/** 更新用のアカウント。編集の通しのテストが使う表だけを変えられる。 */
+export const WRITER = { userName: 'writer', password: 'Write-Passw0rd-7' };
+
+/** 編集の通しのテストが使う表の行数。E0001〜E0020。奇数の行の担当は U4001。 */
+export const EDIT_COUNT = 20;
 
 /** 受注の行数。地域が「東京」の行は 24,743 行（4 行に 1 行、97 行に 1 行は地域が空）。 */
 export const ORDER_COUNT = 100_000;
@@ -41,6 +46,21 @@ CREATE ROLE ${READER.userName} LOGIN PASSWORD '${READER.password}';
 GRANT CONNECT ON DATABASE ${DATABASE} TO ${READER.userName};
 GRANT USAGE ON SCHEMA public TO ${READER.userName};
 GRANT SELECT ON orders TO ${READER.userName};
+CREATE TABLE edit_orders (
+  order_no varchar(10) PRIMARY KEY,
+  customer varchar(60) NOT NULL,
+  amount   numeric(12, 0) CHECK (amount >= 0),
+  owner    varchar(10),
+  note     text
+);
+INSERT INTO edit_orders
+SELECT 'E' || lpad(i::text, 4, '0'), '得意先' || i, i * 100, CASE WHEN i % 2 = 1 THEN 'U4001' ELSE 'U2001' END, NULL
+FROM generate_series(1, ${EDIT_COUNT}) AS i;
+GRANT SELECT ON edit_orders TO ${READER.userName};
+CREATE ROLE ${WRITER.userName} LOGIN PASSWORD '${WRITER.password}';
+GRANT CONNECT ON DATABASE ${DATABASE} TO ${WRITER.userName};
+GRANT USAGE ON SCHEMA public TO ${WRITER.userName};
+GRANT SELECT, INSERT, UPDATE, DELETE ON edit_orders TO ${WRITER.userName};
 `;
 
 /** コンテナーを作り直してデータを入れ、接続に使うポートを返す。 */
@@ -60,6 +80,15 @@ export function startDatabase() {
   psql('postgres', `CREATE DATABASE ${DATABASE};`);
   psql(DATABASE, SETUP);
   return Number(docker('port', CONTAINER, '5432/tcp').split(':').at(-1));
+}
+
+/** 外部 DB に SQL を実行し、結果を「|」区切りの行で返す。テストで DB の中身を確かめるときに使う。 */
+export function query(sql) {
+  return execFileSync('docker', ['exec', '-i', CONTAINER, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-d', DATABASE, '-At', '-v', 'ON_ERROR_STOP=1'], {
+    input: sql,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
 }
 
 export function stopDatabase() {

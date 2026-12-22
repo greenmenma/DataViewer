@@ -6,6 +6,8 @@ export const DENIED = 'http://localhost:5182';
 export const SETTINGS = 'http://localhost:5183';
 /** 検索画面のテスト専用。 */
 export const SEARCH = 'http://localhost:5184';
+/** 編集のテスト専用。 */
+export const EDIT = 'http://localhost:5185';
 
 const server = (url: string, userId: string) => ({
   command: `node server.mjs ${new URL(url).port} ${userId}`,
@@ -27,5 +29,5 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
-  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001')],
+  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001'), server(EDIT, 'U1001')],
 });
