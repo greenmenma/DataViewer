@@ -1,0 +1,23 @@
+# ビルド結果
+bin/
+obj/
+node_modules/
+dist/
+artifacts/
+
+# 実行時のデータとサーバー固有の設定
+App_Data/
+*.local.json
+*.pubxml.user
+
+# テスト結果
+playwright-report/
+test-results/
+TestResults/
+
+# 作業用
+.superpowers/
+.DS_Store
+.vs/
+.idea/
+*.user

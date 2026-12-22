@@ -1,0 +1,433 @@
+# データビュアー 詳細設計書
+
+- 作成日：2026-12-22
+- 状態：確認待ち
+- 基本設計：[2026-12-22-dataviewer-design.md](2026-12-22-dataviewer-design.md)
+- 全体の機能と画面：[dataviewer-overview.html](../../dataviewer-overview.html)
+
+基本設計の動作を、実装できる細かさまで具体化する。食い違いがあれば基本設計を優先する。
+
+## 1. 画面一覧
+
+| ID | 画面 | URL | 使う人 |
+|---|---|---|---|
+| U01 | 利用できない場合の画面 | 全 URL | 許可のない人 |
+| U02 | メニュー | `/` と、設定した URL | 利用者 |
+| U03 | データ検索（一覧） | 設定した URL | 利用者 |
+| U04 | データ検索（ガント付き） | 設定した URL | 利用者 |
+| U05 | 印刷専用画面 | `/print/{jobId}` | 利用者 |
+| U06 | 見つからない・権限がない・エラー | 該当 URL | 利用者 |
+| A01 | システム | `/admin/system` | 管理者 |
+| A02 | 接続 | `/admin/connections` | 管理者 |
+| A03 | メニュー | `/admin/menus` | 管理者 |
+| A04 | データ検索 | `/admin/screens`、`/admin/screens/{id}` | 管理者 |
+| A05 | ユーザー情報 | `/admin/user-source` | 管理者 |
+| A06 | グループ | `/admin/groups` | 管理者 |
+| A07 | 利用許可 | `/admin/access` | 管理者 |
+| A08 | 権限の割り当て | `/admin/permissions` | 管理者 |
+| A09 | 権限の確認 | `/admin/permission-check` | 管理者 |
+| A10 | 認証 | `/admin/authentication` | 管理者 |
+| A11 | 移行・バックアップ | `/admin/transfer` | 管理者 |
+| A12 | 履歴と記録 | `/admin/history` | 管理者 |
+
+データ検索から開くダイアログは、条件保存、条件呼出、表示設定の保存、出力、印刷設定、競合の確認、保存できなかった行、未保存の確認の 8 つ。
+
+## 2. アプリ専用 DB（SQLite）
+
+日時は UTC の ISO 8601 文字列、ID は GUID 文字列、`*Json` は版番号付きの JSON とする。
+
+| テーブル | 主な列 | 用途 |
+|---|---|---|
+| `AppSetting` | `Key` PK, `ValueJson`, `Version` | システムと認証の設定 |
+| `Connection` | `Id` PK, `Name` UQ, `Provider`, `SettingsJson`, `ReadSecret`, `WriteSecret`, `Version` | 外部 DB 接続。`*Secret` は暗号化 |
+| `Route` | `Path` PK, `TargetType`, `TargetId` | URL の重複防止。メニューと検索画面で共用 |
+| `MenuNode` | `Id` PK, `ParentId` FK, `SortOrder`, `Name`, `Description`, `BackColor`, `ForeColor`, `IconId`, `LinkType`, `LinkTarget`, `Version` | メニューのツリー |
+| `SearchScreen` | `Id` PK, `Name`, `ConnectionId` FK, `DefinitionJson`, `Version` | 検索画面の定義 |
+| `IconAsset` | `Id` PK, `Name`, `ContentType`, `Data` | 登録したアイコン（256KB まで） |
+| `UserSource` | `Id` PK, `SortOrder`, `ConnectionId` FK, `Sql`, `MappingJson`, `Version` | ユーザー属性の取得 |
+| `PermissionGroup` | `Id` PK, `Name` UQ, `Description`, `Version` | グループ |
+| `GroupRule` | `Id` PK, `GroupId` FK, `RuleType`, `RuleJson` | 所属の決め方。`Sql` / `Attribute` / `User` / `Group` |
+| `AccessRule` | `Id` PK, `SubjectType`, `SubjectId`, `Effect` | システムの利用許可・拒否 |
+| `PermissionEntry` | `ResourceType`, `ResourceId`, `SubjectType`, `SubjectId`, `Right`, `Effect` の複合 PK（`Effect` を除く） | 権限の割り当て |
+| `ScreenRestriction` | `Id` PK, `ScreenId` FK, `GroupId` FK, `HiddenColumnsJson`, `ReadOnlyColumnsJson`, `RowFilterSql` | 列と行の制限 |
+| `SavedFilter` | `Id` PK, `UserId`, `ScreenId`, `Name`, `FilterJson`。`UserId, ScreenId, Name` UQ | 保存した条件 |
+| `GridLayout` | `Id` PK, `UserId`, `ScreenId`, `Name`, `IsCurrent`, `LayoutJson` | 一覧の表示設定 |
+| `ConfigHistory` | `Id` PK, `EntityType`, `EntityId`, `Version`, `Json`, `ChangedBy`, `ChangedAt` | 設定の履歴。秘密の値は含めない |
+| `DataChangeLog` | `Id` PK, `OperationId`, `UserId`, `ScreenId`, `RowKeyJson`, `Action`, `ChangesJson`, `Result`, `At` | 外部 DB への更新記録 |
+| `AccessLog` | `Id` PK, `UserId`, `Path`, `Reason`, `At` | 拒否したアクセス |
+
+- WAL モードを使い、書き込み待ちは 5 秒までとする。
+- `Version` が画面を開いたときと違う場合は、設定の保存を拒否し、他の管理者が変更したことを知らせる。
+- `DataChangeLog` は更新前に `Pending` で書き、結果に応じて `Succeeded` / `Failed` にする。外部 DB とは同じトランザクションにできないため、`Pending` のまま残った記録は「結果不明」と表示する。
+
+## 3. 設定の形式
+
+### 3.1 検索画面 `DefinitionJson`
+
+```json
+{
+  "schemaVersion": 1,
+  "source": {
+    "mode": "sql",
+    "withClause": "",
+    "sql": "SELECT o.ORDER_NO, o.CUSTOMER, o.ORDER_DATE, o.AMOUNT FROM ORDERS o",
+    "timeoutSeconds": 30
+  },
+  "columns": [
+    {
+      "name": "ORDER_DATE", "label": "受注日", "type": "date", "format": "yyyy/MM/dd",
+      "width": 110, "visible": true, "pinned": false,
+      "filterable": true, "sortable": true, "filterExpression": null,
+      "editable": true, "validation": { "required": true },
+      "options": null, "aggregate": null
+    }
+  ],
+  "initialSort": [{ "column": "ORDER_NO", "direction": "desc" }],
+  "paging": { "mode": "infinite", "blockSize": 200, "pageSize": 100 },
+  "totals": { "enabled": true },
+  "edit": {
+    "enabled": true, "allowInsert": true, "allowDelete": false,
+    "mode": "auto", "table": null, "keyColumns": [], "versionColumn": null,
+    "insertSql": null, "updateSql": null, "deleteSql": null,
+    "logValues": true
+  },
+  "gantt": {
+    "enabled": false, "unit": "day",
+    "bars": [{ "start": "START_DATE", "end": "END_DATE", "label": "TASK", "color": "#2F7D5B", "colorRules": [] }],
+    "milestones": [{ "date": "DUE_DATE", "shape": "diamond", "color": "#B45F06" }]
+  }
+}
+```
+
+`type` は `text` / `number` / `date` / `datetime` / `boolean`。`mode` は `table` / `sql`、`edit.mode` は `auto` / `table` / `sql`、`paging.mode` は `infinite` / `page`。
+
+### 3.2 検索条件 `FilterJson`
+
+```json
+{
+  "schemaVersion": 1,
+  "root": {
+    "kind": "group", "op": "and",
+    "items": [
+      { "kind": "condition", "column": "ORDER_DATE", "operator": "gte", "values": ["2026-12-01"] },
+      { "kind": "group", "op": "or", "items": [] }
+    ]
+  }
+}
+```
+
+| 種類 | `operator` |
+|---|---|
+| 共通 | `eq` `ne` `isNull` `isNotNull` `in` |
+| 文字 | `contains` `notContains` `startsWith` `notStartsWith` `endsWith` `notEndsWith` |
+| 数値・日付 | `gte` `lte` `gt` `lt` `between` |
+| 日付のみ | `today` `thisWeek` `thisMonth` `lastDays` `nextDays` |
+
+上限は、深さ 5、条件 100 個、`in` の値 500 個。空のグループは無視する。週の始まりは月曜日とし、日付の計算はサーバーのタイムゾーン設定（既定 Asia/Tokyo）で行う。
+
+## 4. API
+
+共通の決まり：
+
+- 応答は JSON。エラーは RFC 9457 の Problem Details で返し、`traceId`（問い合わせ番号）を付ける。
+- 書き込みを伴う要求には CSRF トークンを必須とする。
+- 利用許可のない人には、`GET /api/session` を含む全 API で 403 と理由コード `system_access_denied` だけを返す。
+
+### 4.1 利用者向け
+
+| メソッドと URL | 内容 |
+|---|---|
+| `GET /api/session` | ユーザー ID、表示名、所属名、システム名、管理者か、CSRF トークン |
+| `GET /api/routes/resolve?path=` | URL に対応する画面、パンくず |
+| `GET /api/menus/{id}` | 閲覧できるメニュー項目だけを返す |
+| `GET /api/screens/{id}` | 画面定義。SQL と接続情報は含めない。使える権限を付ける |
+| `POST /api/screens/{id}/rows` | 条件、ソート、位置を渡して行を取得 |
+| `POST /api/screens/{id}/count` | 件数 |
+| `POST /api/screens/{id}/totals` | 合計 |
+| `POST /api/screens/{id}/changes` | 追加・変更・削除をまとめて保存 |
+| `POST /api/screens/{id}/export` | `xlsx` / `csv` を順次書き出し |
+| `POST /api/screens/{id}/print-jobs` | 印刷内容を作り `jobId` を返す。10 分で消え、作った本人だけが開ける |
+| `GET/POST/PUT/DELETE /api/screens/{id}/filters` | 保存した条件 |
+| `GET/POST/PUT/DELETE /api/screens/{id}/layouts` | 一覧の表示設定 |
+
+### 4.2 管理者向け
+
+`/api/admin/` の下に、`settings`、`connections`、`menus`、`screens`、`icons`、`user-sources`、`groups`、`access-rules`、`permissions`、`history` の取得・追加・変更・削除を置く。そのほかの操作は次のとおり。
+
+| メソッドと URL | 内容 |
+|---|---|
+| `POST /connections/{id}/test` | 接続テスト |
+| `POST /screens/preview` | 保存前の定義で最大 50 行を試し実行し、列と更新方法の判定を返す |
+| `POST /groups/{id}/members/preview` | 所属者の確認（最大 200 人） |
+| `POST /permissions/evaluate` | 指定ユーザーの判定結果と理由 |
+| `POST /permissions/cache/clear` | 「すぐに反映」 |
+| `POST /history/{id}/restore` | 以前の版に戻す。戻した結果を新しい版として保存 |
+| `POST /transfer/export`、`/transfer/import/preview`、`/transfer/import/apply` | 設定の書き出しと取り込み |
+
+### 4.3 行の取得
+
+```json
+// 要求
+{ "filter": { }, "sort": [{ "column": "ORDER_NO", "direction": "desc" }],
+  "offset": 400, "limit": 200, "after": null }
+// 応答
+{ "rows": [{ "key": ["1001"], "version": null, "values": ["1001", "田中商店", "2026-12-01", "5000"] }],
+  "offset": 400, "nextAfter": "…", "hasMore": true }
+```
+
+- 値は列の並び順の配列で返し、転送量を減らす。
+- 数値は桁落ちを防ぐため文字列で返す。
+- 続きの行は `after`（最後の行のソート値を署名付きで符号化したもの）で取り、離れた位置へ移ったときだけ `offset` を使う。大きな `offset` は遅くなるため。
+- ソート列に NULL を含む場合の並びは、どの DB でも「NULL は最後」に統一する。
+
+## 5. SQL の組み立て
+
+### 5.1 基本形
+
+```sql
+WITH …                                   -- withClause があるとき
+SELECT q.* FROM ( 定義した SQL ) q
+WHERE (行の制限) AND (検索条件)
+ORDER BY ソート列, 主キー
+```
+
+`{{filter}}` を使う定義では、検索条件をその位置に差し込む。列名は `filterExpression` を使う。条件がないときは `1 = 1` に置き換える。
+
+### 5.2 DB ごとの違い
+
+| 項目 | SQL Server | Oracle（12c 以降） | PostgreSQL |
+|---|---|---|---|
+| 識別子 | `[name]` | `"NAME"` | `"name"` |
+| パラメーター | `@p0` | `:p0`（名前で対応付け） | `@p0` |
+| ページ分け | `OFFSET … FETCH NEXT` | `OFFSET … FETCH NEXT` | `LIMIT … OFFSET` |
+| LIKE で無効にする文字 | `% _ [` | `% _` | `% _` |
+| 空文字 | 空文字のまま | NULL と同じ | 空文字のまま |
+| NULL も含めた比較 | `EXISTS (SELECT a INTERSECT SELECT b)` | `DECODE(a, b, 1, 0) = 1` | `IS NOT DISTINCT FROM` |
+
+- LIKE には必ず `ESCAPE` を付ける。
+- 否定の条件は `(列 IS NULL OR 列 <> 値)` の形にする。
+- 日時の列に日付だけで「等しい」を指定した場合は、`>= 当日 AND < 翌日` に置き換える。「以下」も翌日未満とする。
+- 組み込みパラメーターは `:userId`、`:displayName`、`:department`、`:today`。定義では DB によらずこの書き方に統一し、実行時に変換する。文字列リテラルとコメントの中は変換しない。
+- 管理者の SQL は、1 文だけの SELECT であることを保存時に検査する。検査は誤りを防ぐためのもので、実際の防御は参照専用の DB アカウントで行う。
+
+## 6. 保存
+
+### 6.1 更新方法の自動判定
+
+1. ドライバーのスキーマ情報（列の元テーブル、元の列名、主キー）を取得する。
+2. 編集できる列がすべて同じテーブルに由来し、そのテーブルの主キーがすべて結果に含まれるか確かめる。
+3. 満たせば自動更新とし、生成した SQL を設定画面に出す。満たさなければ理由を示し、更新先の指定を求める。
+
+計算列、自動採番列、LOB 列は自動で編集不可にする。
+
+### 6.2 保存の手順
+
+1. 編集権限、列の制限、入力チェックを確認する。
+2. 更新用の接続でトランザクションを始める。
+3. 削除、変更、追加の順に実行する。`WHERE` は「主キー AND 競合の確認 AND 行の制限」とする。
+4. 影響した行が 1 行でなければ、現在の値を読み直して次のどれかに分類する：競合、削除済み、対象外の行。
+5. 1 件でも問題があれば全件を取り消し、行ごとの結果を返す。
+6. すべて成功したら確定し、変更した行だけを読み直して返す。
+
+競合の確認には `versionColumn` を使い、指定がなければ変更した列の元の値を比べる。
+
+```json
+// 409 の応答
+{ "type": "conflict", "rows": [
+  { "key": ["1002"], "reason": "conflict",
+    "columns": [{ "name": "AMOUNT", "original": "8000", "current": "8500", "yours": "9000" }] }
+] }
+```
+
+画面では行ごとに「相手の値を使う」「自分の値で上書きする」を選ぶ。上書きを選んだ場合は、現在の値を新しい元の値として保存し直す。
+
+更新用 SQL を指定した場合は、`:列名` で新しい値、`:old_列名` で元の値を使える。影響した行数の決まりは同じとする。
+
+## 7. 権限の判定
+
+### 7.1 システムの利用許可
+
+```
+設定ファイルで指定した管理者 → 許可
+利用許可の「拒否」に、本人または所属グループが当てはまる → 拒否
+「拒否」に使うグループを判定できない → 拒否
+利用許可の「許可」に、本人または所属グループが当てはまる → 許可
+それ以外 → 拒否
+```
+
+### 7.2 グループの決定
+
+| 方法 | 設定 | 判定 |
+|---|---|---|
+| SQL（1 人ずつ） | `SELECT 1 FROM … WHERE USER_ID = :userId` | 1 行以上返れば所属 |
+| SQL（一覧） | `SELECT USER_ID FROM …` | 結果に本人がいれば所属 |
+| 属性の条件 | 検索条件と同じ形式 | 条件に当てはまれば所属 |
+| 直接指定 | ユーザー ID の一覧 | 一致すれば所属。大文字と小文字は区別しない |
+| 他のグループ | グループの一覧 | どれかに所属していれば所属 |
+
+グループ同士の循環は保存時に検査して拒否する。判定結果はユーザーごとにメモリへ保持する。
+
+### 7.3 メニューと検索画面の権限
+
+権限の種類は `view` `edit` `insert` `delete` `export` `print`。
+
+```
+対象 = その画面自身
+繰り返し：
+  本人への設定がある            → 拒否があれば拒否、なければ許可
+  所属グループへの設定がある    → 拒否があれば拒否、なければ許可
+  対象 = 1 つ上（メニューは親メニュー、検索画面は「すべての検索画面」）
+上がなくなったら → 拒否
+```
+
+- `view` が拒否なら、ほかの権限もすべて拒否とする。
+- メニューと検索画面の権限は別々に判定する。検索画面へのリンクは、**リンク先も閲覧できるときだけ**表示する。
+- メニューを隠しただけでは検索画面の URL は閉じない。検索画面自体の権限で判定する。
+- 設定画面は、「設定画面の利用」を許可したユーザーとグループだけが使える。
+
+### 7.4 列と行の制限
+
+- 複数のグループに所属する場合、列の制限はすべて合わせて適用し、行の制限は `AND` でつなぐ。広い範囲を見せたい人は、制限のないグループに分けて管理する。
+- 隠した列は、画面定義、検索条件、ソート、合計、出力、印刷のすべてから除く。
+- 行の制限は、検索、件数、合計、出力、保存のすべてに適用する。
+
+### 7.5 判定の例
+
+| 設定 | ユーザー | 結果 |
+|---|---|---|
+| 「すべての検索画面」で全社員に閲覧を許可 | 田中（全社員） | 全検索画面を閲覧できる |
+| 上に加え、「得意先検索」で派遣社員に閲覧を拒否 | 高橋（全社員、派遣社員） | 得意先検索だけ見られない |
+| 上に加え、「得意先検索」で高橋に閲覧を許可 | 高橋 | 本人への設定が優先され、閲覧できる |
+
+## 8. 画面側の設計
+
+### 8.1 構成
+
+```
+src/
+  app/        ルーティング、レイアウト、セッション
+  ui/         ボタン、入力欄、ダイアログ、メニュー、タブ、通知
+  features/
+    menu/     search/    print/    admin/
+  grid/       一覧グリッド（検索画面に依存しない独立部品）
+  gantt/      ガント（日付計算と描画）
+  api/        API 呼び出しと型
+```
+
+ダイアログは標準の `<dialog>`、メニューや吹き出しは Popover API を使う。
+
+### 8.2 一覧グリッド
+
+| 部分 | 設計 |
+|---|---|
+| 行の描画 | 高さ 30px 固定。見えている範囲と前後 10 行だけを描画 |
+| 列の描画 | 見えている列と、固定した列だけを描画 |
+| 行の取得 | 200 行単位。前後 5 単位まで保持し、離れたものから捨てる |
+| 変更の保持 | 行の主キーをキーにして、行データとは別に保持 |
+| 読み込み中の行 | 灰色の仮表示。素早いスクロールでは、止まってから 80 ミリ秒後に取得 |
+| 読み上げ対応 | `role="grid"`、`aria-rowcount`、`aria-rowindex`、`aria-colindex` |
+
+### 8.3 セルの状態と操作
+
+一覧には「参照のみ」と「編集中」の状態がある。
+
+| 状態 | 表示するボタン | できること |
+|---|---|---|
+| 参照のみ（初期状態） | 編集開始（編集・追加・削除のどれかの権限がある場合） | セルの選択とコピー |
+| 編集中 | 保存、元に戻す、編集終了、行を追加、行を削除（権限に応じて） | 下の表の操作、ガントのドラッグ |
+
+- 状態は画面を開くたびに「参照のみ」から始め、保存はしない。再検索しても編集中のままとする。
+- 権限の確認は、編集開始の操作に頼らず、保存のたびにサーバーで行う。
+
+編集中のセルの状態は次のとおり。
+
+```
+未選択 ──クリック──▶ 選択 ──もう一度クリック / F2 / 文字入力──▶ 編集中
+                       ▲                                        │
+                       └── Enter・Tab で確定 / Esc で取り消し ──┘
+```
+
+| 操作 | 選択中 | 編集中 |
+|---|---|---|
+| 矢印 | セルを移動 | 文字の中を移動 |
+| Tab / Shift+Tab | 次・前のセル | 確定して次・前のセル |
+| Enter | 下のセル | 確定して下のセル |
+| Esc | 選択を解除（次の Tab で一覧の外へ） | 変更を取り消す |
+| Delete | 値を空にする | 文字を削除 |
+
+ダブルクリックは「選択して編集」と同じ結果になる。日本語を 1 文字目から変換できるよう、選択中のセルに透明な入力欄を重ねてフォーカスを置く。変換中のキー（`isComposing`）は一覧の操作に使わない。
+
+### 8.4 表示設定
+
+変更から 1 秒後にサーバーへ自動保存する。名前付きの設定は、保存を押したときだけ更新する。「リセット」は管理者が決めた初期状態に戻す。
+
+### 8.5 ガント
+
+- 横位置は `(日付 − 表示開始日) × 1 日の幅`。1 日の幅は、日 28px、週 10px、月 4px。
+- 表示期間は、検索結果全体の最小日と最大日（合計と同じ非同期処理で取得）に、前後 7 日を加える。
+- 終了日は当日を含む。1 日だけの予定も 1 日分の幅で描く。
+- 開始日より前に終了日を動かせない。値がない日付は描画しない。
+- ドラッグはマウスとキーボードの両方に対応する。線を選んで左右キーで 1 日移動、Shift と左右キーで終了日だけを伸縮する。
+- ドラッグ中は画面だけを動かし、離したときにセルの未保存の変更にする。
+
+## 9. 印刷と出力
+
+- 印刷は A4・A3 の縦横に対応する。見出しは `<thead>` で各ページに繰り返し、ページ番号は CSS の `@page` で付ける。
+- 列の合計幅が用紙を超える場合は 60% まで自動で縮め、それでも入らなければ列を分けて次のページに送る。
+- Excel は値を文字・数値・日付の型付きで書き、数式としては書かない。
+- CSV は RFC 4180 に従う。`=` `+` `-` `@` で始まる文字の値は、表計算ソフトで数式として動くおそれがあるため、出力時に無害化するかをシステム設定で選べる（既定はそのまま出力）。
+- 出力中に接続が切れたら、外部 DB への問い合わせも取り消す。
+
+## 10. 認証
+
+| 項目 | Windows 認証 | Entra ID |
+|---|---|---|
+| 方式 | IIS の Windows 認証（Negotiate） | OpenID Connect とサーバー側の Cookie |
+| 元の ID | `DOMAIN\user` | `preferred_username` または `oid` |
+| 設定 | ID の変換規則 | テナント ID、クライアント ID、秘密の値、ID の変換規則 |
+
+変換規則は「ドメインを除く」「`@` より前を使う」「大文字・小文字に統一」の組み合わせとし、設定画面で変換結果を試せる。Entra ID の `preferred_username` は変更されることがあるため、変わらない ID が必要な場合は `oid` を使い、ユーザー属性の SQL で社内のユーザー ID に対応付ける。
+
+### 10.1 配置
+
+- **サブフォルダー**：画面の配信時に、アクセスされた URL から `<base href>` を書き込む。API、画像、画面遷移の URL はすべてこれを基準にする。
+- **Cookie**：IIS の URL は大文字と小文字を区別しないが、Cookie のパスは区別する。そのためパスは `/` とし、名前にアプリの場所を含めて他のアプリと分ける。
+- **データの置き場所**：`Storage:DataDirectory` で指定する。省略時は `%ProgramData%\DataViewer\{発行先のフォルダー名}` とする。その中の `appsettings.local.json` を、最も優先する設定として読む。
+- **保存先の種類**：`Storage:Provider` で `Sqlite` / `SqlServer` を選ぶ。`SqlServer` の実装は段階 7 で行い、それまでは起動時に未対応と知らせる。
+- **発行**：Web Deploy の発行設定を用意する。パスワードはファイルに保存しない。
+
+## 11. エラーとログ
+
+| 状況 | 画面の動き |
+|---|---|
+| 入力エラー | 該当セルに印を付け、理由を表示 |
+| 競合 | 競合の確認ダイアログ |
+| 問い合わせの時間切れ | 条件を絞るよう案内し、条件は残す |
+| 外部 DB に接続できない | 接続名と問い合わせ番号を表示 |
+| 認証の期限切れ | 未保存の変更を残したまま、再ログインを案内 |
+| その他 | 問い合わせ番号だけを表示 |
+
+ログは 1 日 1 ファイル、30 日分残す。SQL は記録し、パラメーターの値は既定で記録しない。
+
+## 12. 段階ごとの完了条件
+
+| 段階 | 完了条件 |
+|---|---|
+| 1. 土台 | レイアウトが表示され、認証方式を設定で切り替えられる。サブフォルダーで動く。全テストが通る |
+| 2. 設定とメニュー | 7 章の判定がすべてテストされ、利用許可のない人が何も見られない |
+| 3. 検索と一覧 | 全比較 × 全型 × 3 種類の DB のテストが通り、10 万行で性能目標を満たす |
+| 4. 編集 | 自動判定、競合、全件取り消しが 3 種類の DB で通る |
+| 5. ガント | 一覧とずれずにスクロールし、ドラッグの結果が保存できる |
+| 6. 出力 | 10 万行の Excel と CSV を、サーバーのメモリを使い切らずに出力できる |
+| 7. 移行と仕上げ | 設定を書き出して別環境に取り込める。Windows Server で SSO を確認済み |
+
+## 13. 未決定のこと
+
+| 項目 | 決める時期 | 影響 |
+|---|---|---|
+| 旧 XML の項目との対応 | XML の入手後 | 設定形式と変換処理 |
+| ユーザー情報を持つ DB と SQL の例 | 段階 2 の開始前 | 設定例とテストデータ |
+| 本番の Windows Server と IIS の版 | IIS への初回発行の前 | 配置手順 |
+| ソース管理の置き場所（GitHub など） | 段階 2 の開始前 | 自動テストの仕組み |
+| App Service での .NET 11 の対応状況 | 段階 7 の開始前 | 未対応なら実行環境を同梱して発行する |
+| 接続先 Oracle の版 | 段階 3 の開始前 | 12c より前なら、ページ分けの書き方を変える |

@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>機能と画面の設計書|データビュアー</title>
+<style>
+/* 配色は連続帳票（薄緑の帯が入った用紙）から取る。朱は Confidential とエラーだけに使う */
+:root{
+  --ink:#16291f; --deep:#17392b; --green:#2f7d5b; --band:#edf6ef; --rule:#b9d3c2;
+  --paper:#fff; --desk:#e4ebe6; --blue:#1f4e8c; --blue-bg:#e3ecf8; --red:#c8102e;
+  --amber:#fff0b8; --muted:#51655a;
+  font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",sans-serif;
+  color:var(--ink); background:var(--desk); font-size:15px; line-height:1.7;
+}
+*{box-sizing:border-box}
+body{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+a{color:var(--blue)}
+
+/* 設計書の枠組み */
+.dochead{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:2px solid var(--deep);display:flex;gap:24px;align-items:center;padding:8px 24px;flex-wrap:wrap}
+.dochead h1{font-size:18px;margin:0}
+.dochead label{margin-left:auto;font-size:13px}
+.doc{display:grid;grid-template-columns:200px minmax(0,1fr);max-width:1500px;margin:auto}
+.toc{position:sticky;top:52px;align-self:start;height:calc(100dvh - 52px);overflow:auto;padding:24px 12px 24px 24px;font-size:13px}
+.toc a{display:block;padding:4px 8px;text-decoration:none;color:var(--ink);border-left:3px solid transparent}
+.toc a:hover{background:var(--band)}
+.toc a.on{border-color:var(--green);font-weight:700}
+.toc a.sub{padding-left:20px}
+.page{background:var(--paper);padding:8px 36px 80px;min-width:0}
+section{scroll-margin-top:64px;padding-top:32px}
+h2{font-size:24px;margin:0 0 6px;line-height:1.4}
+h3{font-size:18px;margin:36px 0 4px;scroll-margin-top:64px}
+.page p{margin:4px 0 14px;max-width:76ch}
+table.t{border-collapse:collapse;width:100%;font-size:13px;line-height:1.55}
+.t th{text-align:left;background:var(--deep);color:#fff;font-weight:700;padding:6px 10px}
+.t td{padding:6px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.t tbody tr:nth-child(even){background:var(--band)}
+
+/* 全体像の図 */
+.map{display:grid;grid-template-columns:130px 1fr 2.6fr 150px;gap:0 26px;margin:18px 0 28px;font-size:13px}
+.map a{color:inherit;text-decoration:none}
+.box{border:1.5px solid var(--deep);background:var(--paper);padding:10px 12px;border-radius:4px;position:relative;display:block}
+a.box:hover,.fn a:hover{background:var(--band)}
+.box b{display:block;font-size:14px}
+.map>.col{display:flex;flex-direction:column;gap:12px;justify-content:center;position:relative}
+.map>.col:not(:first-child)::before{content:"";position:absolute;left:-22px;top:50%;border:8px solid transparent;border-left-color:var(--green);translate:0 -50%}
+.big{border:1.5px solid var(--deep);border-radius:4px;padding:12px;background:var(--band)}
+.big>b{font-size:14px}
+.fn{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.fn a{background:#fff;border:1px solid var(--rule);padding:8px 10px;border-radius:4px;line-height:1.5}
+.fn a b{display:block}
+.adminbar{grid-column:1/-1;margin-top:22px;background:var(--deep);color:#fff;border-radius:4px;padding:12px 16px;display:flex;gap:6px 18px;flex-wrap:wrap;align-items:baseline}
+.adminbar a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+
+/* 画面のつながり */
+.flow{display:flex;gap:26px;overflow-x:auto;padding:12px 0 18px;font-size:13px}
+.flow>div{flex:1;min-width:150px;display:flex;flex-direction:column;gap:8px;justify-content:center;position:relative}
+.flow>div+div::before{content:"";position:absolute;left:-20px;top:50%;border:7px solid transparent;border-left-color:var(--green);translate:0 -50%}
+.flow a{color:inherit;text-decoration:none}
+
+/* 画面サンプル */
+.frame{border:1px solid #7d9486;border-radius:6px 6px 0 0;margin:14px 0 10px;overflow:hidden;background:#fff}
+.tabbar{background:#d3ddd6;display:flex;gap:10px;align-items:end;padding:6px 10px 0;font-size:12px}
+.tabbar b{background:#fff;padding:3px 14px;border-radius:6px 6px 0 0;font-weight:400}
+.tabbar span{padding:3px 0;color:var(--muted);font-family:Consolas,Menlo,monospace}
+.fscroll{overflow:auto}
+.app{min-width:1000px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;font-size:13px;line-height:1.5}
+.ahead{background:var(--deep);color:#fff;display:flex;align-items:center;padding:8px 16px}
+.ahead h4{margin:0;font-size:17px}
+.conf{margin-left:auto;background:#fff;color:var(--red);border:2px solid var(--red);padding:1px 12px;font-weight:700;font-size:14px}
+.crumb{padding:5px 16px;border-bottom:1px solid var(--rule);background:#fff;min-height:31px}
+.crumb button{border:0;background:none;color:var(--blue);text-decoration:underline;cursor:pointer;padding:0}
+.crumb i{font-style:normal;color:var(--muted);margin:0 8px}
+.amain{overflow:auto;background:#f5f8f6;min-height:0;position:relative}
+.afoot{background:#fff;border-top:1px solid var(--rule);padding:5px 16px;display:flex;gap:28px;font-size:12px}
+.pin{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--blue);color:#fff;font-size:11px;line-height:1;font-weight:700;flex:none;vertical-align:middle;margin-right:4px}
+ol.notes{list-style:none;padding:0;margin:0 0 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:4px 28px;font-size:13.5px}
+.notes li{display:grid;grid-template-columns:24px 1fr;align-items:start}
+.notes .pin{margin-top:3px}
+
+/* アプリの共通部品 */
+.btn{border:1px solid #6d8577;background:#fff;border-radius:4px;padding:3px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--band)}
+.btn.pri{background:var(--green);border-color:var(--green);color:#fff}
+.btn.pri:hover{background:#25664a}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+.in{border:1px solid #6d8577;border-radius:3px;background:#fff;padding:3px 7px;min-width:0}
+.pop{position:fixed;inset:auto;margin:4px 0;border:1px solid #6d8577;border-radius:4px;padding:10px;box-shadow:0 6px 18px #17392b33;font-size:13px;position-area:block-end span-inline-start;position-try-fallbacks:flip-block;max-height:340px;overflow:auto}
+.pop button.mi{display:block;width:100%;text-align:left;border:0;background:none;padding:5px 12px;cursor:pointer}
+.pop button.mi:hover{background:var(--band)}
+dialog{border:0;border-top:5px solid var(--deep);border-radius:4px;padding:18px 22px;min-width:440px;max-width:min(760px,94vw);box-shadow:0 14px 50px #0006;font-size:14px}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:#16291f80;overflow:hidden;overscroll-behavior:contain}
+dialog h1{font-size:17px;margin:0 0 10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#toast{position:fixed;inset:auto auto 24px 50%;translate:-50% 0;border:0;background:var(--deep);color:#fff;padding:9px 20px;border-radius:4px;margin:0}
+
+/* メニュー */
+.menus{display:flex;flex-wrap:wrap;gap:14px;padding:20px;align-content:flex-start}
+.menus button{width:232px;height:74px;border:0;border-radius:14px;display:flex;align-items:center;gap:13px;padding:0 16px;text-align:left;cursor:pointer;color:var(--fg);background:var(--bg)}
+.menus button:hover{filter:brightness(1.12)}
+.menus svg{width:30px;height:30px;flex:none}
+.menus b{display:block;font-size:15px}
+.menus small{font-size:11.5px;line-height:1.35;display:block}
+svg.ic{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* 検索画面 */
+.sx{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%}
+.filter{background:#fff;border-bottom:1px solid #7d9486;padding:8px 14px}
+.fbar{display:flex;gap:6px;align-items:center}
+.tree{max-height:172px;overflow:auto;margin:6px 0;padding:2px}
+.grp{border-left:3px solid var(--green);padding:2px 0 2px 10px;margin:3px 0}
+.grp .grp{margin-left:8px;border-color:var(--blue)}
+.cond{display:flex;gap:5px;margin:4px 0;align-items:center}
+.cond .in{height:27px}
+.x{border:0;background:none;cursor:pointer;color:var(--muted);padding:2px 7px}
+.link{border:0;background:none;color:var(--blue);cursor:pointer;padding:2px 6px;text-decoration:underline}
+.res{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.rbar{display:flex;gap:6px;align-items:center;padding:6px 14px;background:#f5f8f6}
+.rbar .cnt{margin-right:auto}
+.btn[hidden]{display:none}
+.editing .rbar{background:var(--amber)}
+.editing .cnt::after{content:'編集中';margin-left:14px;font-weight:700}
+.rbar .cnt b{font-size:16px;font-variant-numeric:tabular-nums}
+.panes{display:flex;min-height:0;border-top:1px solid #7d9486;background:#fff}
+.gl,.gr{overflow:auto;overflow-x:scroll;min-width:0;position:relative}
+.gl{flex:1 1 0}.gr{flex:0 0 46%}
+:is(.gl,.gr)::-webkit-scrollbar{width:12px;height:12px;background:#eef3ef}
+:is(.gl,.gr)::-webkit-scrollbar-thumb{background:#9db3a5;border:2px solid #eef3ef;border-radius:6px}
+.split{width:7px;background:#c3d2c8;cursor:col-resize;flex:none;touch-action:none}
+.gh{position:sticky;top:0;z-index:3;display:flex;background:#d5e6da;height:32px;border-bottom:1px solid #7d9486}
+.h{position:relative;flex:none;border-right:1px solid var(--rule);display:flex}
+.h>button{flex:1;border:0;background:none;text-align:left;padding:0 8px;font-weight:700;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rs{position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:1;touch-action:none}
+.gb{position:relative}
+.r{position:absolute;left:0;display:flex;height:30px}
+.r.even{background:var(--band)}
+.c{flex:none;border-right:1px solid #dbe8df;padding:4px 8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:default;user-select:none}
+.c.n{text-align:right;font-variant-numeric:tabular-nums}
+.c.ro{color:var(--muted)}
+.c.dirty{background:var(--amber);box-shadow:inset 3px 0 0 #d49b00}
+.c.sel{outline:2px solid var(--blue);outline-offset:-2px;background-color:var(--blue-bg)}
+.c.ed{padding:0}
+.c .in{width:100%;height:100%;border:2px solid var(--blue);border-radius:0;padding:0 6px}
+.r.del .c{text-decoration:line-through;background:#fbe3e6}
+.r.add .c:first-child{box-shadow:inset 3px 0 0 var(--green)}
+.sk{display:block;height:10px;margin-top:6px;background:#d8e3dc;border-radius:3px;width:70%}
+.gf{position:sticky;bottom:0;z-index:3;display:flex;background:#d5e6da;height:30px;border-top:1px solid #7d9486;font-weight:700}
+.gf .c{border-color:var(--rule)}
+.editing .bar,.editing .ms{cursor:grab}
+.bar{position:absolute;height:16px;top:7px;border-radius:3px;background:#2f7d5b;touch-action:none;color:#fff;font-size:10.5px;line-height:16px;padding:0 7px;overflow:hidden;white-space:nowrap}
+.bar.dirtyb{box-shadow:0 0 0 2px #d49b00}
+.bar i{position:absolute;top:0;bottom:0;width:6px;}
+.editing .bar i{cursor:ew-resize}
+.bar i:first-of-type{left:0}.bar i:last-of-type{right:0}
+.ms{position:absolute;width:13px;height:13px;top:8px;background:#b45f06;rotate:45deg;touch-action:none}
+.today{position:absolute;top:0;bottom:0;width:2px;background:var(--blue);z-index:1;pointer-events:none}
+.gd{position:absolute;top:0;height:32px;border-left:1px solid var(--rule);font-size:11px;padding:7px 2px;white-space:nowrap;letter-spacing:-.03em}
+.pager{display:flex;gap:8px;align-items:center;padding:5px 14px;border-top:1px solid var(--rule)}
+
+/* 設定画面 */
+.adm{display:grid;grid-template-columns:170px minmax(0,1fr);min-height:100%}
+.adm nav{background:#dfe9e2;padding:10px 0}
+.adm nav button{display:block;width:100%;border:0;background:none;text-align:left;padding:6px 16px;cursor:pointer}
+.adm nav button[aria-current]{background:#fff;font-weight:700;box-shadow:inset 4px 0 0 var(--green)}
+.admb{padding:14px 20px;background:#fff}
+.admb h5{font-size:16px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.admb h5 .btn{font-size:13px;font-weight:400}.admb h5 .btn:first-of-type{margin-left:auto}
+.admb h6{font-size:13.5px;margin:16px 0 6px}
+.f{display:grid;grid-template-columns:150px minmax(0,1fr);gap:7px 12px;align-items:center;max-width:720px}
+.two{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px}
+.two>ul,.two ul{list-style:none;margin:0;padding:0}
+.li{display:block;width:100%;border:0;background:none;text-align:left;padding:5px 8px;cursor:pointer;border-radius:3px}
+.li:hover{background:var(--band)}.li[aria-current]{background:var(--blue-bg);font-weight:700}
+.sql{font-family:Consolas,Menlo,monospace;font-size:12.5px;background:#f5f8f6;border:1px solid #6d8577;border-radius:3px;padding:8px 10px;white-space:pre;overflow:auto;margin:0}
+.tabs{display:flex;gap:2px;border-bottom:2px solid var(--deep);margin-bottom:12px}
+.tabs button{border:0;background:#dfe9e2;padding:5px 14px;border-radius:4px 4px 0 0;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--deep);color:#fff}
+.ok{color:#1d6b48;font-weight:700}.ng{color:var(--red);font-weight:700}
+.tri{border:1px solid var(--rule);background:#fff;border-radius:3px;width:62px;cursor:pointer;padding:1px 0;color:var(--muted)}
+.tri.a{background:#dcf0e3;color:#17573a;border-color:var(--green);font-weight:700}
+.tri.d{background:#fbe3e6;color:#a00d25;border-color:var(--red);font-weight:700}
+.deny{max-width:520px;margin:70px auto;text-align:center}
+.deny h5{font-size:20px;margin:0 0 8px}
+
+/* 印刷 */
+.paper{background:#fff;width:900px;margin:16px auto;padding:28px 34px;box-shadow:0 2px 10px #0003;font-size:11.5px}
+.paper table{border-collapse:collapse;width:100%}
+.paper th,.paper td{border:1px solid #88a393;padding:3px 7px;text-align:left}
+.paper th{background:#d5e6da}.paper tr:nth-child(even) td{background:var(--band)}
+.paper .ph{display:flex;align-items:center;margin-bottom:8px}
+
+/* 権限の一覧 */
+.rt{display:inline-block;border:0;border-radius:3px;padding:0 5px;margin:1px;background:#dcf0e3;color:#17573a;cursor:pointer;font-size:12.5px}
+.rt.no{background:none;color:#7b877f;text-decoration:line-through}
+#why{background:var(--blue-bg);padding:9px 14px;min-height:42px;margin-top:10px;font-size:13.5px}
+.dlgs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+@media(max-width:900px){.doc{grid-template-columns:minmax(0,1fr)}.toc{display:none}.page{padding:8px 16px 60px}.map{grid-template-columns:1fr;gap:26px}.map>.col:not(:first-child)::before{left:50%;top:-20px;translate:-50% 0;border-color:transparent;border-top-color:var(--green)}.fn{grid-template-columns:1fr 1fr}.dochead label{margin:0}}
+@media print{.dochead,.toc{position:static}.toc{display:none}.doc{display:block}.frame{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="dochead">
+  <h1>データビュアー 機能と画面の設計書</h1>
+  <label>画面サンプルを見るユーザー
+    <select class="in" id="who"></select></label>
+</header>
+<div class="doc">
+<nav class="toc" aria-label="目次" id="toc"></nav>
+<main class="page">
+
+<section id="s1" data-t="全体像">
+  <h2>全体像</h2>
+  <p>いろいろな DB を、プログラムを変えずに検索・編集・出力できる社内向けの Web アプリです。図の各部分を押すと、その説明へ移ります。</p>
+  <div class="map">
+    <div class="col"><div class="box"><b>利用者</b>Windows 認証で自動ログイン。後から Entra ID に切り替え可能</div></div>
+    <div class="col">
+      <a class="box" href="#s5"><b>1. 利用許可</b>システムを使える人か</a>
+      <a class="box" href="#s5"><b>2. グループ</b>SQL などで所属を決定</a>
+      <a class="box" href="#s5"><b>3. 権限</b>どの画面で何ができるか</a>
+    </div>
+    <div class="col">
+      <a class="box" href="#u-menu"><b>メニュー</b>色とアイコンを選べる階層メニュー</a>
+      <div class="big"><b>データ検索</b>
+        <div class="fn">
+          <a href="#u-search"><b>検索条件</b>AND と OR のツリー、保存と呼出</a>
+          <a href="#u-search"><b>一覧</b>無限スクロール、ソート、列の調整</a>
+          <a href="#u-search"><b>編集</b>セルで直し、まとめて保存</a>
+          <a href="#u-search"><b>件数と合計</b>一覧を待たせず別に計算</a>
+          <a href="#u-gantt"><b>ガント</b>線とマイルストーン、ドラッグ編集</a>
+          <a href="#u-print"><b>印刷と出力</b>印刷、Excel、CSV</a>
+        </div></div>
+    </div>
+    <div class="col"><div class="box"><b>外部 DB</b>SQL Server<br>Oracle<br>PostgreSQL</div></div>
+    <div class="adminbar" id="adminbar"><b>管理者の設定画面</b></div>
+  </div>
+</section>
+
+<section id="s2" data-t="画面のつながり">
+  <h2>画面のつながり</h2>
+  <div class="flow">
+    <div><span class="box"><b>アクセス</b>自動でログイン</span></div>
+    <div><a class="box" href="#u-menu"><b>メニュー</b>許可された項目だけを表示</a><a class="box" href="#u-deny"><b>利用できません</b>許可のない人</a></div>
+    <div><a class="box" href="#u-menu"><b>下位メニュー</b>何階層でも作成可能</a><a class="box" href="#s4"><b>設定画面</b>管理者のみ</a></div>
+    <div><a class="box" href="#u-search"><b>データ検索</b></a><a class="box" href="#u-gantt"><b>データ検索（ガント付き）</b></a></div>
+    <div><a class="box" href="#u-dialogs"><b>ダイアログ</b>条件、出力、競合など 8 種</a><a class="box" href="#u-print"><b>印刷専用画面</b></a></div>
+  </div>
+</section>
+
+<section id="s3" data-t="利用者の画面">
+  <h2>利用者の画面</h2>
+  <p>下の画面は実際に操作できます。データはすべて架空で、変更はページを読み込み直すと元に戻ります。右上でユーザーを切り替えると、権限に応じて表示が変わります。</p>
+
+  <h3 id="u-menu" data-s="メニュー">メニュー</h3>
+  <div class="frame" data-app="/" data-h="330"></div>
+  <ol class="notes">
+    <li><span class="pin">1</span><span>ヘッダは「システム名 - 画面名」。ブラウザーのタブは「画面名|システム名」</span></li>
+    <li><span class="pin">2</span><span>パンくずで上の階層へ戻れる</span></li>
+    <li><span class="pin">3</span><span>ボタンは左上から右へ並び、画面幅で折り返す。色、アイコン、URL は管理者が設定</span></li>
+    <li><span class="pin">4</span><span>フッタにユーザー ID、表示名、所属名を表示</span></li>
+  </ol>
+
+  <h3 id="u-search" data-s="データ検索">データ検索</h3>
+  <div class="frame" data-app="/sales/orders" data-h="680"></div>
+  <ol class="notes">
+    <li><span class="pin">1</span><span>条件は列、比較、値で指定。グループを入れ子にして AND と OR を組み合わせる</span></li>
+    <li><span class="pin">2</span><span>条件に名前を付けて保存・呼出。ファイルへの書き出しと取り込みも可能</span></li>
+    <li><span class="pin">3</span><span>件数は一覧とは別に計算し、一覧を先に表示</span></li>
+    <li><span class="pin">4</span><span>列の表示・非表示、名前を付けた保存、リセット。変更はユーザーごとに保持</span></li>
+    <li><span class="pin">5</span><span>編集権限があっても「編集開始」を押すまでは参照のみ。編集中はセルを選び、もう一度クリックで編集。黄色は未保存で、「保存」で確定</span></li>
+    <li><span class="pin">6</span><span>見出しのクリックでソート（Shift で複数列）、境界のドラッグで列幅を変更</span></li>
+    <li><span class="pin">7</span><span>合計は検索結果の全件が対象。表示の有無は画面ごとに設定</span></li>
+  </ol>
+
+  <h3 id="u-gantt" data-s="ガント付き">データ検索（ガント付き）</h3>
+  <p>この画面は、編集権限を持つ佐藤さん（生産管理部）の表示に固定しています。</p>
+  <div class="frame" data-app="/production/plan" data-user="U1002" data-h="560"></div>
+  <ol class="notes">
+    <li><span class="pin">1</span><span>表示単位を日、週、月から選択</span></li>
+    <li><span class="pin">2</span><span>「編集開始」の後、線をドラッグすると移動、両端なら期間を変更。結果は一覧の日付にも反映し、「保存」で確定</span></li>
+    <li><span class="pin">3</span><span>ひし形はマイルストーン（納期）。青い縦線は今日</span></li>
+    <li><span class="pin">4</span><span>一覧とガントの境界を動かせる。縦スクロールは連動</span></li>
+  </ol>
+
+  <h3 id="u-print" data-s="印刷と出力">印刷と出力</h3>
+  <p>現在の条件、列、ソートのまま印刷専用画面を開きます。PDF はブラウザーの印刷画面から保存します。Excel と CSV は、検索画面の「出力」から全件を書き出します。</p>
+  <div class="frame" data-app="/print" data-h="430"></div>
+
+  <h3 id="u-dialogs" data-s="ダイアログ">ダイアログ</h3>
+  <p>検索画面から開くものです。押すと内容を確認できます。</p>
+  <div class="dlgs" id="dlgs"></div>
+
+  <h3 id="u-deny" data-s="利用できない人">利用できない人に見える画面</h3>
+  <p>利用許可のない人には、どの URL を開いてもこの画面だけを表示します。</p>
+  <div class="frame" data-app="/" data-user="U9001" data-h="300"></div>
+</section>
+
+<section id="s4" data-t="管理者の画面">
+  <h2>管理者の画面</h2>
+  <p>表の画面名を押すと、下のサンプルが切り替わります。</p>
+  <table class="t"><thead><tr><th style="width:170px">画面</th><th>設定できること</th></tr></thead><tbody id="admidx"></tbody></table>
+  <div class="frame" id="admframe" data-app="/admin/system" data-user="U1003" data-h="560"></div>
+</section>
+
+<section id="s5" data-t="権限の効き方">
+  <h2>権限の効き方</h2>
+  <p>「利用許可、グループ、権限」の順に判定します。下の表は、設定画面のサンプルの内容から計算した結果です。設定画面の「権限の割り当て」を変えると、この表も変わります。</p>
+  <p>閲：閲覧　編：編集　追：行の追加　削：行の削除　出：出力　印：印刷。取り消し線は、できない操作です。</p>
+  <table class="t" id="matrix"></table>
+  <div id="why" role="status">権限の文字を押すと、その理由を表示します。</div>
+  <h3>判定の決まり</h3>
+  <table class="t"><thead><tr><th style="width:190px">項目</th><th>決まり</th></tr></thead><tbody>
+    <tr><td>利用許可</td><td>ユーザーかグループで指定。どちらの許可もなければ利用不可。拒否は許可より優先</td></tr>
+    <tr><td>グループの作り方</td><td>SQL の結果、所属名などの条件、ユーザーの直接指定、他のグループ。組み合わせも可能</td></tr>
+    <tr><td>権限を付ける相手</td><td>ユーザー、グループのどちらでも可。ユーザーへの設定を優先</td></tr>
+    <tr><td>権限の種類</td><td>閲覧、編集、行の追加、行の削除、出力、印刷</td></tr>
+    <tr><td>未設定のとき</td><td>親メニューや「すべての検索画面」の設定を引き継ぐ。最後まで未設定なら不可</td></tr>
+    <tr><td>さらに細かい制限</td><td>検索画面ごとに、見せない列、編集させない列、見える行の範囲をグループ単位で指定</td></tr>
+  </tbody></table>
+</section>
+
+<section id="s6" data-t="要件との対応">
+  <h2>要件との対応</h2>
+  <table class="t"><thead><tr><th>要件</th><th>どう実現するか</th><th style="width:130px">確認する場所</th></tr></thead><tbody id="req"></tbody></table>
+</section>
+
+<section id="s7" data-t="進め方と未決定">
+  <h2>進め方と未決定のこと</h2>
+  <table class="t"><thead><tr><th style="width:190px">段階</th><th>終わったときにできること</th></tr></thead><tbody>
+    <tr><td>1. 土台</td><td>ログインすると共通レイアウトの画面が開き、IIS に発行できる</td></tr>
+    <tr><td>2. 設定とメニュー</td><td>利用者を制限し、メニューを権限で出し分けられる</td></tr>
+    <tr><td>3. 検索と一覧</td><td>3 種類の DB を検索できる</td></tr>
+    <tr><td>4. 編集</td><td>一覧から DB を更新できる</td></tr>
+    <tr><td>5. ガント</td><td>日程を見て、動かせる</td></tr>
+    <tr><td>6. 印刷と出力</td><td>結果を配布できる</td></tr>
+    <tr><td>7. 移行と仕上げ</td><td>本番に配置でき、App Service への移行準備が整う</td></tr></tbody></table>
+  <p style="margin-top:12px">各段階の終わりに 2 回以上、最後に全体で 3 回、レビューと修正を行います。</p>
+  <h3>配置先</h3>
+  <table class="t"><thead><tr><th style="width:190px">項目</th><th>最初：IIS</th><th>将来：Azure App Service</th></tr></thead><tbody>
+    <tr><td>場所</td><td>Default Web Site の下の、任意のサブフォルダー</td><td>専用のアプリ</td></tr>
+    <tr><td>発行</td><td>Windows の PC から Web Deploy</td><td>Web Deploy</td></tr>
+    <tr><td>認証</td><td>Windows 認証</td><td>Entra ID</td></tr>
+    <tr><td>設定の保存先</td><td>SQLite</td><td>Azure SQL Database</td></tr></tbody></table>
+  <h3>未決定のこと</h3>
+  <table class="t"><thead><tr><th style="width:260px">項目</th><th>必要になる時期</th></tr></thead><tbody>
+    <tr><td>旧 XML の実物</td><td>変換処理を作るとき。それまでは取り込み口だけを用意</td></tr>
+    <tr><td>本番の Windows Server と IIS の版</td><td>IIS への初回発行の前</td></tr>
+    <tr><td>ユーザー情報を持つ DB と SQL の例</td><td>段階 2 の前</td></tr>
+    <tr><td>接続先 Oracle の版</td><td>段階 3 の前。12c より前なら SQL の作り方を変更</td></tr></tbody></table>
+</section>
+</main>
+</div>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div id="toast" popover="manual" role="status"></div>
+
+<script>
+const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const SYS='データビュアー', TODAY='2026-12-22', RH=30;
+const day=(iso,n)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const diff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+const pin=n=>`<span class="pin">${n}</span>`;
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;if(t.matches(':popover-open'))t.hidePopover();t.showPopover();clearTimeout(toastT);toastT=setTimeout(()=>t.hidePopover(),2600)}
+/* ダイアログを開き、押されたボタンの値を返す */
+function ask(title,html,btns=[['close','閉じる']]){
+  const d=$('#dlg');
+  d.innerHTML=`<form method="dialog"><h1 id="dlgt">${title}</h1>${html}<div class="acts">${btns.map(([v,l,c],i)=>`<button class="btn ${c||''}" value="${v}" ${i==0?'autofocus':''}>${l}</button>`).join('')}</div></form>`;
+  d.returnValue='';d.showModal();
+  return new Promise(r=>d.addEventListener('close',()=>r(d.returnValue),{once:true}));
+}
+const P={cart:'M3 4h2l2.4 11h10L20 7H6M9 20h.01M17 20h.01',factory:'M3 21V10l6 4v-4l6 4V4h5v17zM8 17h.01M12 17h.01M16 17h.01',book:'M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 1h14M8 7h8',users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 7M18 15c3 .6 4 3 4 6',cal:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h5M11 17h5',link:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',gear:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2'};
+const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+
+/* ===== 権限モデル（詳細設計 7 章と同じ順序） ===== */
+const USERS={
+  U1001:{n:'田中 美咲',d:'営業部',g:['all','sales']},
+  U1002:{n:'佐藤 健',d:'生産管理部',g:['all','prod']},
+  U1003:{n:'鈴木 彩',d:'情報システム部',g:['all','admin']},
+  U1004:{n:'高橋 翔',d:'営業部（派遣）',g:['all','sales','temp']},
+  U9001:{n:'伊藤 蓮',d:'社外',g:[]}};
+const GROUPS={
+  all:{n:'全社員',how:'SQL',def:"SELECT 1 FROM EMPLOYEES\nWHERE USER_ID = :userId\n  AND RETIRED_FLG = 0"},
+  sales:{n:'営業部門',how:'属性の条件',def:'所属名　始まる　「営業」'},
+  prod:{n:'生産管理部門',how:'SQL（一覧）',def:"SELECT USER_ID FROM DEPT_MEMBERS\nWHERE DEPT_CODE LIKE 'P%'"},
+  temp:{n:'派遣社員',how:'属性の条件',def:'所属名　含む　「派遣」'},
+  admin:{n:'システム管理者',how:'直接指定',def:'U1003'}};
+const RIGHTS={view:'閲覧',edit:'編集',insert:'行の追加',delete:'行の削除',export:'出力',print:'印刷'};
+const ACCESS=[{s:'g:all',v:1}];
+const PERM={};
+const setP=(r,s,k,v)=>{const id=[r,s,k].join('|');v?PERM[id]=v:delete PERM[id]};
+setP('m:/','g:all','view',1);setP('s:*','g:all','view',1);setP('s:*','g:all','print',1);
+Object.keys(RIGHTS).forEach(k=>setP('s:*','g:admin',k,1));
+['edit','insert','delete','export'].forEach(k=>setP('s:orders','g:sales',k,1));
+['edit','export'].forEach(k=>setP('s:plan','g:prod',k,1));
+setP('m:/master','g:temp','view',-1);setP('s:customers','g:temp','view',-1);
+const SCR={orders:'受注検索',plan:'工程計画',customers:'得意先検索'};
+const subj=s=>s[0]=='g'?`グループ「${GROUPS[s.slice(2)].n}」`:`本人（${USERS[s.slice(2)].n}）`;
+function access(u){
+  for(const v of [-1,1])for(const a of ACCESS)if(a.v==v&&(a.s=='u:'+u||USERS[u].g.includes(a.s.slice(2))&&a.s[0]=='g'))return{ok:v>0,why:`利用許可で${subj(a.s)}を${v>0?'許可':'拒否'}`};
+  return{ok:false,why:'利用許可のどの項目にも当てはまらない'};
+}
+const parentRes=r=>r[0]=='s'?(r=='s:*'?null:'s:*'):r=='m:/'?null:'m:'+(r.slice(2).replace(/\/[^/]+$/,'')||'/');
+const resName=r=>r=='s:*'?'すべての検索画面':r[0]=='s'?SCR[r.slice(2)]:'メニュー「'+(NODE[r.slice(2)]?.n||'')+'」';
+function can(u,res,k){
+  const a=access(u);if(!a.ok)return a;
+  if(k!='view'){const v=can(u,res,'view');if(!v.ok)return{ok:false,why:'閲覧できないため、ほかの操作もできない（'+v.why+'）'}}
+  for(let r=res;r;r=parentRes(r)){
+    const me=PERM[[r,'u:'+u,k].join('|')];
+    if(me)return{ok:me>0,why:`${resName(r)}で${subj('u:'+u)}に${RIGHTS[k]}を${me>0?'許可':'拒否'}`};
+    const gs=USERS[u].g.map(g=>['g:'+g,PERM[[r,'g:'+g,k].join('|')]]).filter(x=>x[1]);
+    const hit=gs.find(x=>x[1]<0)||gs[0];
+    if(hit)return{ok:hit[1]>0,why:`${resName(r)}で${subj(hit[0])}に${RIGHTS[k]}を${hit[1]>0?'許可':'拒否'}`};
+  }
+  return{ok:false,why:`${RIGHTS[k]}の設定がどこにもない`};
+}
+
+/* ===== メニュー ===== */
+const NODE={
+  '/':{n:'ホーム'},
+  '/sales':{n:'販売',d:'受注と得意先を調べる',i:'cart',c:'#1f6b4c'},
+  '/production':{n:'生産',d:'工程の計画を見る',i:'factory',c:'#1f4e8c'},
+  '/master':{n:'マスタ',d:'基本情報を確認する',i:'book',c:'#7a4b12'},
+  '/portal':{n:'社内ポータル',d:'別のタブで開く',i:'link',c:'#4a5568',ext:1},
+  '/sales/orders':{n:'受注検索',d:'受注の検索と編集',i:'cart',c:'#1f6b4c',s:'orders'},
+  '/sales/customers':{n:'得意先検索',d:'得意先の検索',i:'users',c:'#2d6f73',s:'customers'},
+  '/production/plan':{n:'工程計画',d:'一覧とガントで見る',i:'cal',c:'#1f4e8c',s:'plan'},
+  '/master/customers':{n:'得意先検索',d:'得意先の検索',i:'users',c:'#7a4b12',s:'customers'}};
+const kids=p=>Object.keys(NODE).filter(k=>k!='/'&&(k.replace(/\/[^/]+$/,'')||'/')==p);
+
+/* ===== サンプルデータ ===== */
+const CUS=['田中商店','みなと物産','北浜工業','山手製作所','あおば電機','桜川食品','東雲運輸','光洋精機'],ITM=['制御盤 A型','配線ユニット','電源装置 200V','操作パネル','センサー B-12','収納ケース'],STF=['田中','高橋','中村','小林'],TSK=['設計','部材手配','加工','組立','検査','出荷準備'];
+const mk=(n,f)=>Array.from({length:n},(_,i)=>({id:i+1,...f(i)}));
+const DEF={
+ orders:{name:'受注検索',mode:'infinite',rows:mk(12345,i=>({no:String(100000+12345-i),cus:CUS[i*7%8],item:ITM[i*5%6],date:day('2026-12-22',-Math.floor(i/14)),qty:1+i*13%40,amt:(1+i*37%90)*1200,st:['未出荷','出荷済','手配中'][i%3],staff:i%17?STF[i%4]:null})),
+  cols:[['no','受注No','text',90,0],['cus','顧客名','text',140,1],['item','品名','text',150,1],['date','受注日','date',110,1],['qty','数量','number',80,1,'sum'],['amt','金額','number',110,1,'sum'],['st','状態','text',90,1,0,['未出荷','手配中','出荷済']],['staff','担当','text',90,1]],
+  filter:{op:'and',items:[{c:'date',o:'gte',v:'2026-10-01'},{op:'or',items:[{c:'cus',o:'contains',v:'田中'},{c:'st',o:'eq',v:'未出荷'}]}]}},
+ plan:{name:'工程計画',mode:'infinite',gantt:1,rows:mk(480,i=>{const s=day('2026-12-07',Math.floor(i/6)*2+i%6*3),e=day(s,2+i*5%5);return{no:'P'+(2001+Math.floor(i/6)),task:TSK[i%6],staff:STF[i%4],s,e,due:i%6==5?day(e,2):null,pr:Math.max(0,Math.min(100,(diff(s,TODAY)+1)*25))}}),
+  cols:[['no','製番','text',75,0],['task','工程','text',90,1],['staff','担当','text',70,1],['s','開始日','date',105,1],['e','終了日','date',105,1],['due','納期','date',105,1],['pr','進捗%','number',70,1,'avg']],
+  filter:{op:'and',items:[{c:'e',o:'gte',v:'2026-12-10'}]}},
+ customers:{name:'得意先検索',mode:'page',rows:mk(326,i=>({no:'C'+(1000+i),cus:CUS[i%8]+(i>7?' 第'+(Math.floor(i/8)+1)+'営業所':''),area:['東京','大阪','名古屋','福岡'][i%4],since:day('2010-04-01',i*17)})),
+  cols:[['no','得意先No','text',100,0],['cus','得意先名','text',240,0],['area','地域','text',100,0],['since','取引開始日','date',120,0]],filter:{op:'and',items:[]}}};
+const OPS={text:{contains:'含む',ncontains:'含まない',eq:'等しい',ne:'等しくない',starts:'始まる',nstarts:'始まらない',ends:'終わる',nends:'終わらない',nul:'空',nnul:'空でない'},
+ number:{eq:'等しい',ne:'等しくない',gte:'以上',lte:'以下',gt:'より大きい',lt:'より小さい',nul:'空',nnul:'空でない'}};
+OPS.date={...OPS.number,today:'今日',month:'今月'};
+const NOVAL=['nul','nnul','today','month'];
+function hit(row,n,cols){
+  if(n.items){const xs=n.items.filter(x=>!x.items||x.items.length);return !xs.length||(n.op=='and'?xs.every(x=>hit(row,x,cols)):xs.some(x=>hit(row,x,cols)))}
+  const t=cols.find(c=>c.k==n.c).t,a=row[n.c];
+  if(n.o=='nul')return a==null||a==='';if(n.o=='nnul')return a!=null&&a!=='';
+  if(n.o=='today')return a==TODAY;if(n.o=='month')return !!a&&a.slice(0,7)==TODAY.slice(0,7);
+  if(n.v===''||n.v==null)return true; // 値が未入力の条件は無視
+  const neg=['ne','ncontains','nstarts','nends'].includes(n.o);if(a==null)return neg;
+  const x=t=='number'?+a:String(a),v=t=='number'?+n.v:String(n.v);
+  switch(n.o){case'eq':return x==v;case'ne':return x!=v;case'gte':return x>=v;case'lte':return x<=v;case'gt':return x>v;case'lt':return x<v;
+   case'contains':return x.includes(v);case'ncontains':return !x.includes(v);case'starts':return x.startsWith(v);case'nstarts':return !x.startsWith(v);case'ends':return x.endsWith(v);case'nends':return !x.endsWith(v)}
+}
+const fmt=(v,t)=>v==null||v===''?'':t=='number'?Number(v).toLocaleString('ja-JP'):t=='date'?v.replaceAll('-','/'):v;
+const SAVED={orders:[{n:'今月の未出荷',f:{op:'and',items:[{c:'date',o:'month',v:''},{c:'st',o:'eq',v:'未出荷'}]}}],plan:[],customers:[]};
+const LAY={orders:[],plan:[],customers:[]};
+let popId=0;
+
+/* ===== 検索画面 ===== */
+class Search{
+  constructor(el,key,user,pins){
+    Object.assign(this,{el,key,user,pins,def:DEF[key],sort:[],dirty:new Map,added:new Set,deleted:new Set,loaded:new Set,sel:null,ed:null,page:0,unit:28,open:true});
+    this.R=k=>can(user,'s:'+key,k).ok;this.editing=false;this.initCols();this.filter=structuredClone(this.def.filter);
+    this.g0='2026-12-01';this.gN=230;
+    const id=++popId,p=n=>pins?pin(n):'',G=this.def.gantt;
+    el.innerHTML=`<div class="sx"><div class="filter"><div class="fbar">${G?'':p(1)}<b>検索条件</b>
+      <button class="btn pri" data-a="search" style="margin-left:14px">検索</button><button class="btn" data-a="clear">クリア</button>
+      ${G?'':p(2)}<button class="btn" data-a="fsave">条件保存</button><button class="btn" data-a="fload">条件呼出</button>
+      <button class="link" data-a="fold" style="margin-left:auto">条件を閉じる</button></div><div class="tree"></div></div>
+     <div class="res"><div class="rbar">${G?'':p(3)}<span class="cnt" role="status"></span>
+      ${G?p(1)+`<label>単位 <select class="in" data-a="unit"><option value="28">日</option><option value="10">週</option><option value="4">月</option></select></label>`:''}
+      ${this.R('insert')&&!G?'<button class="btn eo" data-a="add" hidden>行を追加</button>':''}${this.R('delete')&&!G?'<button class="btn eo" data-a="del" hidden>行を削除</button>':''}
+      ${G?'':p(4)}<button class="btn" popovertarget="c${id}">列</button><div class="pop" popover id="c${id}"></div>
+      ${this.R('export')?`<button class="btn" popovertarget="e${id}">出力</button><div class="pop" popover id="e${id}"><button class="mi" data-a="xlsx">Excel で出力</button><button class="mi" data-a="csv">CSV で出力</button></div>`:''}
+      ${this.R('print')?'<button class="btn" data-a="print">印刷</button>':''}
+      ${this.R('edit')||this.R('insert')||this.R('delete')?`${G?'':p(5)}<button class="btn pri vo" data-a="estart">編集開始</button><button class="btn eo" data-a="undo" disabled hidden>元に戻す</button><button class="btn pri eo" data-a="save" disabled hidden>保存</button><button class="btn eo" data-a="eend" hidden>編集終了</button>`:'<span>参照のみ</span>'}</div>
+      <div class="panes"><div class="gl" role="grid" tabindex="0" aria-label="${this.def.name}の検索結果"><div class="gh" role="row"></div><div class="gb"></div><div class="gf"></div></div>
+      ${G?'<div class="split" role="separator" aria-orientation="vertical" aria-label="一覧とガントの境界"></div><div class="gr" aria-label="ガントチャート"><div class="gh"></div><div class="gb"></div><div class="gf"></div></div>':''}</div>
+      ${this.def.mode=='page'?'<div class="pager"></div>':''}</div></div>`;
+    this.gl=$('.gl',el);this.gr=$('.gr',el);this.cp=$('#c'+id,el);
+    this.bind();this.drawTree();this.run();this.toToday();
+  }
+  initCols(){this.cols=this.def.cols.map(([k,l,t,w,e,agg,opt])=>({k,l,t,w,e,agg,opt,vis:true}))}
+  val(r,k){const d=this.dirty.get(r.id);return d&&k in d?d[k]:r[k]}
+  set(r,k,v){const d=this.dirty.get(r.id)||{};if((r[k]??'')===(v??''))delete d[k];else d[k]=v;Object.keys(d).length?this.dirty.set(r.id,d):this.dirty.delete(r.id);this.btns()}
+  changes(){return new Set([...this.dirty.keys(),...this.added,...this.deleted]).size}
+  btns(){const n=this.changes();$$('[data-a=save],[data-a=undo]',this.el).forEach(b=>{b.disabled=!n;if(b.dataset.a=='save')b.textContent=n?`保存（${n}行）`:'保存'})}
+  drawTree(){
+    const dep=(n,p,root)=>n.items?`<div class="grp" data-p="${p}"><select class="in" data-f="op" aria-label="組み合わせ方"><option value="and" ${n.op=='and'?'selected':''}>すべて満たす（AND）</option><option value="or" ${n.op=='or'?'selected':''}>どれかを満たす（OR）</option></select>
+      <button class="link" data-f="addc">条件を追加</button>${p.split('.').length<5?'<button class="link" data-f="addg">グループを追加</button>':''}${root?'':'<button class="x" data-f="rm" aria-label="グループを削除">✕</button>'}
+      ${n.items.map((x,i)=>dep(x,p+'.'+i)).join('')}</div>`:this.condHtml(n,p);
+    $('.tree',this.el).innerHTML=dep(this.filter,'r',true);
+  }
+  condHtml(n,p){const c=this.cols.find(c=>c.k==n.c);
+    return `<div class="cond" data-p="${p}"><select class="in" data-f="c" aria-label="列">${this.cols.map(x=>`<option value="${x.k}" ${x==c?'selected':''}>${x.l}</option>`).join('')}</select>
+     <select class="in" data-f="o" aria-label="比較">${Object.entries(OPS[c.t]).map(([k,l])=>`<option value="${k}" ${k==n.o?'selected':''}>${l}</option>`).join('')}</select>
+     ${NOVAL.includes(n.o)?'':`<input class="in" data-f="v" aria-label="値" type="${c.t=='text'?'text':c.t}" value="${esc(n.v)}">`}<button class="x" data-f="rm" aria-label="条件を削除">✕</button></div>`}
+  node(p){return p.split('.').slice(1).reduce((n,i)=>n.items[i],this.filter)}
+  async guard(){if(!this.changes())return true;const r=await ask('保存していない変更があります',`<p>${this.changes()}行の変更を保存せずに続けると、変更は失われます。</p>`,[['','編集に戻る'],['go','変更を破棄して続ける','danger']]);if(r=='go')this.reset();return r=='go'}
+  reset(){this.dirty.clear();this.added.clear();this.deleted.clear();this.btns()}
+  run(){
+    this.commit();const rows=this.def.rows.filter(r=>hit(r,this.filter,this.cols));
+    if(this.sort.length)rows.sort((a,b)=>{for(const s of this.sort){const x=a[s.k],y=b[s.k];if(x===y)continue;if(x==null)return 1;if(y==null)return -1;return(x<y?-1:1)*s.d}return a.id-b.id});
+    this.all=rows;this.page=0;this.loaded.clear();this.sel=null;this.totals=null;this.gl.scrollTop=0;
+    const run=this.rid=(this.rid||0)+1,cnt=$('.cnt',this.el);cnt.textContent='件数を計算中…';
+    this.draw();
+    setTimeout(()=>{if(run==this.rid)cnt.innerHTML=`<b>${rows.length.toLocaleString()}</b> 件`},500);
+    setTimeout(()=>{if(run!=this.rid)return;this.totals={};for(const c of this.cols)if(c.agg){const s=rows.reduce((a,r)=>a+(+r[c.k]||0),0);this.totals[c.k]=c.agg=='avg'?Math.round(s/(rows.length||1)):s}this.foot()},900);
+  }
+  toToday(){if(this.gr)this.gr.scrollLeft=Math.max(0,(diff(this.g0,TODAY)-9)*this.unit)}
+  shown(){return this.def.mode=='page'?this.all.slice(this.page*100,this.page*100+100):this.all}
+  vis(){return this.cols.filter(c=>c.vis)}
+  width(){return this.vis().reduce((a,c)=>a+c.w,0)}
+  head(){
+    const w=this.width();$('.gh',this.gl).style.width=w+'px';
+    $('.gh',this.gl).innerHTML=this.vis().map((c,i)=>{const s=this.sort.findIndex(s=>s.k==c.k),d=s<0?0:this.sort[s].d;
+      return `<div class="h" role="columnheader" aria-sort="${d>0?'ascending':d<0?'descending':'none'}" style="width:${c.w}px"><button data-sort="${c.k}">${this.pins&&!this.def.gantt&&i==1?pin(6):''}${c.l}${d?(d>0?' ▲':' ▼')+(this.sort.length>1?s+1:''):''}</button><span class="rs" data-rs="${c.k}"></span></div>`}).join('');
+  }
+  foot(){
+    const any=this.cols.some(c=>c.agg),f=$('.gf',this.gl);f.style.width=this.width()+'px';f.hidden=!any;if(!any){f.style.display='none';return}
+    f.innerHTML=this.vis().map((c,i)=>`<div class="c ${c.t=='number'?'n':''}" style="width:${c.w}px">${i==0?(this.pins&&!this.def.gantt?pin(7):'')+'合計':c.agg?this.totals?(c.agg=='avg'?'平均 ':'')+fmt(this.totals[c.k],'number'):'計算中…':''}</div>`).join('');
+  }
+  draw(){this.head();this.foot();this.gantthead();this.rows();this.colpop();
+    if(this.def.mode=='page'){const n=Math.max(1,Math.ceil(this.all.length/100));$('.pager',this.el).innerHTML=`<button class="btn" data-a="prev" ${this.page?'':'disabled'}>前へ</button><span>${this.page+1} / ${n} ページ</span><button class="btn" data-a="next" ${this.page<n-1?'':'disabled'}>次へ</button><span>1ページ 100件</span>`}}
+  rows(){
+    const rs=this.shown(),b=$('.gb',this.gl),v=this.vis(),h=this.gl.clientHeight||400;
+    b.style.height=rs.length*RH+'px';b.style.width=this.width()+'px';this.gl.setAttribute('aria-rowcount',rs.length);
+    const from=Math.max(0,Math.floor(this.gl.scrollTop/RH)-10),to=Math.min(rs.length,from+Math.ceil(h/RH)+20);
+    let o='',g='';
+    for(let i=from;i<to;i++){const r=rs[i],bl=Math.floor(i/200);
+      if(!this.loaded.has(bl)){if(!this['w'+bl]){this['w'+bl]=1;const run=this.rid;setTimeout(()=>{this['w'+bl]=0;if(run==this.rid)this.loaded.add(bl);if(!this.ed)this.rows()},180)}
+        o+=`<div class="r ${i%2?'even':''}" style="top:${i*RH}px">${v.map(c=>`<div class="c" style="width:${c.w}px"><span class="sk"></span></div>`).join('')}</div>`;continue}
+      const d=this.dirty.get(r.id)||{};
+      o+=`<div class="r ${i%2?'even':''} ${this.deleted.has(r.id)?'del':''} ${this.added.has(r.id)?'add':''}" role="row" aria-rowindex="${i+1}" style="top:${i*RH}px">${v.map(c=>`<div role="gridcell" class="c ${c.t=='number'?'n':''} ${c.k in d?'dirty':''} ${!this.editing||this.canEd(c,r)?'':'ro'} ${this.sel&&this.sel.i==i&&this.sel.k==c.k?'sel':''}" data-i="${i}" data-k="${c.k}" style="width:${c.w}px">${esc(fmt(this.val(r,c.k),c.t))}</div>`).join('')}</div>`;
+      if(this.def.gantt)g+=this.gantrow(r,i,d);
+    }
+    b.innerHTML=o||(rs.length?'':'<p style="padding:16px">条件に合うデータがありません。条件を減らして、もう一度検索してください。</p>');
+    if(this.gr){const gb=$('.gb',this.gr);gb.style.cssText=`height:${rs.length*RH}px;width:${this.gN*this.unit}px;${this.unit>5?`background:repeating-linear-gradient(90deg,transparent 0 ${4*this.unit}px,#e6ede8 ${4*this.unit}px ${6*this.unit}px,transparent ${6*this.unit}px ${7*this.unit}px)`:''}`;
+      gb.innerHTML=g+`<div class="today" style="left:${diff(this.g0,TODAY)*this.unit}px"></div>`}
+  }
+  canEd(c,r){return this.editing&&(this.added.has(r.id)||c.e&&this.R('edit'))&&!this.deleted.has(r.id)}
+  mode(on){this.commit();this.editing=on;this.el.firstElementChild.classList.toggle('editing',on);$$('.eo',this.el).forEach(b=>b.hidden=!on);$$('.vo',this.el).forEach(b=>b.hidden=on);this.rows();this.gl.focus({preventScroll:true})}
+  gantrow(r,i,d){const s=this.val(r,'s'),e=this.val(r,'e'),u=this.val(r,'due'),U=this.unit,P0=this.pins&&i==0;let o='';
+    if(s&&e)o+=`<div class="bar ${d.s||d.e?'dirtyb':''}" tabindex="0" role="button" aria-label="${esc(r.no+' '+r.task+' '+s+' から '+e)}" data-gi="${i}" style="top:${i*RH+7}px;left:${diff(this.g0,s)*U}px;width:${(diff(s,e)+1)*U}px;background:${this.val(r,'pr')>=100?'#7b8f84':'#2f7d5b'}"><i data-m="l"></i>${U>9?esc(this.val(r,'task')):''}<i data-m="r"></i></div>`;
+    if(u)o+=`<div class="ms" title="納期 ${fmt(u,'date')}" data-gi="${i}" data-m="d" style="top:${i*RH+8}px;left:${(diff(this.g0,u)+.5)*U-6}px"></div>`;return o}
+  gantthead(){if(!this.gr)return;const U=this.unit,h=$('.gh',this.gr);h.style.width=$('.gf',this.gr).style.width=this.gN*U+'px';let o='';
+    for(let i=0;i<this.gN;i++){const d=day(this.g0,i),dd=+d.slice(8);if(U==28||(U==10&&(i+1)%7==0&&i)||(U==4&&dd==1))o+=`<div class="gd" style="left:${i*U}px">${U==4?+d.slice(5,7)+'月':(U==10||dd==1||!i)?+d.slice(5,7)+'/'+dd:dd}</div>`}
+    h.innerHTML=o;$('.gf',this.gr).innerHTML=this.pins?`<span style="position:sticky;left:8px;padding:4px 0;font-weight:400;font-size:12px">${pin(2)}線をドラッグ　${pin(3)}ひし形は納期　${pin(4)}左の境界で幅を変更</span>`:''}
+  colpop(){this.cp.innerHTML=this.cols.map(c=>`<label style="display:block"><input type="checkbox" data-col="${c.k}" ${c.vis?'checked':''}> ${c.l}</label>`).join('')+`<hr>${LAY[this.key].map((l,i)=>`<button class="mi" data-a="lay" data-n="${i}">「${esc(l.n)}」を使う</button>`).join('')}<button class="mi" data-a="laysave">名前を付けて保存</button><button class="mi" data-a="layreset">最初の状態に戻す</button>`}
+  start(ch){
+    const rs=this.shown(),r=rs[this.sel.i],c=this.cols.find(c=>c.k==this.sel.k);if(!r||!this.canEd(c,r))return;
+    const cell=$(`.c[data-i="${this.sel.i}"][data-k="${c.k}"]`,this.gl);if(!cell)return;const v=this.val(r,c.k);
+    cell.classList.add('ed');cell.innerHTML=c.opt?`<select class="in">${c.opt.map(o=>`<option ${o==v?'selected':''}>${o}</option>`).join('')}</select>`:`<input class="in" ${c.t=='date'?'type="date"':c.t=='number'?'inputmode="decimal"':''} value="${esc(ch&&c.t!='date'?'':v)}">`;
+    const inp=cell.firstElementChild;this.ed={r,c,inp};inp.setAttribute('aria-label',c.l);inp.focus({preventScroll:true});if(!ch&&inp.select)inp.select();
+    inp.addEventListener('blur',()=>{if(this.ed?.inp==inp){this.commit();this.rows()}});
+  }
+  commit(){if(!this.ed)return true;const{r,c,inp}=this.ed;let v=inp.value;this.ed=null;
+    if(c.t=='number'){if(v!==''&&isNaN(+v.replaceAll(',',''))){toast(`${c.l}には数値を入力してください`);return false}v=v===''?null:+v.replaceAll(',','')}else if(v==='')v=null;
+    if(this.def.gantt&&(c.k=='s'||c.k=='e')){const s=c.k=='s'?v:this.val(r,'s'),e=c.k=='e'?v:this.val(r,'e');if(s&&e&&s>e){toast('終了日は開始日以降の日付にしてください');return false}}
+    this.set(r,c.k,v);return true}
+  move(di,dk){const v=this.vis(),n=this.shown().length;let k=v.findIndex(c=>c.k==this.sel.k)+dk,i=this.sel.i+di;
+    if(k<0){if(i>0){k=v.length-1;i--}else k=0}if(k>=v.length){if(i<n-1){k=0;i++}else k=v.length-1}i=Math.max(0,Math.min(n-1,i));this.sel={i,k:v[k].k};
+    const y=i*RH,g=this.gl,top=32,bot=32;if(y<g.scrollTop)g.scrollTop=y;else if(y+RH>g.scrollTop+g.clientHeight-top-bot)g.scrollTop=y+RH-g.clientHeight+top+bot;
+    const x=v.slice(0,k).reduce((a,c)=>a+c.w,0);if(x<g.scrollLeft)g.scrollLeft=x;else if(x+v[k].w>g.scrollLeft+g.clientWidth)g.scrollLeft=x+v[k].w-g.clientWidth;
+    this.rows();g.focus({preventScroll:true})}
+  bind(){
+    const el=this.el,gl=this.gl;
+    gl.addEventListener('scroll',()=>{if(this.ed&&gl.scrollTop!=this.ls){this.commit()}this.ls=gl.scrollTop;if(this.gr&&this.gr.scrollTop!=gl.scrollTop)this.gr.scrollTop=gl.scrollTop;if(!this.ed)this.rows()});
+    this.gr?.addEventListener('scroll',()=>{if(gl.scrollTop!=this.gr.scrollTop)gl.scrollTop=this.gr.scrollTop});
+    new ResizeObserver(()=>{if(!this.ed)this.rows()}).observe(gl);
+    gl.addEventListener('click',async e=>{
+      const s=e.target.closest('[data-sort]');
+      if(s){if(!await this.guard())return;const k=s.dataset.sort,c=this.sort.find(x=>x.k==k);if(!e.shiftKey)this.sort=this.sort.filter(x=>x==c);if(!c)this.sort.push({k,d:1});else if(c.d>0)c.d=-1;else this.sort=this.sort.filter(x=>x!=c);this.run();return}
+      const c=e.target.closest('.c[data-i]');if(!c||e.target.closest('.in'))return;const i=+c.dataset.i,k=c.dataset.k;
+      if(this.sel&&this.sel.i==i&&this.sel.k==k&&!this.ed){this.start();return}
+      if(this.ed)this.commit();this.sel={i,k};this.rows();gl.focus({preventScroll:true})});
+    gl.addEventListener('keydown',e=>{
+      if(e.isComposing||e.keyCode==229)return;
+      if(this.ed){if(e.key=='Enter'||e.key=='Tab'){e.preventDefault();if(this.commit())e.key=='Enter'?this.move(1,0):this.move(0,e.shiftKey?-1:1);else this.rows()}else if(e.key=='Escape'){this.ed=null;this.rows();gl.focus({preventScroll:true})}return}
+      if(!this.sel||e.target!=gl)return;const m={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1],Enter:[1,0],Tab:[0,e.shiftKey?-1:1]}[e.key];
+      if(m){e.preventDefault();this.move(...m)}else if(e.key=='Escape'){this.sel=null;this.rows()}else if(e.key=='F2'){e.preventDefault();this.start()}
+      else if(e.key=='Delete'){const r=this.shown()[this.sel.i],c=this.cols.find(c=>c.k==this.sel.k);if(this.canEd(c,r)){this.set(r,c.k,null);this.rows()}}
+      else if(e.key.length==1&&!e.ctrlKey&&!e.metaKey&&!e.altKey)this.start(true)});
+    gl.addEventListener('pointerdown',e=>{const h=e.target.closest('[data-rs]');if(!h)return;e.preventDefault();const c=this.cols.find(c=>c.k==h.dataset.rs),x=e.clientX,w=c.w;
+      drag(ev=>{c.w=Math.max(40,w+ev.clientX-x);$('.gh',gl).style.width=this.width()+'px';h.parentNode.style.width=c.w+'px';this.foot();this.rows()})});
+    if(this.gr){
+      $('.split',el).addEventListener('pointerdown',e=>{e.preventDefault();const w=this.gr.offsetWidth,x=e.clientX;drag(ev=>this.gr.style.flexBasis=Math.max(120,Math.min(el.offsetWidth-200,w-ev.clientX+x))+'px')});
+      this.gr.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-gi]');if(!b||!this.editing||!this.R('edit'))return;e.preventDefault();b.focus({preventScroll:true});const m=e.target.dataset.m||'a',r=this.shown()[b.dataset.gi],x=e.clientX,L=b.offsetLeft,W=b.offsetWidth;let n=0;
+        drag(ev=>{n=Math.round((ev.clientX-x)/this.unit);const len=diff(this.val(r,'s'),this.val(r,'e'));if(m=='l')n=Math.min(n,len);if(m=='r')n=Math.max(n,-len);
+          if(m!='r')b.style.left=L+n*this.unit+'px';if(m=='l')b.style.width=W-n*this.unit+'px';if(m=='r')b.style.width=W+n*this.unit+'px'},()=>{if(n)this.shift(r,m,n)})});
+      this.gr.addEventListener('keydown',e=>{const b=e.target.closest('.bar'),n={ArrowLeft:-1,ArrowRight:1}[e.key];if(!b||!n||!this.editing||!this.R('edit'))return;e.preventDefault();const r=this.shown()[b.dataset.gi];if(e.shiftKey&&n<0&&this.val(r,'s')==this.val(r,'e'))return;this.shift(r,e.shiftKey?'r':'a',n);$(`.bar[data-gi="${b.dataset.gi}"]`,this.gr)?.focus({preventScroll:true})});
+    }
+    el.addEventListener('input',e=>{const f=e.target.dataset.f;if(f=='v')this.node(e.target.closest('[data-p]').dataset.p).v=e.target.value});
+    el.addEventListener('change',e=>{const t=e.target,f=t.dataset.f;
+      if(t.dataset.col){this.cols.find(c=>c.k==t.dataset.col).vis=t.checked;if(!this.vis().length){this.cols[0].vis=true;toast('列は1つ以上表示してください')}this.sel=null;this.draw();return}
+      if(t.dataset.a=='unit'){this.unit=+t.value;this.gantthead();this.rows();this.toToday();return}
+      if(!f||f=='v')return;const n=this.node(t.closest('[data-p]').dataset.p);if(f=='c'){const c=this.cols.find(c=>c.k==t.value);Object.assign(n,{c:c.k,o:Object.keys(OPS[c.t])[0],v:''})}else n[f]=t.value;this.drawTree()});
+    el.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing&&e.target.dataset?.f=='v')this.act('search')});
+    el.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const f=t.dataset.f;
+      if(f){const p=t.closest('[data-p]').dataset.p,n=this.node(p);if(f=='addc')n.items.push({c:this.cols[0].k,o:'contains',v:''});if(f=='addg')n.items.push({op:'or',items:[{c:this.cols[0].k,o:'contains',v:''}]});if(f=='rm'){const a=p.split('.'),i=a.pop();this.node(a.join('.')).items.splice(+i,1)}this.drawTree();return}
+      if(t.dataset.a)this.act(t.dataset.a,t)});
+  }
+  shift(r,m,n){if(m=='d')this.set(r,'due',day(this.val(r,'due'),n));if(m=='a'||m=='l')this.set(r,'s',day(this.val(r,'s'),n));if(m=='a'||m=='r')this.set(r,'e',day(this.val(r,'e'),n));this.rows()}
+  async act(a,t){
+    const K=this.key;
+    if(a=='search'){if(await this.guard())this.run()}
+    if(a=='estart')this.mode(true);
+    if(a=='eend'){this.commit();const ad=new Set(this.added);if(await this.guard()){this.all=this.all.filter(r=>!ad.has(r.id));this.mode(false)}}
+    if(a=='clear'){this.filter={op:'and',items:[]};this.drawTree()}
+    if(a=='fold'){this.open=!this.open;$('.tree',this.el).hidden=!this.open;t.textContent=this.open?'条件を閉じる':'条件を開く'}
+    if(a=='fsave'){const r=await DLG.fsave();if(r=='ok'){const n=$('#dlg input').value.trim();if(!n)return toast('名前を入力してください');SAVED[K]=SAVED[K].filter(x=>x.n!=n);SAVED[K].push({n,f:structuredClone(this.filter)});toast(`「${n}」を保存しました`)}}
+    if(a=='fload'){const r=await DLG.fload(K);const m=/^(use|exp|del)(\d+)$/.exec(r);
+      if(m){const s=SAVED[K][m[2]];if(m[1]=='use'){this.filter=structuredClone(s.f);this.drawTree();this.act('search')}if(m[1]=='exp')dl(s.n+'.json',JSON.stringify({schemaVersion:1,screen:K,name:s.n,filter:s.f},null,2));if(m[1]=='del'){SAVED[K].splice(m[2],1);toast('条件を削除しました')}}
+      if(r=='imp'){const i=document.createElement('input');i.type='file';i.accept='.json';i.onchange=async()=>{try{const j=JSON.parse(await i.files[0].text());const ok=n=>n.items?['and','or'].includes(n.op)&&n.items.every(ok):this.cols.some(c=>c.k==n.c&&n.o in OPS[c.t]);if(!ok(j.filter)||!j.filter.items)throw 0;SAVED[K].push({n:String(j.name||'取り込んだ条件'),f:j.filter});toast('条件を取り込みました')}catch{toast('この画面の条件ファイルとして読み込めませんでした')}};i.click()}}
+    if(a=='add'){const id=-Date.now(),r={id};this.def.cols.forEach(c=>r[c[0]]=null);this.added.add(id);this.all.unshift(r);this.gl.scrollTop=0;this.sel={i:0,k:this.vis()[0].k};this.btns();this.rows();this.gl.focus({preventScroll:true})}
+    if(a=='del'){if(!this.sel)return toast('削除する行のセルを選んでください');const r=this.shown()[this.sel.i];if(this.added.has(r.id)){this.added.delete(r.id);this.dirty.delete(r.id);this.all.splice(this.all.indexOf(r),1)}else this.deleted.has(r.id)?this.deleted.delete(r.id):this.deleted.add(r.id);this.btns();this.rows()}
+    if(a=='undo'){this.all=this.all.filter(r=>!this.added.has(r.id));this.reset();this.rows()}
+    if(a=='save'){this.commit();const n=this.changes(),D=this.def;const all=this.all;for(const r of all){const d=this.dirty.get(r.id);if(d)Object.assign(r,d)}D.rows=[...all.filter(r=>this.added.has(r.id)),...D.rows].filter(r=>!this.deleted.has(r.id));this.reset();this.run();toast(`${n}行を保存しました`)}
+    if(a=='prev'||a=='next'){this.page+=a=='next'?1:-1;this.loaded.clear();this.gl.scrollTop=0;this.sel=null;this.draw()}
+    if(a=='csv'){const v=this.vis(),q=x=>/[",\n]/.test(x)?`"${x.replaceAll('"','""')}"`:x;dl(this.def.name+'.csv','\ufeff'+[v.map(c=>c.l),...this.all.filter(r=>!this.added.has(r.id)).map(r=>v.map(c=>q(String(r[c.k]??''))))].map(r=>r.join(',')).join('\r\n'));toast(`${this.all.length.toLocaleString()}件を CSV に出力しました`)}
+    if(a=='xlsx')toast('サンプルでは Excel は出力しません');
+    if(a=='print')DLG.print().then(r=>{if(r=='ok'){location.hash='u-print'}});
+    if(a=='laysave'){this.cp.hidePopover();const r=await DLG.lay();if(r=='ok'){const n=$('#dlg input').value.trim();if(!n)return toast('名前を入力してください');LAY[K]=LAY[K].filter(x=>x.n!=n);LAY[K].push({n,c:structuredClone(this.cols),s:structuredClone(this.sort)});this.colpop();toast(`「${n}」を保存しました`)}}
+    if(a=='lay'||a=='layreset'){this.cp.hidePopover();if(!await this.guard())return;if(a=='lay'){const l=LAY[K][t.dataset.n];this.cols=structuredClone(l.c);this.sort=structuredClone(l.s)}else{this.initCols();this.sort=[]}this.run()}
+  }
+}
+function drag(mv,up){const c=new AbortController,o={signal:c.signal};addEventListener('pointermove',mv,o);const end=()=>{c.abort();up?.()};addEventListener('pointerup',end,o);addEventListener('pointercancel',end,o)}
+function dl(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+/* ===== ダイアログ ===== */
+const DLG={
+  fsave:()=>ask('条件を保存','<label>名前<br><input class="in" style="width:100%" value="今月の受注"></label>',[['ok','保存','pri'],['','キャンセル']]),
+  fload:(k='orders')=>ask('条件を呼び出す',SAVED[k].length?`<table class="t"><tbody>${SAVED[k].map((s,i)=>`<tr><td>${esc(s.n)}</td><td style="text-align:right"><button class="btn pri" value="use${i}">使う</button> <button class="btn" value="exp${i}">書き出す</button> <button class="btn danger" value="del${i}">削除</button></td></tr>`).join('')}</tbody></table>`:'<p>保存した条件はまだありません。「条件保存」で追加できます。</p>',[['','閉じる'],['imp','ファイルから取り込む']]),
+  lay:()=>ask('表示設定を保存','<p>表示する列、列幅、ソートを保存します。</p><label>名前<br><input class="in" style="width:100%" value="確認用"></label>',[['ok','保存','pri'],['','キャンセル']]),
+  export:()=>ask('出力','<p>検索結果の全件を出力します。保存していない変更は含みません。</p><div class="f"><span>形式</span><select class="in"><option>Excel（.xlsx）</option><option>CSV</option></select><span>CSV の文字コード</span><select class="in"><option>UTF-8（BOM 付き）</option><option>Shift_JIS</option></select><span>対象の列</span><select class="in"><option>表示中の列</option><option>すべての列</option></select></div>',[['','出力','pri'],['','キャンセル']]),
+  print:()=>ask('印刷設定','<div class="f"><span>用紙</span><select class="in"><option>A4 横</option><option>A4 縦</option><option>A3 横</option><option>A3 縦</option></select><span>列幅</span><select class="in"><option>用紙に合わせて縮める</option><option>そのまま</option></select><span>ガント</span><label><input type="checkbox"> ガントも印刷する</label></div>',[['ok','印刷画面を開く','pri'],['','キャンセル']]),
+  conflict:()=>ask('ほかの人が先に更新しています','<p>まだ何も保存していません。使う値を選んでください。</p><table class="t"><thead><tr><th>行</th><th>列</th><th>編集前</th><th>相手の値</th><th>自分の値</th><th>使う値</th></tr></thead><tbody><tr><td>112340</td><td>金額</td><td>8,400</td><td>8,900</td><td>9,600</td><td><select class="in"><option>相手の値</option><option>自分の値</option></select></td></tr></tbody></table>',[['','編集に戻る'],['','この内容で保存','pri']]),
+  fail:()=>ask('保存できませんでした','<p>2行に問題があるため、すべての変更を取り消しました。入力内容は画面に残っています。</p><table class="t"><thead><tr><th>行</th><th>列</th><th>理由</th></tr></thead><tbody><tr><td>112338</td><td>顧客名</td><td>必須の項目です</td></tr><tr><td>112331</td><td>数量</td><td>1 以上を入力してください</td></tr></tbody></table>',[['','編集に戻る','pri']]),
+  unsaved:()=>ask('保存していない変更があります','<p>3行の変更を保存せずに続けると、変更は失われます。</p>',[['','編集に戻る'],['','変更を破棄して続ける','danger']])};
+const DN={fsave:'条件の保存',fload:'条件の呼出',lay:'表示設定の保存',export:'出力',print:'印刷設定',conflict:'競合の確認',fail:'保存できなかった行',unsaved:'未保存の確認'};
+
+/* ===== 設定画面 ===== */
+const inp=(v,o='')=>`<input class="in" value="${esc(v)}" ${o}>`,sel=(...o)=>`<select class="in">${o.map(x=>`<option>${x}</option>`).join('')}</select>`,chk=(l,c=1)=>`<label><input type="checkbox" ${c?'checked':''}> ${l}</label>`;
+const F=(...p)=>`<div class="f">${p.map(([l,c])=>`<span>${l}</span><div>${c}</div>`).join('')}</div>`;
+const T=(h,rows)=>`<table class="t"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const H=(t,b='<button class="btn pri" data-saved>保存</button>')=>`<h5>${t}${b}</h5>`,B=(l,m)=>`<button class="btn" data-toast="${m||'サンプルのため動作しません'}">${l}</button>`;
+const st={menu:'/sales',tab:0,grp:'all',res:'s:orders',chk:'U1004'};
+const SUBS=()=>[...Object.keys(GROUPS).map(g=>'g:'+g),...Object.keys(USERS).map(u=>'u:'+u)];
+const ADM={
+ system:['システム','システム名、Confidential の表示、件数や時間の既定値',()=>H('システム')+F(['システム名',inp(SYS)],['機密表示',chk('表示する')+' '+inp('Confidential')],['一覧の既定',sel('無限スクロール','ページング')],['問い合わせの制限時間',inp(30,'type="number" style="width:80px"')+' 秒'],['印刷の上限',inp(5000,'type="number" style="width:100px"')+' 行'],['CSV の数式対策',chk('= などで始まる値を文字として扱えるようにする',0)])],
+ connections:['接続','外部 DB の種類と接続情報、参照用と更新用のアカウント',()=>H('接続',B('接続を追加')+'<button class="btn pri" data-saved>保存</button>')+T(['名前','種類','接続先','状態'],[['販売DB','SQL Server','sales-db.example / Sales','<span class="ok">接続できます</span>'],['生産DB','Oracle','prod-db.example / PLAN','<span class="ok">接続できます</span>'],['人事DB','PostgreSQL','hr-db.example / hr','<span class="ng">接続できません</span>']])+'<h6>販売DB の接続情報</h6>'+F(['種類',sel('SQL Server','Oracle','PostgreSQL')],['サーバー',inp('sales-db.example')],['データベース',inp('Sales')],['参照用アカウント',inp('viewer_read')+' パスワード '+inp('••••••••','disabled style="width:110px"')],['更新用アカウント',inp('viewer_write')+' パスワード '+inp('••••••••','disabled style="width:110px"')],['',B('接続を確認','接続できました')])],
+ menus:['メニュー','階層、ボタンの名前・色・アイコン、URL',()=>{const n=NODE[st.menu];return H('メニュー',B('下位メニューを追加')+'<button class="btn pri" data-saved>保存</button>')+`<div class="two"><div>${Object.keys(NODE).filter(k=>k!='/').sort().map(k=>`<button class="li" data-menu="${k}" ${k==st.menu?'aria-current="true"':''} style="padding-left:${k.split('/').length*14-18}px">${NODE[k].n}</button>`).join('')}</div><div>`+F(['名前',inp(n.n,'data-mn="n"')],['説明',inp(n.d,'data-mn="d"')],['背景色',inp(n.c,'type="color" data-mn="c" style="width:60px;height:30px"')],['アイコン',`<select class="in" data-mn="i">${Object.keys(P).map(p=>`<option value="${p}" ${p==n.i?'selected':''}>${{cart:'カート',factory:'工場',book:'本',users:'人',cal:'カレンダー',link:'外部リンク',gear:'歯車'}[p]}</option>`).join('')}</select> `+B('画像を登録')],['URL',inp(st.menu)],['リンク先',sel(...(n.s?['データ検索','下位メニュー','外部 URL']:n.ext?['外部 URL','下位メニュー','データ検索']:['下位メニュー','データ検索','外部 URL']))+(n.s?' '+sel(SCR[n.s]):'')])+`<h6>表示例</h6><div class="menus" style="padding:0">${mbtn(st.menu)}</div></div></div>`}],
+ screens:['データ検索','SQL、列、更新方法、合計、ガント、スクロール方式',()=>{const t=['検索の定義','列','更新','一覧とガント','列と行の制限'];return H('データ検索「受注検索」',B('試し実行','50行を取得しました。すべての列を読み込めます')+'<button class="btn pri" data-saved>保存</button>')+`<div class="tabs" role="tablist">${t.map((x,i)=>`<button role="tab" data-tab="${i}" aria-selected="${i==st.tab}">${x}</button>`).join('')}</div>`+[
+   ()=>F(['画面名',inp('受注検索')],['URL',inp('/sales/orders')],['接続',sel('販売DB','生産DB')],['定義の方法',sel('SQL','テーブルを選ぶ')],['初期ソート',sel('受注No')+' '+sel('降順','昇順')])+`<h6>SQL</h6><pre class="sql">SELECT o.ORDER_NO, o.CUSTOMER, o.ITEM, o.ORDER_DATE,
+       o.QTY, o.AMOUNT, o.STATUS, o.STAFF
+FROM   ORDERS o
+WHERE  o.DELETED = 0</pre><p style="margin:6px 0">検索条件はこの SQL の外側に付きます。内側に入れたい場合は {{filter}} と書きます。</p>`,
+   ()=>T(['列名','表示名','型','初期幅','検索','編集','選択肢','合計'],DEF.orders.cols.map(c=>[c[0].toUpperCase(),inp(c[1],'style="width:90px"'),{text:'文字',number:'数値',date:'日付'}[c[2]],inp(c[3],'style="width:55px"'),chk(''),chk('',c[4]),c[6]?c[6].join('、'):'なし',c[5]?'合計':'なし'])),
+   ()=>F(['編集を許可',chk('この画面で編集できる')],['行の操作',chk('追加')+' '+chk('削除')],['更新の方法',sel('自動','更新先を指定','更新用 SQL を指定')],['判定の結果','<span class="ok">自動で更新できます</span>（ORDERS、主キー ORDER_NO）'],['競合の確認',sel('変更した列の元の値','更新日時の列')],['変更の記録',chk('変更前後の値も残す')])+'<h6>実行する SQL</h6><pre class="sql">UPDATE [ORDERS] SET [AMOUNT] = @p0\nWHERE  [ORDER_NO] = @p1\n  AND  EXISTS (SELECT [AMOUNT] INTERSECT SELECT @p2)</pre>',
+   ()=>F(['表示方式',sel('無限スクロール','ページング')],['合計欄',chk('表示する')],['ガント',chk('右側に表示する',0)])+'<h6>ガントの設定例（工程計画）</h6>'+T(['種類','日付の列','ラベル','色'],[['線','開始日 から 終了日','工程','進捗 100% なら灰色、それ以外は緑'],['マイルストーン','納期','なし','橙のひし形']]),
+   ()=>T(['グループ','見せない列','編集させない列','見える行の範囲'],[['派遣社員','金額','顧客名','<code>STAFF = :displayName</code>']])][st.tab]()}],
+ 'user-source':['ユーザー情報','表示名や所属名を取得する SQL',()=>H('ユーザー情報',B('田中 美咲で確認','表示名：田中 美咲、所属名：営業部')+'<button class="btn pri" data-saved>保存</button>')+F(['接続',sel('人事DB')])+`<h6>SQL</h6><pre class="sql">SELECT e.NAME, d.DEPT_NAME, e.POSITION
+FROM   EMPLOYEES e JOIN DEPTS d ON d.DEPT_ID = e.DEPT_ID
+WHERE  e.USER_ID = :userId</pre><h6>結果の使い方</h6>`+T(['取得した列','使い道'],[['NAME','表示名'],['DEPT_NAME','所属名'],['POSITION','追加の属性「役職」（グループの条件で使用）']])],
+ groups:['グループ','SQL や条件で所属者を決めるグループ',()=>{const g=GROUPS[st.grp],m=Object.entries(USERS).filter(([,u])=>u.g.includes(st.grp));return H('グループ',B('グループを追加')+'<button class="btn pri" data-saved>保存</button>')+`<div class="two"><div>${Object.entries(GROUPS).map(([k,x])=>`<button class="li" data-grp="${k}" ${k==st.grp?'aria-current="true"':''}>${x.n}</button>`).join('')}</div><div>`+F(['名前',inp(g.n)],['所属の決め方',sel(...new Set([g.how,'SQL','SQL（一覧）','属性の条件','直接指定','他のグループ']))+(g.how.startsWith('SQL')?' '+sel('人事DB'):'')])+`<h6>${g.how.startsWith('SQL')?'SQL':'条件'}</h6><pre class="sql">${esc(g.def)}</pre><p style="margin:8px 0">${B('決め方を追加')}　複数ある場合は、どれかに当てはまれば所属します。</p><h6>所属者の確認（${m.length}人）</h6>`+T(['ユーザー ID','表示名','所属名'],m.map(([k,u])=>[k,u.n,u.d]))+'</div></div>'}],
+ access:['利用許可','システムを利用できるユーザーとグループ',()=>H('利用許可',B('追加')+'<button class="btn pri" data-saved>保存</button>')+'<p>ここで許可した人だけがシステムを利用できます。拒否は許可より優先します。</p>'+T(['対象','利用',''],SUBS().map(s=>{const a=ACCESS.find(a=>a.s==s);return[subj(s).replace('本人','ユーザー'),tri(a?.v,`data-acc="${s}"`),s[0]=='g'?`${Object.values(USERS).filter(u=>u.g.includes(s.slice(2))).length}人`:access(s.slice(2)).ok?'<span class="ok">利用できる</span>':'<span class="ng">利用できない</span>']}))],
+ permissions:['権限の割り当て','メニューと検索画面ごとの、ユーザーとグループの権限',()=>{const R=st.res[0]=='m'?['view']:Object.keys(RIGHTS);return H('権限の割り当て',B('すぐに反映','権限を反映しました')+'<button class="btn pri" data-saved>保存</button>')+`<div class="two"><div><h6 style="margin-top:0">検索画面</h6>${['s:*',...Object.keys(SCR).map(k=>'s:'+k)].map(resbtn).join('')}<h6>メニュー</h6>${Object.keys(NODE).sort().map(k=>resbtn('m:'+k)).join('')}</div><div><p style="margin:0 0 8px">押すたびに「未設定、許可、拒否」と切り替わります。未設定は上位の設定を引き継ぎます。</p>`+T(['対象',...R.map(k=>RIGHTS[k])],SUBS().map(s=>[subj(s).replace('本人','ユーザー'),...R.map(k=>tri(PERM[[st.res,s,k].join('|')],`data-perm="${s}|${k}"`))]))+'</div></div>'}],
+ 'permission-check':['権限の確認','指定したユーザーの判定結果と理由',()=>{const u=st.chk,a=access(u);return H('権限の確認',' ')+F(['ユーザー',`<select class="in" data-chk>${Object.entries(USERS).map(([k,x])=>`<option value="${k}" ${k==u?'selected':''}>${k} ${x.n}</option>`).join('')}</select>`],['利用許可',`<span class="${a.ok?'ok':'ng'}">${a.ok?'利用できる':'利用できない'}</span>（${a.why}）`],['所属グループ',USERS[u].g.map(g=>GROUPS[g].n).join('、')||'なし'])+'<br>'+T(['画面','権限','結果','理由'],Object.keys(SCR).flatMap(s=>['view','edit','export'].map(k=>{const c=can(u,'s:'+s,k);return[SCR[s],RIGHTS[k],c.ok?'<span class="ok">できる</span>':'<span class="ng">できない</span>',c.why]})))}],
+ authentication:['認証','Windows 認証と Entra ID の切り替え',()=>H('認証')+F(['方式',sel('Windows 認証','Entra ID')],['ユーザー ID の変換',chk('ドメインを除く')+' '+chk('大文字に統一')],['変換の確認','EXAMPLE\\u1001 は <b>U1001</b> になります'])+'<h6>Entra ID の設定（切り替え時に使用）</h6>'+F(['テナント ID',inp('')],['クライアント ID',inp('')],['ID に使う項目',sel('preferred_username','oid')],['',B('設定を確認','テナント ID を入力してください')])+'<p style="margin-top:14px">変更はアプリの再起動後に有効になります。</p>'],
+ transfer:['移行・バックアップ','設定の書き出しと取り込み、旧 XML の取り込み',()=>H('移行・バックアップ',' ')+'<h6>設定の書き出し</h6><p>全設定を1つのファイルに書き出します。パスワードは含みません。</p>'+B('書き出す')+'<h6>取り込み</h6>'+F(['形式',sel('このシステムの設定（JSON）','旧システムの設定（XML）')],['ファイル','<input type="file" accept=".json,.xml">'])+'<h6>取り込み結果の例</h6>'+T(['項目','件数','結果'],[['接続','3','<span class="ok">移行できます</span>（パスワードは再入力）'],['メニュー','24','<span class="ok">移行できます</span>'],['検索画面','18','<span class="ng">2件は更新 SQL の確認が必要</span>']])],
+ history:['履歴と記録','設定の変更履歴と復元、データの変更、拒否したアクセス',()=>H('履歴と記録',' ')+'<h6>設定の変更</h6>'+T(['日時','変更した人','対象','版',''],[['2026/12/22 10:12','鈴木 彩','データ検索「受注検索」','8',B('前の版に戻す')],['2026/12/21 16:40','鈴木 彩','グループ「派遣社員」','2',B('前の版に戻す')]])+'<h6>データの変更</h6>'+T(['日時','変更した人','画面','行','内容','結果'],[['2026/12/22 11:03','田中 美咲','受注検索','112340','金額 8,400 から 9,600','<span class="ok">成功</span>'],['2026/12/22 10:55','佐藤 健','工程計画','P2003','終了日 12/24 から 12/25','<span class="ok">成功</span>']])+'<h6>拒否したアクセス</h6>'+T(['日時','ユーザー ID','URL','理由'],[['2026/12/22 09:14','U9001','/','利用許可がない'],['2026/12/21 13:20','U1004','/master/customers','閲覧の権限がない']])]};
+const tri=(v,a)=>`<button class="tri ${v>0?'a':v<0?'d':''}" ${a}>${v>0?'許可':v<0?'拒否':'未設定'}</button>`;
+const resbtn=r=>`<button class="li" data-res="${r}" ${r==st.res?'aria-current="true"':''} style="padding-left:${r[0]=='m'&&r!='m:/'?r.split('/').length*12-4:r=='s:*'||r=='m:/'?8:20}px">${r[0]=='m'?NODE[r.slice(2)].n:resName(r)}</button>`;
+const mbtn=k=>{const n=NODE[k];return `<button data-go="${k}" style="--bg:${n.c};--fg:#fff">${ic(n.i)}<span><b>${esc(n.n)}</b><small>${esc(n.d)}</small></span></button>`};
+
+/* ===== アプリの枠 ===== */
+const APPS=[];
+class App{
+  constructor(el){this.el=el;this.fixed=el.dataset.user;this.start=this.path=el.dataset.app;this.h=el.dataset.h;APPS.push(this);
+    el.addEventListener('click',e=>this.click(e));el.addEventListener('change',e=>this.change(e));this.draw()}
+  get user(){return this.fixed||$('#who').value}
+  async go(p){if(this.s&&!await this.s.guard())return;if(NODE[p]?.ext)return toast('実際の画面では、別のタブで社内ポータルを開きます');this.path=p;this.draw()}
+  draw(){
+    const u=this.user,U=USERS[u],p=this.path,adm=p.startsWith('/admin/'),A=adm&&ADM[p.slice(7)],n=NODE[p],ok=access(u).ok;this.s=null;
+    const pins=p==this.start;
+    let name=adm?A[0]:p=='/print'?'印刷 受注検索':p=='/'?'メニュー':n.n,crumbs=[],deny=null;
+    if(!ok)deny=['このシステムを利用できません','利用するには、システム管理者に許可を依頼してください。'];
+    else if(adm&&!USERS[u].g.includes('admin')||n&&!can(u,n.s?'s:'+n.s:'m:'+p,'view').ok||p=='/print'&&!can(u,'s:orders','print').ok)deny=['この画面を表示する権限がありません','必要な場合は、システム管理者に依頼してください。'];
+    if(deny)name=ok?'権限がありません':'利用できません';
+    const parts=p=='/'?[]:adm||p=='/print'?[]:p.slice(1).split('/').map((_,i,a)=>'/'+a.slice(0,i+1).join('/'));
+    crumbs=ok?[`<button data-go="/">ホーム</button>`,...parts.map(k=>k==p?`<span aria-current="page">${NODE[k].n}</span>`:`<button data-go="${k}">${NODE[k].n}</button>`),...(adm?['<span>設定</span>',`<span aria-current="page">${A[0]}</span>`]:p=='/print'?['<span>販売</span>','<span>受注検索</span>','<span aria-current="page">印刷</span>']:[])]:[];
+    const mp=p=='/'&&pins&&ok;
+    this.el.innerHTML=`<div class="tabbar"><b>${esc(name)}|${SYS}</b><span>${p}</span></div><div class="fscroll"><div class="app" style="height:${this.h}px">
+      <div class="ahead">${mp?pin(1):''}<h4>${SYS} - ${esc(name)}</h4><span class="conf">Confidential</span></div>
+      <div class="crumb">${mp?pin(2):''}${crumbs.join('<i>&gt;</i>')}</div><div class="amain"></div>
+      <div class="afoot">${mp?pin(4):''}<span>ユーザID：${u}</span>${ok?`<span>表示名：${U.n}</span><span>所属名：${U.d}</span>`:''}</div></div></div>`;
+    const m=$('.amain',this.el);
+    if(deny)m.innerHTML=`<div class="deny"><h5>${deny[0]}</h5><p style="margin:auto">${deny[1]}</p><p style="margin:12px auto">あなたのユーザー ID：<b>${u}</b></p></div>`;
+    else if(adm)this.admin(m);
+    else if(p=='/print')m.innerHTML=paper(u);
+    else if(n.s)this.s=new Search(m,n.s,u,pins);
+    else{const ks=kids(p).filter(k=>can(u,'m:'+k,'view').ok&&(!NODE[k].s||can(u,'s:'+NODE[k].s,'view').ok));
+      m.innerHTML=`<div class="menus">${mp?pin(3):''}${ks.map(mbtn).join('')||'<p>表示できるメニューがありません。</p>'}${p=='/'&&USERS[u].g.includes('admin')?`<button data-go="/admin/system" style="--bg:#17392b;--fg:#fff">${ic('gear')}<span><b>設定</b><small>管理者だけに表示</small></span></button>`:''}</div>`}
+  }
+  admin(m){const k=this.path.slice(7),y=m.scrollTop;m.innerHTML=`<div class="adm"><nav aria-label="設定">${Object.entries(ADM).map(([a,x])=>`<button data-go="/admin/${a}" ${a==k?'aria-current="page"':''}>${x[0]}</button>`).join('')}</nav><div class="admb">${ADM[k][2]()}</div></div>`;m.scrollTop=y}
+  re(){this.admin($('.amain',this.el))}
+  click(e){const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+    if(d.go){if(!t.closest('.admb'))this.go(d.go)}
+    else if('saved' in d)toast('保存しました（サンプル）');else if(d.toast)toast(d.toast);
+    else if(d.menu){st.menu=d.menu;this.re()}else if(d.tab){st.tab=+d.tab;this.re()}else if(d.grp){st.grp=d.grp;this.re()}else if(d.res){st.res=d.res;this.re()}
+    else if(d.perm){const[s,k]=d.perm.split('|'),v=PERM[[st.res,s,k].join('|')]||0;setP(st.res,s,k,v==0?1:v==1?-1:0);this.re();$(`[data-perm="${d.perm}"]`,this.el).focus();sync(this)}
+    else if(d.acc){const i=ACCESS.findIndex(a=>a.s==d.acc),v=ACCESS[i]?.v||0;if(i>=0)ACCESS.splice(i,1);if(v<1&&v>=0)ACCESS.push({s:d.acc,v:1});else if(v==1)ACCESS.push({s:d.acc,v:-1});this.re();$(`[data-acc="${d.acc}"]`,this.el).focus();sync(this)}
+  }
+  change(e){const d=e.target.dataset;if(d.mn){NODE[st.menu][d.mn]=e.target.value;this.re();sync(this)}if('chk' in d){st.chk=e.target.value;this.re()}}
+}
+/* 設定を変えたとき、未保存の変更がない他の画面と権限表を描き直す */
+function sync(src){APPS.forEach(a=>{if(a!=src&&!a.s?.changes())a.draw()});matrix()}
+function paper(u){const D=DEF.orders,rows=D.rows.filter(r=>hit(r,D.filter,D.cols.map(c=>({k:c[0],t:c[2]})))),n=24,pages=Math.ceil(rows.length/n);
+  return `<div style="padding:10px 16px;background:#fff;border-bottom:1px solid var(--rule);position:sticky;top:0;display:flex;gap:10px;align-items:center"><button class="btn pri" data-toast="実際の画面では、ブラウザーの印刷が開きます">印刷</button><span>A4 横　${rows.length.toLocaleString()}件　${pages}ページ</span></div>`+[0,1].map(p=>`<div class="paper"><div class="ph"><b style="font-size:16px">${SYS} - 受注検索</b><span class="conf" style="font-size:12px">Confidential</span></div><div>条件：受注日 2026/10/01 以上、かつ（顧客名に「田中」を含む、または状態が未出荷）</div><div style="margin-bottom:6px">出力：2026/12/22 11:30　${USERS[u].n}</div><table><thead><tr>${D.cols.map(c=>`<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.slice(p*n,p*n+n).map(r=>`<tr>${D.cols.map(c=>`<td style="${c[2]=='number'?'text-align:right':''}">${esc(fmt(r[c[0]],c[2]))}</td>`).join('')}</tr>`).join('')}</tbody></table><div style="text-align:right;margin-top:8px">${p+1} / ${pages}</div></div>`).join('')}
+
+/* ===== 設計書側の表 ===== */
+function matrix(){
+  const ms=['/sales','/production','/master'],R={view:'閲',edit:'編',insert:'追',delete:'削',export:'出',print:'印'};
+  $('#matrix').innerHTML=`<thead><tr><th>ユーザー</th><th>利用</th><th>グループ</th><th>見えるメニュー</th>${Object.values(SCR).map(n=>`<th>${n}</th>`).join('')}</tr></thead><tbody>${Object.entries(USERS).map(([u,x])=>{const a=access(u);return `<tr><td>${x.n}<br>${x.d}</td><td><button class="rt ${a.ok?'':'no'}" data-w="${u}">${a.ok?'可':'不可'}</button></td><td>${x.g.map(g=>GROUPS[g].n).join('<br>')||'なし'}</td><td>${ms.filter(m=>can(u,'m:'+m,'view').ok).map(m=>NODE[m].n).join('、')||'なし'}</td>${Object.keys(SCR).map(s=>`<td>${Object.entries(R).map(([k,l])=>`<button class="rt ${can(u,'s:'+s,k).ok?'':'no'}" data-w="${u}|${s}|${k}" aria-label="${RIGHTS[k]}">${l}</button>`).join('')}</td>`).join('')}</tr>`}).join('')}</tbody>`;
+}
+$('#matrix').addEventListener('click',e=>{const w=e.target.dataset.w;if(!w)return;const[u,s,k]=w.split('|'),c=s?can(u,'s:'+s,k):access(u);$('#why').innerHTML=`<b>${USERS[u].n}、${s?SCR[s]+'の'+RIGHTS[k]:'システムの利用'}：${c.ok?'できる':'できない'}</b>　理由：${c.why}`});
+const REQ=[
+ ['共通レイアウト、画面タイトル、Confidential、フッタ','全画面で共通の枠を使用','u-menu','メニュー'],
+ ['シングルサインオン、後から Entra ID へ','認証と権限を切り離し、設定で切り替え','adm:authentication','認証'],
+ ['すべての設定を設定画面で編集','12 の設定画面を用意。変更履歴から復元も可能','s4','管理者の画面'],
+ ['メニューの見た目、階層、URL','名前、色、アイコン、URL、親子関係を設定','adm:menus','メニューの設定'],
+ ['いろいろな DB を SQL と列の定義で検索','SQL Server、Oracle、PostgreSQL。後から追加できる構造','adm:screens','データ検索の設定'],
+ ['型ごとの比較、AND と OR のツリー','文字、数値、日付ごとに比較を用意。5 段まで入れ子','u-search','データ検索'],
+ ['条件の保存、呼出、書き出し、取り込み','ユーザーごとに名前を付けて保存。JSON ファイルで受け渡し','u-search','データ検索'],
+ ['列の表示、幅、ソートをユーザーごとに保持','自動保存に加え、名前を付けた保存とリセット','u-search','データ検索'],
+ ['編集開始を押してから編集、クリック後のクリックで入力、保存ボタンで確定','権限があっても開始前は参照のみ。未保存は黄色で表示。1 件でも失敗したら全件を取り消し','u-search','データ検索'],
+ ['更新ルールの設定、単純な検索は設定不要','単一テーブルと主キーを自動判定。それ以外は更新先か SQL を指定','adm:screens','データ検索の設定'],
+ ['無限スクロールとページングの選択','既定は無限スクロール。見える行だけを描画し、200 行ずつ取得','u-search','データ検索'],
+ ['件数と、非同期の合計','一覧を先に表示し、件数と合計は後から表示','u-search','データ検索'],
+ ['ガントチャート','線とマイルストーン。ドラッグで日付を変更','u-gantt','ガント付き'],
+ ['一覧の印刷','印刷専用画面。見出しとページ番号を全ページに表示','u-print','印刷と出力'],
+ ['Excel と CSV の出力','検索結果の全件を、型を保って出力','u-print','印刷と出力'],
+ ['外部 DB への接続設定','接続テスト付き。パスワードは暗号化','adm:connections','接続'],
+ ['システムを使えるユーザーの制限','利用許可で指定した人だけが利用可能','adm:access','利用許可'],
+ ['SQL などを使った汎用的なグループ','SQL、属性の条件、直接指定、他のグループを組み合わせ','adm:groups','グループ'],
+ ['メニューと検索画面ごとの閲覧・編集権限','ユーザーとグループの両方に、6 種類の権限を設定','adm:permissions','権限の割り当て'],
+ ['旧設定（XML）の移行','取り込み口を用意。変換処理は XML の実物を確認して作成','adm:transfer','移行']];
+$('#req').innerHTML=REQ.map(([a,b,l,n])=>`<tr><td>${a}</td><td>${b}</td><td><a href="#${l.startsWith('adm:')?'admframe':l}" ${l.startsWith('adm:')?`data-adm="${l.slice(4)}"`:''}>${n}</a></td></tr>`).join('');
+$('#admidx').innerHTML=Object.entries(ADM).map(([k,x])=>`<tr><td><a href="#admframe" data-adm="${k}">${x[0]}</a></td><td>${x[1]}</td></tr>`).join('');
+$('#adminbar').innerHTML+=Object.entries(ADM).map(([k,x])=>`<a href="#admframe" data-adm="${k}">${x[0]}</a>`).join('');
+$('#dlgs').innerHTML=Object.entries(DN).map(([k,l])=>`<button class="btn" data-dlg="${k}">${l}</button>`).join('');
+$('#dlgs').addEventListener('click',e=>{const k=e.target.dataset.dlg;if(k)DLG[k]()});
+$('#who').innerHTML=Object.entries(USERS).map(([k,u])=>`<option value="${k}">${u.n}（${u.d}）</option>`).join('');
+$('#who').addEventListener('change',()=>APPS.forEach(a=>{if(!a.fixed)a.draw()}));
+$$('[data-app]').forEach(e=>new App(e));matrix();
+document.addEventListener('click',e=>{const a=e.target.closest('[data-adm]');if(a)APPS.find(x=>x.el.id=='admframe').go('/admin/'+a.dataset.adm)});
+$('#admframe').style.scrollMarginTop='64px';
+$('#toc').innerHTML=$$('[data-t],[data-s]').map(x=>`<a href="#${x.id}" class="${x.dataset.s?'sub':''}">${x.dataset.t||x.dataset.s}</a>`).join('');
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){$$('#toc a').forEach(a=>a.classList.toggle('on',a.hash=='#'+e.target.id))}}),{rootMargin:'-70px 0px -75% 0px'});
+$$('[data-t],[data-s]').forEach(x=>io.observe(x));
+</script>
+</body>
+</html>
