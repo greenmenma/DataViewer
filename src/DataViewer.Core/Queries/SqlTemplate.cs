@@ -23,6 +23,15 @@ public enum SqlPart
 
     /// <summary>WITH 句から、先頭の WITH を除いた部分。</summary>
     With,
+
+    /// <summary>行を追加する INSERT 文。更新用のアカウントで実行する。</summary>
+    Insert,
+
+    /// <summary>行を変更する UPDATE 文。</summary>
+    Update,
+
+    /// <summary>行を削除する DELETE 文。</summary>
+    Delete,
 }
 
 /// <summary>
@@ -37,6 +46,9 @@ public sealed partial class SqlTemplate
         "INSERT", "UPDATE", "DELETE", "MERGE", "INTO", "EXEC", "EXECUTE", "TRUNCATE", "DROP", "ALTER", "CREATE", "GRANT",
         "REVOKE", "CALL", "LOCK",
     };
+
+    // 更新用の SQL で使ってよい、書き込みの言葉
+    private static readonly HashSet<string> WriteStatementKeywords = new(StringComparer.OrdinalIgnoreCase) { "INSERT", "UPDATE", "DELETE" };
 
     // SQL Server は、「;」がなくても次の文を始められる。どれも予約語なので、列名には引用符が要る
     private static readonly HashSet<string> SqlServerKeywords = new(StringComparer.OrdinalIgnoreCase)
@@ -189,7 +201,7 @@ public sealed partial class SqlTemplate
     {
         if (code.Contains(';'))
         {
-            throw new SqlTemplateException(part == SqlPart.Query ? "SQL は 1 文だけにしてください。" : "「;」は使えません。");
+            throw new SqlTemplateException(part == SqlPart.Query || IsWrite(part) ? "SQL は 1 文だけにしてください。" : "「;」は使えません。");
         }
 
         // 括弧で囲んだ中に入れるため、途中で閉じると外側の条件が効かなくなる
@@ -218,6 +230,15 @@ public sealed partial class SqlTemplate
 
             var end = NameEnd(code, i);
             var word = code[i..end];
+            var isColumn = i > 0 && code[i - 1] == '.' && i != afterNumber && i > 1 && (IsNamePart(sql[i - 2]) || sql[i - 2] is ']' or '"');
+            if (IsWrite(part))
+            {
+                CheckWriteWord(word, firstWord is null, isColumn, provider, part);
+                firstWord ??= word;
+                i = end;
+                continue;
+            }
+
             if (firstWord is null)
             {
                 firstWord = word;
@@ -233,7 +254,6 @@ public sealed partial class SqlTemplate
                 }
             }
 
-            var isColumn = i > 0 && code[i - 1] == '.' && i != afterNumber && i > 1 && (IsNamePart(sql[i - 2]) || sql[i - 2] is ']' or '"');
             if (!isColumn && (WriteKeywords.Contains(word) || provider == DatabaseProvider.SqlServer && SqlServerKeywords.Contains(word)))
             {
                 throw new SqlTemplateException(
@@ -243,12 +263,52 @@ public sealed partial class SqlTemplate
             i = end;
         }
 
+        if (firstWord is null && IsWrite(part))
+        {
+            throw new SqlTemplateException("SQL を入力してください。");
+        }
+
         if (firstWord is null && (part != SqlPart.Condition || string.IsNullOrWhiteSpace(code)))
         {
             throw new SqlTemplateException(part == SqlPart.Condition ? "条件を入力してください。" : "SQL を入力してください。");
         }
 
         return firstWord;
+    }
+
+    private static bool IsWrite(SqlPart part) => part is SqlPart.Insert or SqlPart.Update or SqlPart.Delete;
+
+    /// <summary>更新用の SQL は、決まった種類の 1 文だけにする。</summary>
+    private static void CheckWriteWord(string word, bool isFirst, bool isColumn, DatabaseProvider provider, SqlPart part)
+    {
+        var expected = part.ToString().ToUpperInvariant();
+        if (isFirst)
+        {
+            if (!word.Equals(expected, StringComparison.OrdinalIgnoreCase))
+            {
+                var kind = part switch { SqlPart.Insert => "追加", SqlPart.Update => "変更", _ => "削除" };
+                throw new SqlTemplateException($"{kind}の SQL は {expected} で始めてください。");
+            }
+
+            return;
+        }
+
+        if (isColumn)
+        {
+            return;
+        }
+
+        if (WriteStatementKeywords.Contains(word))
+        {
+            // SQL Server は「;」がなくても次の文を始められる
+            throw new SqlTemplateException($"「{word.ToUpperInvariant()}」は使えません。1 文だけにしてください。");
+        }
+
+        var isAllowed = word.Equals("INTO", StringComparison.OrdinalIgnoreCase) || word.Equals("SET", StringComparison.OrdinalIgnoreCase);
+        if (!isAllowed && (WriteKeywords.Contains(word) || provider == DatabaseProvider.SqlServer && SqlServerKeywords.Contains(word)))
+        {
+            throw new SqlTemplateException($"「{word}」は使えません。列名の場合は引用符で囲んでください。");
+        }
     }
 
     /// <summary>文字列、引用符付きの名前、コメントが始まる位置なら、その終わりを返す。違えば start を返す。</summary>

@@ -40,7 +40,7 @@ public static class SqlInput
         }
 
         return template.ParameterNames.FirstOrDefault(x => !allowed.Contains(x, StringComparer.OrdinalIgnoreCase)) is { } unknown
-            ? $"「:{unknown}」は使えません。{(allowed.Count == 0 ? "" : $"使えるのは {string.Join("、", allowed.Select(x => ":" + x))} です。")}"
+            ? $"「:{unknown}」は使えません。{(allowed.Count is 0 or > 10 ? "" : $"使えるのは {string.Join("、", allowed.Select(x => ":" + x))} です。")}"
             : null;
     }
 }

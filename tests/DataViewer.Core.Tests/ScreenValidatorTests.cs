@@ -202,4 +202,96 @@ public sealed class ScreenValidatorTests
         Assert.Empty(screen.Source.KeyColumns);
         Assert.Equal(["name", "path"], FieldsOf(screen));
     }
+
+    [Fact]
+    public void 省略された編集の設定は編集しない設定として読める()
+    {
+        // 段階 3 で保存した定義
+        const string json = """
+            {"name":"受注","path":"/orders","connectionId":"c1","source":{"mode":"sql","sql":"SELECT 1 ID FROM DUAL","keyColumns":["ID"]},
+             "columns":[{"name":"ID","label":"番号","type":"number"}]}
+            """;
+
+        var screen = JsonSerializer.Deserialize<ScreenConfig>(json, ConfigJson.Options)!;
+
+        Assert.False(screen.Edit.Enabled);
+        Assert.Equal(DataViewer.Core.Editing.UpdateMode.Auto, screen.Edit.Mode);
+        Assert.True(screen.Columns[0].Editable);
+        Assert.Null(screen.Columns[0].Validation);
+    }
+
+    [Fact]
+    public void 編集の設定を読み書きできる()
+    {
+        var screen = Screen with
+        {
+            Edit = new(Enabled: true, AllowDelete: true, Mode: DataViewer.Core.Editing.UpdateMode.Table, Table: new("APP", "ORDERS"), VersionColumn: "NAME"),
+            Columns = [Id, Name with { Editable = false, Validation = new(Required: true, MaxLength: 20) }],
+        };
+
+        var json = JsonSerializer.Serialize(screen, ConfigJson.Options);
+        var read = JsonSerializer.Deserialize<ScreenConfig>(json, ConfigJson.Options)!;
+
+        Assert.Contains("\"mode\":\"table\"", json);
+        Assert.Equal(screen.Edit, read.Edit);
+        Assert.Equal(screen.Columns[1].Validation, read.Columns[1].Validation);
+        Assert.False(read.Columns[1].Editable);
+    }
+
+    [Fact]
+    public void キーのない画面は編集を許可できない()
+    {
+        var screen = Screen with { Source = Screen.Source with { KeyColumns = [] }, Edit = new(Enabled: true) };
+
+        Assert.Equal(["edit.enabled"], FieldsOf(screen));
+    }
+
+    [Fact]
+    public void 編集の方式ごとに必要な項目を確かめる()
+    {
+        Assert.Equal(["edit.table"], FieldsOf(Screen with { Edit = new(Enabled: true, Mode: DataViewer.Core.Editing.UpdateMode.Table) }));
+        Assert.Equal(
+            ["edit.updateSql", "edit.insertSql", "edit.deleteSql"],
+            FieldsOf(Screen with { Edit = new(Enabled: true, AllowInsert: true, AllowDelete: true, Mode: DataViewer.Core.Editing.UpdateMode.Sql) }));
+        Assert.Equal(["edit.versionColumn"], FieldsOf(Screen with { Edit = new(Enabled: true, VersionColumn: "X") }));
+        // 編集を許可しない間は、途中の設定を残せる
+        Assert.Empty(FieldsOf(Screen with { Edit = new(Mode: DataViewer.Core.Editing.UpdateMode.Sql) }));
+    }
+
+    [Theory]
+    [InlineData("UPDATE T SET NAME = :NAME WHERE ID = :old_ID AND OWNER = :userId", null)]
+    [InlineData("update T set NAME = :name where ID = :OLD_ID", null)]
+    [InlineData("DELETE FROM T WHERE ID = :old_ID", "変更の SQL は UPDATE で始めてください。")]
+    [InlineData("UPDATE T SET NAME = :NAME WHERE ID = :old_ID; DELETE FROM T", "SQL は 1 文だけにしてください。")]
+    [InlineData("UPDATE T SET NAME = :COST WHERE ID = :old_ID", "「:COST」は使えません。")]
+    [InlineData("UPDATE T SET NAME = :NAME WHERE ID = :old_ID AND {{filter}}", "「{{filter}}」は、検索画面の SQL だけで使えます。")]
+    [InlineData("UPDATE T SET NAME = (SELECT 1 FROM X) DELETE FROM T", "「DELETE」は使えません。1 文だけにしてください。")]
+    [InlineData("UPDATE T SET NAME = :NAME; DROP TABLE T", "SQL は 1 文だけにしてください。")]
+    [InlineData("UPDATE T SET NAME = :NAME WHERE ID IN (SELECT ID FROM U) AND EXEC = 1", "「EXEC」は使えません。列名の場合は引用符で囲んでください。")]
+    public void 更新用SQLは一文だけの決まった種類で知っているパラメーターだけを使う(string sql, string? message)
+    {
+        var errors = ScreenValidator.ValidateInput(
+            Screen with { Edit = new(Enabled: true, Mode: DataViewer.Core.Editing.UpdateMode.Sql, UpdateSql: sql) }, Snapshot()).ToList();
+
+        if (message is null)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            var error = Assert.Single(errors);
+            Assert.Equal("edit.updateSql", error.Field);
+            Assert.StartsWith(message, error.Message);
+        }
+    }
+
+    [Fact]
+    public void 入力の検査は列の型に合う値だけを受け付ける()
+    {
+        Assert.Empty(FieldsOf(Screen with { Columns = [Id with { Validation = new(Min: "-1.5", Max: "10") }, Name with { Validation = new(MaxLength: 10) }] }));
+        Assert.Equal(["columns[0].validation"], FieldsOf(Screen with { Columns = [Id with { Validation = new(Min: "a") }, Name] }));
+        Assert.Equal(["columns[0].validation"], FieldsOf(Screen with { Columns = [Id with { Validation = new(Min: "5", Max: "1") }, Name] }));
+        Assert.Equal(["columns[1].validation"], FieldsOf(Screen with { Columns = [Id, Name with { Validation = new(Min: "a") }] }));
+        Assert.Equal(["columns[1].validation"], FieldsOf(Screen with { Columns = [Id, Name with { Validation = new(MaxLength: 0) }] }));
+    }
 }

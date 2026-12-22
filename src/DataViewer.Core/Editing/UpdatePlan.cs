@@ -27,9 +27,14 @@ public sealed record TableInfo(IReadOnlyList<string> Columns, IReadOnlyList<stri
 /// <param name="Table">更新先の表。SQL で更新するときは null。</param>
 /// <param name="ColumnMap">一覧の列名から表の列名への対応。ここにない列は編集できない。</param>
 /// <param name="ReadOnlyColumns">自動で編集できないとした列（計算列、自動採番、長い文字、キー）。</param>
+/// <param name="GeneratedColumns">値を入れられない列（計算列、自動採番）。行の追加でも入力できない。</param>
 public sealed record UpdatePlan(
     bool CanEdit,
     TargetTable? Table,
     IReadOnlyDictionary<string, string> ColumnMap,
     IReadOnlyList<string> ReadOnlyColumns,
-    IReadOnlyList<string> Reasons);
+    IReadOnlyList<string> Reasons,
+    IReadOnlyList<string> GeneratedColumns = null!)
+{
+    public IReadOnlyList<string> GeneratedColumns { get; init; } = GeneratedColumns ?? [];
+}

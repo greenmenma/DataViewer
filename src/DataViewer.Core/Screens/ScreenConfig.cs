@@ -112,12 +112,19 @@ public sealed record ScreenColumn(
     bool Sortable = true,
     string? FilterExpression = null,
     ColumnOptions? Options = null,
-    Aggregate? Aggregate = null)
+    Aggregate? Aggregate = null,
+    bool Editable = true,
+    ColumnValidation? Validation = null)
 {
     public string Name { get; init; } = Name ?? "";
 
     public string Label { get; init; } = Label ?? "";
 }
+
+/// <summary>編集した値の検査。画面とサーバーの両方で同じ規則を使う。</summary>
+/// <param name="MaxLength">文字の列の最大文字数。</param>
+/// <param name="Min">数値と日付の列の最小値。数値は「.」区切り、日付は「yyyy-MM-dd」の形。</param>
+public sealed record ColumnValidation(bool Required = false, int? MaxLength = null, string? Min = null, string? Max = null);
 
 /// <summary>値の選択肢。固定の一覧か SQL のどちらか一方。</summary>
 /// <param name="Sql">1 列目を値、2 列目を表示名とする SELECT 文。</param>

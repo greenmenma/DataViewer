@@ -60,7 +60,10 @@ public static class UpdatePlanner
                 || table.GeneratedColumns.Contains(map[x])
                 || byName.TryGetValue(x, out var column) && (column.IsAutoIncrement || column.IsReadOnly || column.IsLong))
             .ToList();
-        return new(true, target, map, readOnly, []);
+        var generated = map.Keys
+            .Where(x => table.GeneratedColumns.Contains(map[x]) || byName.TryGetValue(x, out var column) && (column.IsAutoIncrement || column.IsReadOnly))
+            .ToList();
+        return new(true, target, map, readOnly, [], generated);
     }
 
     private static UpdatePlan Fail(List<string> reasons) => new(false, null, new Dictionary<string, string>(), [], reasons);

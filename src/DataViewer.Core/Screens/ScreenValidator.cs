@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
+using DataViewer.Core.Editing;
 using DataViewer.Core.Menus;
 using DataViewer.Core.Queries;
 
@@ -29,7 +30,8 @@ public sealed partial class ScreenValidator : IConfigValidator
         var columns = screen.Columns.Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var error in SourceErrors(screen.Source, columns, provider)
             .Concat(ColumnErrors(screen, provider))
-            .Concat(RestrictionErrors(screen.Restrictions, columns, provider)))
+            .Concat(RestrictionErrors(screen.Restrictions, columns, provider))
+            .Concat(EditErrors(screen, columns, provider)))
         {
             yield return error;
         }
@@ -176,6 +178,11 @@ public sealed partial class ScreenValidator : IConfigValidator
             {
                 yield return new($"columns[{i}].options", message);
             }
+
+            if (column.Validation is { } validation && ValidationError(column.Type, validation) is { } rule)
+            {
+                yield return new($"columns[{i}].validation", rule);
+            }
         }
     }
 
@@ -207,6 +214,79 @@ public sealed partial class ScreenValidator : IConfigValidator
                 yield return new($"restrictions[{i}].rowFilterSql", message);
             }
         }
+    }
+
+    private static IEnumerable<ConfigError> EditErrors(ScreenConfig screen, HashSet<string> columns, DatabaseProvider provider)
+    {
+        var edit = screen.Edit;
+        if (edit.Enabled && screen.Source.KeyColumns.Count == 0)
+        {
+            yield return new("edit.enabled", "編集を許可するには、行を一意にする列を選んでください。");
+        }
+
+        if (edit.Enabled && edit.Mode == UpdateMode.Table && (string.IsNullOrWhiteSpace(edit.Table?.Name) || edit.Table.Name.Length > 128))
+        {
+            yield return new("edit.table", "更新先の表を選んでください。");
+        }
+
+        // 新しい値は「:列名」、元の値は「:old_列名」で受け取る
+        string[] allowed = [.. UserAttributes.SqlParameters, .. columns, .. columns.Select(x => "old_" + x)];
+        foreach (var (field, sql, part, required) in new[]
+        {
+            ("edit.updateSql", edit.UpdateSql, SqlPart.Update, true),
+            ("edit.insertSql", edit.InsertSql, SqlPart.Insert, edit.AllowInsert),
+            ("edit.deleteSql", edit.DeleteSql, SqlPart.Delete, edit.AllowDelete),
+        })
+        {
+            if (string.IsNullOrWhiteSpace(sql))
+            {
+                if (edit.Enabled && edit.Mode == UpdateMode.Sql && required)
+                {
+                    yield return new(field, part switch
+                    {
+                        SqlPart.Update => "変更の SQL を入力してください。",
+                        SqlPart.Insert => "追加の SQL を入力してください。",
+                        _ => "削除の SQL を入力してください。",
+                    });
+                }
+            }
+            else if (SqlInput.ValidatePart(sql, provider, part, allowed) is { } message)
+            {
+                yield return new(field, message);
+            }
+        }
+
+        if (edit.VersionColumn is { } version && !columns.Contains(version))
+        {
+            yield return new("edit.versionColumn", "競合の確認に使う列に、一覧にない列を選んでいます。");
+        }
+    }
+
+    private static string? ValidationError(ColumnType type, ColumnValidation rule)
+    {
+        if (rule.MaxLength is < 1 or > 100_000)
+        {
+            return "最大文字数は 1〜100000 で入力してください。";
+        }
+
+        if (rule.Min is null && rule.Max is null)
+        {
+            return null;
+        }
+
+        if (type is not (ColumnType.Number or ColumnType.Date or ColumnType.DateTime))
+        {
+            return "最小と最大は、数値と日付の列だけで指定できます。";
+        }
+
+        if (new[] { rule.Min, rule.Max }.OfType<string>().Any(x => EditValue.FormatError(type, x) is not null))
+        {
+            return type == ColumnType.Number ? "最小と最大は数値で入力してください。" : "最小と最大は「2026-01-31」の形で入力してください。";
+        }
+
+        return rule.Min is { } min && rule.Max is { } max && EditValue.Compare(type, min, max) > 0
+            ? "最小は最大以下にしてください。"
+            : null;
     }
 
     private static bool HasMarker(ScreenSource source, DatabaseProvider provider)
