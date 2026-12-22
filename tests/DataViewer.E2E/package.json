@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "pretest": "npm run build --prefix ../../src/DataViewer.Client && dotnet build ../../src/DataViewer.Server",
-    "test": "playwright test"
+    "test": "playwright test",
+    "performance": "playwright test -c performance.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1"
