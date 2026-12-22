@@ -2,14 +2,26 @@ import type { ReactElement } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Layout } from '../../app/Layout';
 import '../../styles/admin.css';
+import { AccessPage } from './access/AccessPage';
 import { ConnectionsPage } from './connections/ConnectionsPage';
+import { GroupsPage } from './groups/GroupsPage';
+import { HistoryPage } from './history/HistoryPage';
 import { MenusPage } from './menus/MenusPage';
+import { PermissionCheckPage } from './permission-check/PermissionCheckPage';
+import { PermissionsPage } from './permissions/PermissionsPage';
 import { SystemPage } from './system/SystemPage';
+import { UserSourcePage } from './user-source/UserSourcePage';
 
 const SECTIONS: { path: string; name: string; element: ReactElement; hasItems?: boolean }[] = [
   { path: 'system', name: 'システム', element: <SystemPage /> },
   { path: 'connections', name: '接続', element: <ConnectionsPage />, hasItems: true },
   { path: 'menus', name: 'メニュー', element: <MenusPage />, hasItems: true },
+  { path: 'user-source', name: 'ユーザー情報', element: <UserSourcePage /> },
+  { path: 'groups', name: 'グループ', element: <GroupsPage />, hasItems: true },
+  { path: 'access', name: '利用許可', element: <AccessPage /> },
+  { path: 'permissions', name: '権限の割り当て', element: <PermissionsPage />, hasItems: true },
+  { path: 'permission-check', name: '権限の確認', element: <PermissionCheckPage /> },
+  { path: 'history', name: '履歴と記録', element: <HistoryPage /> },
 ];
 
 /** 設定画面。左に項目の一覧、右に内容を置く。 */

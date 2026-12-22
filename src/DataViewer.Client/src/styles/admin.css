@@ -358,3 +358,249 @@ fieldset.field {
   position: relative;
   overflow: hidden;
 }
+
+.settings-lead {
+  max-width: 760px;
+  margin-bottom: 14px;
+  line-height: 1.7;
+  word-break: auto-phrase;
+}
+
+.settings-subhead {
+  margin: 22px 0 6px;
+  font-size: 15px;
+}
+
+/* 取得元や決め方など、いくつも並ぶ入力欄のまとまり */
+.panel {
+  margin-bottom: 14px;
+  padding: 0 16px 14px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--green);
+}
+
+.panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+}
+
+.panel h3,
+.tryout h3 {
+  font-size: 14px;
+}
+
+.table-form td {
+  padding-inline: 0 12px;
+  border: 0;
+}
+
+.table-form th {
+  padding-inline: 8px;
+}
+
+.rule-adder,
+.subject-adder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.subject-adder .input {
+  width: 190px;
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+}
+
+.list-input {
+  resize: vertical;
+}
+
+/* 保存する前に試すところ */
+.tryout {
+  margin-top: 26px;
+  padding: 12px 16px 16px;
+  background: var(--surface);
+}
+
+.tryout h3 {
+  margin-bottom: 10px;
+}
+
+.tryout [role='status'] > * {
+  margin-top: 8px;
+}
+
+.member-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  overflow-y: auto;
+  max-height: 180px;
+}
+
+/* 条件の入れ子。段ごとに左の線を引く */
+.filter-group {
+  padding-left: 12px;
+  border-left: 3px solid var(--rule);
+}
+
+.filter-group > .filter-group {
+  margin: 8px 0;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.filter-row .input {
+  width: 168px;
+}
+
+.subject-type {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.effect {
+  min-width: 78px;
+  padding: 4px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--muted);
+}
+
+.effect-allow {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.effect-deny {
+  border-color: var(--red);
+  background: var(--red-bg);
+  color: var(--red);
+  font-weight: 700;
+}
+
+.effect-unset {
+  border-style: dashed;
+}
+
+.permission-table td:first-child {
+  min-width: 170px;
+}
+
+.permission-table th:not(:first-child),
+.permission-table td:not(:first-child) {
+  padding-inline: 5px;
+  text-align: center;
+}
+
+.item-marked {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.item-marked span {
+  flex: 1;
+}
+
+.item-marked small {
+  flex: none;
+  color: var(--green-strong);
+}
+
+.check-result {
+  margin-top: 10px;
+}
+
+.check-table {
+  width: 100%;
+  max-width: 860px;
+}
+
+.check-table th:nth-child(1) {
+  width: 220px;
+}
+
+.check-table th:nth-child(2) {
+  width: 120px;
+}
+
+.tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 4px;
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tabs a:hover {
+  background: var(--band);
+}
+
+.tabs a[aria-current] {
+  box-shadow: inset 0 -3px 0 var(--green);
+  font-weight: 700;
+}
+
+.table-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.diff-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.diff-table th:first-child {
+  width: 220px;
+}
+
+.diff-table td {
+  vertical-align: top;
+  white-space: pre-wrap;
+}
+
+.diff-table .is-changed td:nth-child(2) {
+  background: var(--red-bg);
+}
+
+.diff-table .is-changed td:nth-child(3) {
+  background: var(--band);
+  font-weight: 700;
+}
+
+/* 見出しと操作を残し、内容だけをスクロールさせる */
+.dialog-wide .table-scroll {
+  overflow-y: auto;
+  max-height: calc(100vh - 260px);
+}
+
+.field:has(> .field-body > textarea) {
+  align-items: start;
+}

@@ -192,3 +192,41 @@ dialog h1 {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.dialog-wide {
+  width: 960px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--blue);
+}
+
+/* 設定画面と記録の表 */
+.table {
+  border-collapse: collapse;
+  margin: 8px 0 14px;
+}
+
+.table th,
+.table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  background: var(--band);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}

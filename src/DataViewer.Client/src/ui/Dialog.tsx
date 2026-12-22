@@ -5,10 +5,11 @@ interface DialogProps {
   onClose: () => void;
   children: ReactNode;
   actions: ReactNode;
+  isWide?: boolean;
 }
 
 /** 表示している間だけ描画する。閉じるときは、ブラウザーが元のボタンへフォーカスを戻す。 */
-export function Dialog({ title, onClose, children, actions }: DialogProps) {
+export function Dialog({ title, onClose, children, actions, isWide = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -21,6 +22,7 @@ export function Dialog({ title, onClose, children, actions }: DialogProps) {
   return (
     <dialog
       ref={ref}
+      className={isWide ? 'dialog-wide' : undefined}
       aria-labelledby={titleId}
       onCancel={(e) => {
         // 開閉は描画する側が決める
