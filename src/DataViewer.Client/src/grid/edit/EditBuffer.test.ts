@@ -80,3 +80,17 @@ it('保存した行だけを控えから外せる', () => {
   buffer.remove(['k1']);
   expect(buffer.edits().map((x) => x.id)).toEqual(['k2']);
 });
+
+it('相手の値を受け入れると、元の値が変わり、同じ値になったセルは消える', () => {
+  const buffer = new EditBuffer();
+  buffer.setCell('k1', 'PRICE', '150', '100', { ID: 'N0', PRICE: '100' });
+  buffer.setCell('k1', 'NAME', '田辺', '田中');
+  buffer.rebase('k1', 'PRICE', '120');
+  expect(buffer.rowOf('k1')).toEqual({
+    id: 'k1', kind: 'update', cells: { PRICE: { value: '150', original: '120' }, NAME: { value: '田辺', original: '田中' } },
+    row: { ID: 'N0', PRICE: '120' },
+  });
+  buffer.rebase('k1', 'NAME', '田村', '田村');
+  buffer.rebase('k1', 'PRICE', '120', '120');
+  expect(buffer.size).toBe(0);
+});

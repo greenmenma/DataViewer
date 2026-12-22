@@ -45,6 +45,10 @@ export interface GridEditProps {
   validation: Readonly<Record<string, ColumnValidation | null | undefined>>;
   /** 読み込んだ行の番号から、行の名前を引く。まだなければ undefined。 */
   rowIdOf: (row: number) => RowId | undefined;
+  /** 選んで見える位置まで動かす行。serial が変わるたびに移る。column がなければ最初の入力できる列。 */
+  target?: { id: RowId; column: string | null; serial: number };
+  /** 選んでいる行が変わったときに呼ぶ。 */
+  onActiveChange?: (id: RowId | undefined) => void;
 }
 
 /** 列の名前ごとの、値から表示名への対応。 */
@@ -147,6 +151,27 @@ export function Grid({
     if (scroller) scroller.scrollTop = 0;
   }, [scroller, resetKey]);
 
+  // 指定された行へ移る（追加した行、保存できなかった行）
+  const target = edit?.target;
+  useLayoutEffect(() => {
+    if (!target || !scroller || placed.length === 0) return;
+    let row = insertIds.indexOf(target.id);
+    if (row < 0) {
+      for (let i = 0; i < sourceRows; i++) {
+        if (edit!.rowIdOf(i) === target.id) {
+          row = i + extra;
+          break;
+        }
+      }
+    }
+    if (row < 0) return;
+    let column = placed.findIndex((x) => x.column.name === target.column);
+    if (column < 0) column = Math.max(0, placed.findIndex((x) => !blockedReason(row, x.column.name)));
+    scroller.focus({ preventScroll: true });
+    select({ row, column });
+    reveal({ row, column });
+  }, [target?.serial, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 検索し直したら行の選択は外す。列は並べ替えても同じ列を選び続ける
   const active = useMemo((): CellPosition | null => {
     if (!selected || selected.row >= rowCount) return null;
@@ -159,6 +184,11 @@ export function Grid({
     setEditing(null);
     setSelected(position && { source, row: position.row, name: placed[position.column]!.column.name });
   };
+  const activeId = active && active.row !== HEADER_ROW ? idOf(active.row) : undefined;
+  const onActiveChange = edit?.onActiveChange;
+  useLayoutEffect(() => {
+    onActiveChange?.(activeId);
+  }, [activeId, onActiveChange]);
   const isEditing = !!(editing && active && editing.row === active.row && editing.name === placed[active.column]?.column.name);
 
   /** 読み込んだ値。控えにある変更は含めない。 */
@@ -186,7 +216,9 @@ export function Grid({
   /** 値を控えに書き、入力の検査の印を付ける。 */
   const write = (row: number, column: GridColumn, value: string | null) => {
     const id = idOf(row)!;
-    edit!.buffer.setCell(id, column.name, value, originalOf(row, column.name));
+    const values = row < extra ? undefined : source.getRow(row - extra);
+    const snapshot = values && Object.fromEntries(source.fields.map((x, i) => [x, values[i] ?? null]));
+    edit!.buffer.setCell(id, column.name, value, originalOf(row, column.name), snapshot);
     edit!.buffer.markCell(id, column.name, cellError(value, column.type, edit!.validation[column.name]));
   };
 

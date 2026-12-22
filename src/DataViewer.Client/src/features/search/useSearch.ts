@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, apiSend } from '../../api/client';
+import type { RowId } from '../../grid/edit/EditBuffer';
 import { RowSource, type CellValue, type RowBlock } from '../../grid/RowSource';
 import type { SortKey } from '../../grid/types';
 import type { FilterGroup } from '../../ui/filter/types';
@@ -18,6 +19,8 @@ const OUTDATED = ['screen_changed', 'cursor_invalid', 'permission_denied', 'not_
 export interface SearchRequest {
   filter: FilterGroup;
   run: number;
+  /** 保存の後に、同じ条件で読み直すたびに増やす。スクロールの位置は保つ。 */
+  refresh?: number;
 }
 
 interface Options {
@@ -71,7 +74,10 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
       load: async ({ offset, limit, after }, signal) => {
         const body = { filter: request.filter, sort: stableSort, columns: fields, offset: start + offset, limit, after };
         try {
-          return await apiSend<RowBlock>('POST', `${path}/rows`, body, { signal });
+          const block = await apiSend<RowBlock & { rowKeys?: string[] | null }>('POST', `${path}/rows`, body, { signal });
+          // 行の印（編集に使う）は、列の値の後ろに置く
+          const { rowKeys } = block;
+          return rowKeys ? { ...block, rows: block.rows.map((x, i) => [...x, rowKeys[i] ?? null]) } : block;
         } catch (error) {
           if (error instanceof ApiError && OUTDATED.includes(error.code ?? '')) {
             reportOutdated();
@@ -82,7 +88,9 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
     });
     // 条件が同じなら行数も同じなので、引き継いでスクロールの位置を保つ
     const last = previous.current;
-    if (last?.request === request && last.page === page) created.setTotal(last.source.rowCount);
+    if (last && last.request.run === request.run && last.request.filter === request.filter && last.page === page) {
+      created.setTotal(last.source.rowCount);
+    }
     previous.current = { request, page, source: created };
     setSource(created);
     return () => created.dispose();
@@ -93,5 +101,10 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
     if (total !== undefined) source?.setTotal(isPaged ? Math.max(0, Math.min(maxRows, total - page * maxRows)) : total);
   }, [source, total, isPaged, page, maxRows]);
 
-  return { source, count, totals: hasTotals ? totals : null };
+  const rowIdOf = useMemo(
+    () => (row: number) => (source?.getRow(row)?.[source.fields.length] ?? undefined) as RowId | undefined,
+    [source],
+  );
+
+  return { source, count, totals: hasTotals ? totals : null, rowIdOf };
 }

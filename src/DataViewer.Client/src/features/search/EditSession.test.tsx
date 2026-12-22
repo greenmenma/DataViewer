@@ -1,0 +1,263 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { closeApp, openApp, problem } from '../../test/fakeApi';
+
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 900 });
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 332 });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+});
+afterEach(() => {
+  closeApp();
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+});
+
+const column = (name: string, label: string, rest: object = {}) => ({
+  name, label, type: 'text', format: null, width: 100, visible: true, pinned: false, filterable: true, sortable: true,
+  aggregate: null, options: null, ...rest,
+});
+const EDIT = {
+  canEdit: true, canInsert: true, canDelete: true, editableColumns: ['PRICE', 'NAME'], insertColumns: ['ID', 'PRICE', 'NAME'],
+  validation: { NAME: { required: false, maxLength: 5, min: null, max: null } }, mode: 'table',
+};
+const SCREEN = {
+  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: true, hasKey: true, rights: ['view', 'edit'],
+  initialSort: [],
+  columns: [column('ID', '番号'), column('PRICE', '金額', { type: 'number', aggregate: 'sum' }), column('NAME', '名前')],
+  edit: EDIT,
+};
+const API = 'POST /api/screens/s1';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const rowsOf = (total: number, price = '1000') => ({ offset, limit, columns }: any) => {
+  const count = Math.max(0, Math.min(limit, total - offset));
+  const ids = Array.from({ length: count }, (_, i) => offset + i);
+  return {
+    rows: ids.map((i) => columns.map((x: string) => (x === 'ID' ? `N${i}` : x === 'PRICE' ? price : `名前${i}`))),
+    rowKeys: ids.map((i) => `key-${i}`),
+    offset, nextAfter: null, hasMore: offset + count < total,
+  };
+};
+
+function open(routes: object = {}, screenValue: object = SCREEN) {
+  return openApp('/orders', {
+    'GET /api/routes/resolve': () => ({ type: 'screen', id: 's1', name: '受注の検索', crumbs: [{ name: '受注の検索', path: '/orders' }] }),
+    'GET /api/routes/resolve?path=/home': () => ({ type: 'page', id: 'home', name: 'ホーム', crumbs: [] }),
+    'GET /api/screens/s1': () => screenValue,
+    'GET /api/screens/s1/layouts': () => ({ current: null, saved: [] }),
+    'GET /api/screens/s1/filters': () => [],
+    'PUT /api/screens/s1/layouts/current': () => undefined,
+    [`${API}/rows`]: rowsOf(50),
+    [`${API}/count`]: () => ({ count: 50 }),
+    [`${API}/totals`]: () => ({ totals: { PRICE: '50000' } }),
+    ...routes,
+  });
+}
+
+const rowAt = (i: number) => screen.getAllByRole('row').find((x) => x.getAttribute('aria-rowindex') === String(i + 2))!;
+const cellAt = (i: number, column: number) => within(rowAt(i)).getAllByRole('gridcell')[column]!;
+const start = async () => {
+  await screen.findByText('N0');
+  await userEvent.click(screen.getByRole('button', { name: '編集開始' }));
+};
+const editCell = async (i: number, column: number, text: string) => {
+  await userEvent.dblClick(cellAt(i, column));
+  await userEvent.keyboard(`{Control>}a{/Control}${text}{Enter}`);
+};
+const saveButton = () => screen.getByRole('button', { name: '保存' });
+const savedRow = (clientId: string, values: object | null) => ({ clientId, outcome: 'saved', message: null, conflicts: [], values });
+
+it('編集の権限がなければ編集開始を出さない', async () => {
+  open({}, { ...SCREEN, edit: null });
+  await screen.findByText('N0');
+  expect(screen.queryByRole('button', { name: '編集開始' })).toBeNull();
+});
+
+it('保存すると変更だけを送り、成功したら控えを消して値を差し替える', async () => {
+  const app = open({
+    [`${API}/changes`]: () => ({ rows: [savedRow('key-1', { ID: 'N1', PRICE: '2000', NAME: '名前1' })], reload: false }),
+  });
+  await start();
+  expect(screen.getByText('編集中')).toBeVisible();
+  expect(screen.getByText('合計に未保存の変更は含まれません')).toBeVisible();
+  await editCell(1, 1, '2000');
+  expect(cellAt(1, 1)).toHaveClass('grid-changed');
+
+  await userEvent.click(saveButton());
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(app.of(`${API}/changes`)[0]!.body).toEqual({
+    inserts: [],
+    updates: [{ clientId: 'key-1', rowKey: 'key-1', values: { PRICE: '2000' }, original: { PRICE: '1000' } }],
+    deletes: [],
+  });
+  await waitFor(() => expect(cellAt(1, 1)).not.toHaveClass('grid-changed'));
+  expect(cellAt(1, 1)).toHaveTextContent('2000');
+  expect(await screen.findByText('保存しました（1 行）')).toBeVisible();
+  // 合計を計算し直す
+  await waitFor(() => expect(app.of(`${API}/totals`)).toHaveLength(2));
+});
+
+it('入力エラーと失敗では控えを残し、問題のある行とセルに印を付ける', async () => {
+  const app = open({
+    [`${API}/changes`]: () =>
+      Response.json(
+        { code: 'validation_failed', detail: '入力の内容を確かめてください。', errors: [{ clientId: 'key-2', column: 'NAME', message: '5 文字以内で入力してください。' }] },
+        { status: 422 },
+      ),
+  });
+  await start();
+  await editCell(2, 2, 'とても長い名前');
+  // 画面でも確定の時に印を付ける
+  expect(cellAt(2, 2)).toHaveAttribute('title', '5 文字以内で入力してください。');
+  await editCell(3, 1, '9');
+  await userEvent.click(saveButton());
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(await screen.findByRole('alert')).toHaveTextContent('入力の内容を確かめてください。 番号 N2・名前：5 文字以内で入力してください。');
+  expect(cellAt(2, 2)).toHaveClass('grid-invalid');
+  expect(cellAt(3, 1)).toHaveClass('grid-changed');
+  // 最初の問題の行へ移る
+  expect(cellAt(2, 2)).toHaveAttribute('aria-selected', 'true');
+});
+
+it('保存の失敗では理由を出し、控えを残す', async () => {
+  open({
+    [`${API}/changes`]: () =>
+      Response.json(
+        {
+          code: 'conflict', detail: '保存できなかった行があるため、すべて取り消しました。',
+          rows: [{ clientId: 'key-1', outcome: 'failed', message: '保存できませんでした。 管理者に問い合わせ番号 abc を伝えてください。', conflicts: [], values: null }],
+        },
+        { status: 409 },
+      ),
+  });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(saveButton());
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '保存できなかった行があるため、すべて取り消しました。 番号 N1：保存できませんでした。 管理者に問い合わせ番号 abc を伝えてください。',
+  );
+  expect(rowAt(1)).toHaveClass('grid-row-invalid');
+  expect(cellAt(1, 0)).toHaveAttribute('title', '保存できませんでした。 管理者に問い合わせ番号 abc を伝えてください。');
+  expect(cellAt(1, 1)).toHaveClass('grid-changed');
+});
+
+it('行を追加して保存すると同じ条件で検索し直す', async () => {
+  let saved = false;
+  const app = open({
+    [`${API}/changes`]: () => {
+      saved = true;
+      return { rows: [savedRow('new:1', { ID: 'N99', PRICE: '7', NAME: null })], reload: true };
+    },
+    [`${API}/rows`]: (body: object) => rowsOf(saved ? 51 : 50)(body),
+    [`${API}/count`]: () => ({ count: saved ? 51 : 50 }),
+  });
+  await start();
+  await userEvent.click(screen.getByRole('button', { name: '行を追加' }));
+  // 追加した行の最初の入力できる列を選ぶ
+  expect(cellAt(0, 0)).toHaveAttribute('aria-selected', 'true');
+  await userEvent.keyboard('N99{Tab}7{Enter}');
+  await userEvent.click(saveButton());
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(app.of(`${API}/changes`)[0]!.body).toEqual({
+    inserts: [{ clientId: 'new:1', values: { ID: 'N99', PRICE: '7' }, original: {} }], updates: [], deletes: [],
+  });
+  expect(await screen.findByText('51 件')).toBeVisible();
+  expect(screen.getByText('編集中')).toBeVisible();
+});
+
+it('行を削除する印を付け、取り消せる', async () => {
+  const app = open({ [`${API}/changes`]: () => ({ rows: [savedRow('key-1', null)], reload: false }) });
+  await start();
+  await userEvent.click(cellAt(1, 0));
+  await userEvent.click(screen.getByRole('button', { name: '行を削除' }));
+  expect(rowAt(1)).toHaveClass('grid-row-delete');
+  await userEvent.click(screen.getByRole('button', { name: '削除を取り消す' }));
+  expect(rowAt(1)).not.toHaveClass('grid-row-delete');
+  await userEvent.click(screen.getByRole('button', { name: '行を削除' }));
+  await userEvent.click(saveButton());
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(app.of(`${API}/changes`)[0]!.body).toMatchObject({ deletes: [{ clientId: 'key-1', rowKey: 'key-1', values: {}, original: {} }] });
+  // 件数が変わるので検索し直す
+  await waitFor(() => expect(app.of(`${API}/count`)).toHaveLength(2));
+});
+
+it('未保存のまま再検索や画面の移動をするときは確かめる', async () => {
+  const app = open();
+  await start();
+  await editCell(1, 1, '5');
+
+  await userEvent.click(screen.getByRole('button', { name: '検索' }));
+  const dialog = await screen.findByRole('dialog', { name: '保存していない変更があります' });
+  await userEvent.click(within(dialog).getByRole('button', { name: '編集を続ける' }));
+  expect(app.of(`${API}/count`)).toHaveLength(1);
+  expect(cellAt(1, 1)).toHaveClass('grid-changed');
+
+  await userEvent.click(screen.getByRole('button', { name: '検索' }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '変更を破棄して検索' }));
+  await waitFor(() => expect(app.of(`${API}/count`)).toHaveLength(2));
+  expect(screen.getByText('編集中')).toBeVisible();
+  await waitFor(() => expect(cellAt(1, 1)).not.toHaveClass('grid-changed'));
+});
+
+it('保存中は保存をもう一度押せない', async () => {
+  let finish = () => {};
+  const app = open({
+    [`${API}/changes`]: () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ rows: [savedRow('key-1', { ID: 'N1', PRICE: '5', NAME: '名前1' })], reload: false });
+      }),
+  });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(saveButton());
+  expect(screen.getByRole('button', { name: '保存しています…' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '編集終了' })).toBeDisabled();
+  await act(async () => finish());
+  expect(app.of(`${API}/changes`)).toHaveLength(1);
+  await waitFor(() => expect(saveButton()).toBeDisabled());
+});
+
+it('編集終了で参照のみに戻り、もう一度開始できる', async () => {
+  open();
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(screen.getByRole('button', { name: '編集終了' }));
+  const dialog = await screen.findByRole('dialog', { name: '保存していない変更があります' });
+  await userEvent.click(within(dialog).getByRole('button', { name: '変更を破棄して終了' }));
+
+  expect(screen.queryByText('編集中')).toBeNull();
+  expect(cellAt(1, 1)).not.toHaveClass('grid-changed');
+  await userEvent.dblClick(cellAt(1, 1));
+  expect(screen.queryByRole('textbox', { name: '金額' })).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: '編集開始' }));
+  expect(screen.getByText('編集中')).toBeVisible();
+});
+
+it('認証が切れても未保存の変更を残す', async () => {
+  open({ [`${API}/changes`]: () => problem(401, 'unauthenticated') });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(saveButton());
+
+  expect(await screen.findByRole('dialog', { name: 'ログインの有効期限が切れました' })).toBeVisible();
+  expect(screen.getByText(/入力した内容は残っています/)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '閉じる' }));
+  expect(cellAt(1, 1)).toHaveClass('grid-changed');
+  expect(saveButton()).toBeEnabled();
+});
+
+it('未保存のまま別の画面へ移るときは確かめる', async () => {
+  open();
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(screen.getByRole('link', { name: 'ホーム' }));
+  const dialog = await screen.findByRole('dialog', { name: '保存していない変更があります' });
+  expect(within(dialog).getByRole('button', { name: '変更を破棄して移動' })).toBeVisible();
+  await userEvent.click(within(dialog).getByRole('button', { name: '編集を続ける' }));
+  expect(cellAt(1, 1)).toHaveClass('grid-changed');
+});

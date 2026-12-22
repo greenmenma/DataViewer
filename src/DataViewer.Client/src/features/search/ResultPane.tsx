@@ -1,12 +1,15 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { Grid, type OptionLabels } from '../../grid/Grid';
+import { Grid, type GridEditProps, type OptionLabels } from '../../grid/Grid';
 import type { RowSource } from '../../grid/RowSource';
 import type { GridTotal } from '../../grid/TotalsRow';
 import type { GridColumn } from '../../grid/types';
 import { Loading } from '../../ui/Loading';
 import { ColumnsMenu } from './ColumnsMenu';
+import { ConflictDialog } from './ConflictDialog';
+import { EditBar } from './EditBar';
 import { moveColumn } from './mergeLayout';
 import type { Aggregate, GridLayoutData, SearchScreen } from './types';
+import type { EditSession } from './useEditSession';
 import { MAX_ROWS, type useSearch } from './useSearch';
 
 const AGGREGATES: Record<Aggregate, string> = { sum: '合計', avg: '平均', min: '最小', max: '最大', count: '件数' };
@@ -22,11 +25,29 @@ interface Props {
   run: number;
   page: number;
   onPageChange: (page: number) => void;
+  session: EditSession;
 }
 
 export function ResultPane(props: Props) {
-  const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange } = props;
-  const { source, count, totals } = search;
+  const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session } = props;
+  const { source, count, totals, rowIdOf } = search;
+  const { edit } = screen;
+  const { isEditing, buffer, target, setSelectedId } = session;
+  const gridEdit = useMemo(
+    (): GridEditProps | undefined =>
+      isEditing && edit
+        ? {
+            buffer,
+            editableColumns: new Set(edit.canEdit ? edit.editableColumns : []),
+            insertColumns: new Set(edit.canInsert ? edit.insertColumns : []),
+            validation: edit.validation,
+            rowIdOf,
+            target,
+            onActiveChange: setSelectedId,
+          }
+        : undefined,
+    [isEditing, edit, buffer, rowIdOf, target, setSelectedId],
+  );
   const isPaged = screen.paging.mode === 'page';
   const total = count.data?.count;
 
@@ -76,8 +97,15 @@ export function ResultPane(props: Props) {
           </p>
         )}
         <span className="search-spacer" />
+        {edit && !isEditing && (
+          <button type="button" className="btn" onClick={session.start}>
+            編集開始
+          </button>
+        )}
         <ColumnsMenu screen={screen} layout={layout} onChange={onLayoutChange} onReset={onLayoutReset} />
       </div>
+      {isEditing && edit && <EditBar session={session} edit={edit} hasTotals={!!totals} />}
+      {session.conflicts && <ConflictDialog screen={screen} session={session} rows={session.conflicts} />}
       <div className="search-grid">
         {source && (
           <>
@@ -94,6 +122,7 @@ export function ResultPane(props: Props) {
               optionLabels={optionLabels}
               totals={totalsRow}
               resetKey={JSON.stringify([run, page, layout.sort])}
+              edit={gridEdit}
             />
             <Placeholder source={source} total={total} />
           </>

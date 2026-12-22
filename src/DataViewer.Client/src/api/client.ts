@@ -9,6 +9,7 @@ interface ProblemDetails {
   code?: string;
   traceId?: string;
   errors?: FieldError[];
+  [extension: string]: unknown;
 }
 
 export class ApiError extends Error {
@@ -20,6 +21,8 @@ export class ApiError extends Error {
     message?: string,
     /** 入力の誤り。 */
     readonly errors: FieldError[] = [],
+    /** 応答の本文。API ごとに足した項目（保存できなかった行など）を読む。 */
+    readonly details: Readonly<Record<string, unknown>> = {},
   ) {
     super(message ?? `API の呼び出しに失敗しました（${status}）`);
     this.name = 'ApiError';
@@ -99,7 +102,7 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     if (path !== SESSION_PATH && problem.code && ACCESS_CHANGED.includes(problem.code)) {
       handleAccessChanged();
     }
-    throw new ApiError(response.status, problem.code, problem.traceId, problem.detail, problem.errors);
+    throw new ApiError(response.status, problem.code, problem.traceId, problem.detail, problem.errors, problem);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }

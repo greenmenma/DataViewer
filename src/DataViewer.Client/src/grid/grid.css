@@ -292,6 +292,11 @@
   text-decoration: line-through;
 }
 
+.grid-row-insert .grid-lead,
+.grid-row-delete .grid-lead {
+  padding-left: 16px;
+}
+
 .grid-row-insert .grid-lead::before,
 .grid-row-delete .grid-lead::before {
   position: absolute;

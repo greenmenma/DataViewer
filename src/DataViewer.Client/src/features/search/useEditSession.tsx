@@ -1,0 +1,276 @@
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { ApiError, apiSend } from '../../api/client';
+import { EditBuffer, type RowEdit, type RowId } from '../../grid/edit/EditBuffer';
+import type { RowSource } from '../../grid/RowSource';
+import { useFeedback } from '../../ui/Feedback';
+import { screenPath, type SearchScreen } from './types';
+import { useLeaveGuard } from './useLeaveGuard';
+
+export type SaveResult = 'saved' | 'conflict' | 'invalid' | 'failed';
+
+export interface ConflictColumn {
+  name: string;
+  original: string | null;
+  current: string | null;
+  yours: string | null;
+}
+
+/** 保存の応答の 1 行。 */
+export interface ChangeRowResult {
+  clientId: string;
+  outcome: 'saved' | 'conflict' | 'deleted' | 'outOfRange' | 'failed';
+  message: string | null;
+  conflicts: ConflictColumn[];
+  /** 保存した後の、見える列の値。 */
+  values: Record<string, string | null> | null;
+}
+
+interface ChangeError {
+  clientId: string;
+  column: string | null;
+  message: string;
+}
+
+export interface EditTarget {
+  id: RowId;
+  column: string | null;
+  serial: number;
+}
+
+export interface EditSession {
+  isEditing: boolean;
+  isSaving: boolean;
+  buffer: EditBuffer;
+  /** 保存していない行の数。 */
+  size: number;
+  /** 保存できなかった理由。 */
+  error: string | null;
+  /** ほかの人が先に変えていた行。選んでもらう間だけある。 */
+  conflicts: ChangeRowResult[] | null;
+  /** 一覧で選んで見せる行。 */
+  target: EditTarget | undefined;
+  /** 一覧で選んでいる行。 */
+  selectedId: RowId | undefined;
+  setSelectedId: (id: RowId | undefined) => void;
+  start(): void;
+  save(): Promise<SaveResult>;
+  undo(): Promise<void>;
+  /** 未保存があれば確かめ、やめたら false。 */
+  finish(): Promise<boolean>;
+  addRow(): void;
+  /** 選んでいる行の、削除の印を付け外しする。 */
+  toggleDelete(): void;
+  /** 競合した行ごとに選んだ結果を当てはめ、残った変更を保存し直す。 */
+  resolveConflicts(choices: Record<RowId, 'theirs' | 'mine'>): Promise<void>;
+  closeConflicts(): void;
+  /** 再検索の前に確かめる。進めてよければ控えを消して true。 */
+  confirmDiscard(action: string): Promise<boolean>;
+}
+
+interface Options {
+  screen: SearchScreen;
+  source: RowSource | null;
+  /** 同じ条件で読み直す（件数と合計も）。 */
+  refresh: () => void;
+  /** 合計だけを計算し直す。 */
+  refetchTotals: () => void;
+}
+
+export function useEditSession({ screen, source, refresh, refetchTotals }: Options): EditSession {
+  const { toast, confirm } = useFeedback();
+  const [buffer] = useState(() => new EditBuffer());
+  useSyncExternalStore(buffer.subscribe, buffer.getVersion);
+  const size = buffer.size;
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflicts, setConflicts] = useState<ChangeRowResult[] | null>(null);
+  const [target, setTarget] = useState<EditTarget>();
+  const [selectedId, setSelectedId] = useState<RowId>();
+  const isBusy = useRef(false);
+  const { confirmLeave } = useLeaveGuard(isEditing && size > 0);
+  const path = `${screenPath(screen.id)}/changes`;
+  const isSql = screen.edit?.mode === 'sql';
+
+  /** 問題の行と列を、利用者に分かる言葉にする。例：「番号 N2・名前」 */
+  const placeOf = (id: RowId, column: string | null) => {
+    const first = screen.columns[0];
+    const snapshot = buffer.rowOf(id)?.row;
+    const row = id.startsWith('new:') ? '追加した行' : first && snapshot ? `${first.label} ${snapshot[first.name] ?? ''}` : '';
+    const label = column && (screen.columns.find((x) => x.name === column)?.label ?? column);
+    return [row, label].filter(Boolean).join('・');
+  };
+  /** 最初の問題を、帯に出す文に加える。 */
+  const describeFirst = (message: string, problems: { id: RowId; column: string | null; message: string }[]) => {
+    const [first] = problems;
+    if (!first) return message;
+    const place = placeOf(first.id, first.column);
+    const rest = problems.length > 1 ? ` ほか ${(problems.length - 1).toLocaleString()} 件` : '';
+    return `${message} ${place ? `${place}：` : ''}${first.message}${rest}`;
+  };
+
+  const moveTo = (id: RowId, column: string | null) => setTarget((x) => ({ id, column, serial: (x?.serial ?? 0) + 1 }));
+
+  /** 控えから、送る内容を作る。 */
+  const bodyOf = (edits: RowEdit[]) => {
+    const values = (x: RowEdit) => Object.fromEntries(Object.entries(x.cells).map(([name, cell]) => [name, cell.value]));
+    const original = (x: RowEdit) =>
+      // SQL で更新する画面は、変えていない列の値も「:old_列名」で使う
+      isSql && x.row ? { ...x.row } : Object.fromEntries(Object.entries(x.cells).map(([name, cell]) => [name, cell.original]));
+    return {
+      inserts: edits.filter((x) => x.kind === 'insert').map((x) => ({ clientId: x.id, values: values(x), original: {} })),
+      updates: edits.filter((x) => x.kind === 'update').map((x) => ({ clientId: x.id, rowKey: x.id, values: values(x), original: original(x) })),
+      deletes: edits.filter((x) => x.kind === 'delete').map((x) => ({ clientId: x.id, rowKey: x.id, values: {}, original: {} })),
+    };
+  };
+
+  /** 読み込んだ行の値を書き換える。行の印は列の値の後ろにある。 */
+  const patchRows = (values: Map<RowId, Record<string, string | null>>) => {
+    if (!source || values.size === 0) return;
+    const { fields } = source;
+    source.updateRows((row) => {
+      const next = values.get(row[fields.length] as RowId);
+      return next && [...fields.map((x, i) => (x in next ? next[x]! : row[i]!)), row[fields.length]!];
+    });
+  };
+
+  const save = async (): Promise<SaveResult> => {
+    if (isBusy.current || buffer.size === 0) return 'saved';
+    isBusy.current = true;
+    setIsSaving(true);
+    setError(null);
+    const edits = buffer.edits();
+    const body = bodyOf(edits);
+    try {
+      const result = await apiSend<{ rows: ChangeRowResult[]; reload: boolean }>('POST', path, body);
+      buffer.remove(edits.map((x) => x.id));
+      patchRows(new Map(result.rows.flatMap((x) => (x.values && !x.clientId.startsWith('new:') ? [[x.clientId, x.values]] : []))));
+      toast(`保存しました（${edits.length.toLocaleString()} 行）`);
+      // 行が増えたり減ったりしたとき、版の列が変わったときは、同じ条件で読み直す
+      if (result.reload || body.deletes.length > 0) refresh();
+      else refetchTotals();
+      return 'saved';
+    } catch (caught) {
+      return await recover(caught);
+    } finally {
+      isBusy.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const recover = async (caught: unknown): Promise<SaveResult> => {
+    if (!(caught instanceof ApiError)) {
+      setError('保存できませんでした。');
+      return 'failed';
+    }
+    if (caught.status === 401) {
+      const canRetry = await confirm({
+        title: 'ログインの有効期限が切れました',
+        body: (
+          <p>
+            入力した内容は残っています。
+            <a href={document.baseURI} target="_blank" rel="noreferrer">
+              別のタブでログインし直す
+            </a>
+            と、この画面から保存できます。
+          </p>
+        ),
+        action: 'もう一度保存',
+        cancel: '閉じる',
+      });
+      if (!canRetry) return 'failed';
+      isBusy.current = false;
+      return save();
+    }
+    setError(caught.message);
+    if (caught.status === 422 && caught.code === 'validation_failed') {
+      const errors = (caught.details.errors ?? []) as ChangeError[];
+      const problems = errors.map((x) => ({ id: x.clientId, column: x.column, message: x.message }));
+      setError(describeFirst(caught.message, problems));
+      buffer.markErrors(problems);
+      if (errors[0]) moveTo(errors[0].clientId, errors[0].column);
+      return 'invalid';
+    }
+    if (caught.status === 409 && caught.code === 'conflict') {
+      const rows = (caught.details.rows ?? []) as ChangeRowResult[];
+      const problems = rows.map((x) => ({ id: x.clientId, column: null, message: x.message ?? '保存できませんでした。' }));
+      setError(describeFirst(caught.message, problems));
+      buffer.markErrors(problems);
+      const conflicted = rows.filter((x) => x.outcome === 'conflict' && x.conflicts.length > 0);
+      if (conflicted.length > 0) {
+        setConflicts(conflicted);
+        return 'conflict';
+      }
+      if (rows[0]) moveTo(rows[0].clientId, null);
+    }
+    return 'failed';
+  };
+
+  const resolveConflicts = async (choices: Record<RowId, 'theirs' | 'mine'>) => {
+    const theirs = new Map<RowId, Record<string, string | null>>();
+    for (const row of conflicts ?? []) {
+      const choice = choices[row.clientId];
+      if (!choice) continue;
+      for (const { name, current } of row.conflicts) {
+        // 上書きする行は、相手の値を新しい元の値にする
+        buffer.rebase(row.clientId, name, current, choice === 'theirs' ? current : undefined);
+      }
+      theirs.set(row.clientId, Object.fromEntries(row.conflicts.map((x) => [x.name, x.current])));
+    }
+    patchRows(theirs);
+    setConflicts(null);
+    setError(null);
+    if (buffer.size > 0) await save();
+  };
+
+  const discard = () => {
+    buffer.undoAll();
+    setError(null);
+    setConflicts(null);
+  };
+
+  return {
+    isEditing,
+    isSaving,
+    buffer,
+    size,
+    error,
+    conflicts,
+    target,
+    selectedId,
+    setSelectedId: useCallback((id: RowId | undefined) => setSelectedId(id), []),
+    start: () => setIsEditing(true),
+    save,
+    undo: async () => {
+      if (buffer.size === 0) return;
+      const isAccepted = await confirm({
+        title: '変更をすべて元に戻しますか',
+        body: <p>保存していない {buffer.size.toLocaleString()} 行の変更が消えます。</p>,
+        action: '元に戻す',
+        cancel: 'やめる',
+        isDanger: true,
+      });
+      if (isAccepted) discard();
+    },
+    finish: async () => {
+      if (buffer.size > 0 && !(await confirmLeave('終了'))) return false;
+      discard();
+      setIsEditing(false);
+      return true;
+    },
+    addRow: () => moveTo(buffer.addRow(), null),
+    toggleDelete: () => {
+      if (selectedId === undefined) return;
+      if (buffer.rowOf(selectedId)?.kind === 'delete') buffer.restoreRow(selectedId);
+      else buffer.deleteRow(selectedId);
+    },
+    resolveConflicts,
+    closeConflicts: () => setConflicts(null),
+    confirmDiscard: async (action: string) => {
+      if (!isEditing || buffer.size === 0) return true;
+      if (!(await confirmLeave(action))) return false;
+      discard();
+      return true;
+    },
+  };
+}

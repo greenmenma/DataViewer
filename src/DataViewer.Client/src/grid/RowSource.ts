@@ -110,6 +110,21 @@ export class RowSource {
     return this.#blocks.get(Math.floor(index / this.#blockSize))?.[index % this.#blockSize];
   }
 
+  /** 読み込んだ行を書き換える。update が undefined を返した行はそのまま。 */
+  updateRows(update: (row: CellValue[]) => CellValue[] | undefined): void {
+    let isChanged = false;
+    for (const rows of this.#blocks.values()) {
+      rows.forEach((row, i) => {
+        const next = update(row);
+        if (next) {
+          rows[i] = next;
+          isChanged = true;
+        }
+      });
+    }
+    if (isChanged) this.#notify();
+  }
+
   retry(): void {
     this.#failed.clear();
     this.#notify();

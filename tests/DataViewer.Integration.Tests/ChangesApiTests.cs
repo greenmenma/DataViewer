@@ -174,6 +174,20 @@ public sealed class ChangesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 版の列を使う画面は_変更だけでも読み直しを求める()
+    {
+        // 保存すると版の列が変わり、手元の行の印が古くなるため
+        var config = Config();
+        await SetUpAsync(config: config with { Edit = config.Edit with { VersionColumn = "AMOUNT" } });
+        var key = _app.Services.GetRequiredService<RowKeyProtector>().Protect("U1", "s1", 1, new RowKey([new("7", "int")], new("3", "int")));
+
+        var response = await SaveAsync(updates: [new { clientId = "r1", rowKey = key, values = Map(("NAME", "新")), original = Map(("NAME", "旧")) }]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True((await response.ReadJsonAsync()).GetProperty("reload").GetBoolean());
+    }
+
+    [Fact]
     public async Task 行の制限がある人の変更は前後で範囲を確かめる()
     {
         await SetUpAsync(restriction: new("g", [], RowFilterSql: "OWNER = :userId"));

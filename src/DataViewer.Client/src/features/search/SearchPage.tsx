@@ -14,6 +14,7 @@ import { crumbsOf, type Page } from '../menu/MenuPage';
 import { FilterPane } from './FilterPane';
 import { ResultPane } from './ResultPane';
 import { screenPath, type GridLayoutData, type SavedLayouts, type SearchScreen } from './types';
+import { useEditSession } from './useEditSession';
 import { useLayout } from './useLayout';
 import { useSearch, type SearchRequest } from './useSearch';
 
@@ -106,6 +107,13 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
     },
   });
 
+  const session = useEditSession({
+    screen,
+    source: search.source,
+    refresh: () => setRequest((x) => ({ ...x, refresh: (x.refresh ?? 0) + 1 })),
+    refetchTotals: () => void search.totals?.refetch(),
+  });
+
   const columns = useMemo(() => filterColumnsOf(screen, options), [screen, options]);
   const optionLabels = useMemo(
     (): OptionLabels =>
@@ -124,7 +132,8 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
           searched={request.filter}
           onSearch={(next) => {
             setFilter(next);
-            run(next);
+            // 未保存の変更があれば、消してよいか確かめる。編集中のままにする
+            void session.confirmDiscard('検索').then((canRun) => canRun && run(next));
           }}
           isOpen={isOpen}
           onToggle={() => setIsOpen(!isOpen)}
@@ -147,6 +156,7 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
         run={request.run}
         page={page}
         onPageChange={setPage}
+        session={session}
       />
     </div>
   );

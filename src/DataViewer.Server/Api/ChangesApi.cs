@@ -100,7 +100,8 @@ public static partial class ChangesApi
             await log.FinishAsync(operation, result.Committed, CancellationToken.None);
             var rows = RowResults(body, view, result, context);
             return result.Committed
-                ? Results.Ok(new { rows, reload = body.Inserts.Count > 0 })
+                // 追加した行は位置が分からず、版の列は保存で変わって行の印が古くなるため、画面に読み直してもらう
+                ? Results.Ok(new { rows, reload = body.Inserts.Count > 0 || view.Config.Edit.VersionColumn is not null })
                 : ApiProblems.Create(StatusCodes.Status409Conflict, "conflict", "保存できなかった行があるため、すべて取り消しました。", "rows",
                     rows.Where(x => x.Outcome != ChangeOutcome.Saved).ToList());
         });

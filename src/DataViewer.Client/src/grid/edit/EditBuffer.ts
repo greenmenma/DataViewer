@@ -10,6 +10,8 @@ export interface RowEdit {
   id: RowId;
   kind: 'update' | 'insert' | 'delete';
   cells: Record<string, CellChange>;
+  /** 最初に変えたときの、行のすべての値。SQL で更新する画面で、元の値として送る。 */
+  row?: Readonly<Record<string, string | null>>;
 }
 
 export interface EditError {
@@ -63,13 +65,19 @@ export class EditBuffer {
   }
 
   /** セルの値を変える。元の値に戻したら、変更として残さない。空の文字は NULL として扱う。 */
-  setCell(id: RowId, column: string, value: string | null, original: string | null): void {
+  setCell(
+    id: RowId,
+    column: string,
+    value: string | null,
+    original: string | null,
+    row?: Readonly<Record<string, string | null>>,
+  ): void {
     const next = value === '' ? null : value;
-    const row = this.#rows.get(id);
-    if (row?.kind === 'delete') return;
-    const first = row?.cells[column]?.original ?? (row?.cells[column] ? null : original);
-    const cells = { ...row?.cells };
-    const kind = row?.kind ?? 'update';
+    const existing = this.#rows.get(id);
+    if (existing?.kind === 'delete') return;
+    const first = existing?.cells[column]?.original ?? (existing?.cells[column] ? null : original);
+    const cells = { ...existing?.cells };
+    const kind = existing?.kind ?? 'update';
     // 追加した行は、元の値がない
     if (kind === 'insert' ? next === null : next === first) {
       delete cells[column];
@@ -78,8 +86,33 @@ export class EditBuffer {
     }
     if (kind === 'update' && Object.keys(cells).length === 0) {
       this.#rows.delete(id);
+      this.#errors.delete(id);
     } else {
-      this.#rows.set(id, { id, kind, cells });
+      const snapshot = existing?.row ?? (kind === 'update' ? row : undefined);
+      this.#rows.set(id, snapshot ? { id, kind, cells, row: snapshot } : { id, kind, cells });
+    }
+    this.#clearError(id, column);
+    this.#changed();
+  }
+
+  /**
+   * ほかの人の変更を受け入れる。元の値を相手の値にし、value を渡せば値も変える。
+   * 値が新しい元の値と同じになったセルは、変更として残さない。
+   */
+  rebase(id: RowId, column: string, original: string | null, value?: string | null): void {
+    const row = this.#rows.get(id);
+    const cell = row?.cells[column];
+    if (!row || !cell) return;
+    const next = value === undefined ? cell.value : value;
+    const cells = { ...row.cells };
+    if (next === original) delete cells[column];
+    else cells[column] = { value: next, original };
+    const snapshot = row.row && { ...row.row, [column]: original };
+    if (row.kind === 'update' && Object.keys(cells).length === 0) {
+      this.#rows.delete(id);
+      this.#errors.delete(id);
+    } else {
+      this.#rows.set(id, { ...row, cells, ...(snapshot && { row: snapshot }) });
     }
     this.#clearError(id, column);
     this.#changed();

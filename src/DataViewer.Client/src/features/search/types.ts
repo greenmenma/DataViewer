@@ -1,3 +1,4 @@
+import type { ColumnValidation } from '../../grid/edit/validation';
 import type { ColumnType, SortKey } from '../../grid/types';
 import type { FilterGroup, OptionItem } from '../../ui/filter/types';
 
@@ -27,6 +28,21 @@ export interface SearchScreen {
   showTotals: boolean;
   hasKey: boolean;
   rights: string[];
+  /** 本人が編集・追加・削除のどれかをできるときだけある。 */
+  edit: EditInfo | null;
+}
+
+/** 本人がこの画面でできる編集。保存のたびにサーバーでも確かめる。 */
+export interface EditInfo {
+  canEdit: boolean;
+  canInsert: boolean;
+  canDelete: boolean;
+  /** 既存の行で編集できる列。 */
+  editableColumns: string[];
+  /** 追加する行に入力できる列。 */
+  insertColumns: string[];
+  validation: Record<string, ColumnValidation>;
+  mode: 'auto' | 'table' | 'sql';
 }
 
 export interface LayoutColumn {

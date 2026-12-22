@@ -266,3 +266,54 @@
   margin: 6px 0 0 20px;
   list-style: disc;
 }
+
+/* 編集中の帯。一覧の上に置き、参照のみのときと見分けられるようにする */
+.edit-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px var(--gutter);
+  border-top: 3px solid var(--amber-strong);
+  background: #fff8db;
+}
+
+.edit-badge {
+  padding: 1px 10px;
+  border-radius: 3px;
+  background: var(--amber-strong);
+  color: var(--ink);
+}
+
+.edit-count,
+.edit-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.edit-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--red);
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+/* 競合のダイアログ：行ごとのまとまり */
+.conflict-row {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+
+.conflict-row legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.conflict-row .table {
+  margin-bottom: 8px;
+}
