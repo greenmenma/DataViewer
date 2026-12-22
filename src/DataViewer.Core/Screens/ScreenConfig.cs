@@ -1,3 +1,4 @@
+using DataViewer.Core.Editing;
 using DataViewer.Core.Configuration;
 
 namespace DataViewer.Core.Screens;
@@ -56,7 +57,8 @@ public sealed record ScreenConfig(
     ScreenPaging Paging = null!,
     bool ShowTotals = false,
     IReadOnlyList<ScreenRestriction> Restrictions = null!,
-    int SchemaVersion = 1)
+    int SchemaVersion = 1,
+    ScreenEdit Edit = null!)
 {
     public string Name { get; init; } = Name ?? "";
 
@@ -73,6 +75,8 @@ public sealed record ScreenConfig(
     public ScreenPaging Paging { get; init; } = Paging ?? new(PagingMode.Infinite);
 
     public IReadOnlyList<ScreenRestriction> Restrictions { get; init; } = Restrictions.WithoutNulls();
+
+    public ScreenEdit Edit { get; init; } = Edit ?? new();
 }
 
 /// <param name="WithClause">WITH 句。先頭の WITH は含めない。</param>
@@ -133,6 +137,21 @@ public sealed record SortKey(string Column, SortDirection Direction)
 {
     public string Column { get; init; } = Column ?? "";
 }
+
+/// <summary>一覧での編集の設定。省略されたら編集を許可しない。</summary>
+/// <param name="VersionColumn">競合の確認に使う列（更新日時や rowversion など）。null なら変えた列の元の値で確かめる。</param>
+/// <param name="LogValues">変更の記録に、元の値と新しい値を残すか。</param>
+public sealed record ScreenEdit(
+    bool Enabled = false,
+    bool AllowInsert = false,
+    bool AllowDelete = false,
+    UpdateMode Mode = UpdateMode.Auto,
+    TargetTable? Table = null,
+    string? VersionColumn = null,
+    string? InsertSql = null,
+    string? UpdateSql = null,
+    string? DeleteSql = null,
+    bool LogValues = false);
 
 /// <param name="PageSize">1 ページの行数。続きを読む方式では使わない。</param>
 public sealed record ScreenPaging(PagingMode Mode, int PageSize = 100);

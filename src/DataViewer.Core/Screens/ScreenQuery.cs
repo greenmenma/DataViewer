@@ -73,6 +73,41 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
         return Build($"{Alias}.*", null, parameters, body => _syntax.Page("*", body + _syntax.NoOrder, hasOffset: false));
     }
 
+    /// <summary>
+    /// 列の元の表を調べるための SQL。Oracle のドライバーは、包んだ SQL では元の表を返さないため、
+    /// 管理者の SQL をそのまま使う。条件と行の制限は付けない（実行はせず、列の情報だけを読む）。
+    /// </summary>
+    public SqlStatement Describe()
+    {
+        var source = view.Config.Source;
+        if (source.Mode == SourceMode.Table)
+        {
+            var schema = string.IsNullOrEmpty(source.Schema) ? "" : _syntax.Quote(source.Schema) + ".";
+            return new($"SELECT * FROM {schema}{_syntax.Quote(source.Table!)}", []);
+        }
+
+        var userNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var with = string.IsNullOrWhiteSpace(source.WithClause)
+            ? ""
+            : $"WITH {Render(SqlTemplate.Parse(source.WithClause, view.Provider, SqlPart.With))}\n";
+        // 末尾の「--」で後ろが消えないよう改行で終える
+        var text = $"{with}{Render(SqlTemplate.Parse(source.Sql, view.Provider))}\n";
+        return new(text, [.. userNames.Select(UserValue)]);
+
+        string Render(SqlTemplate template)
+        {
+            template.EnsureParameters(view.UserParameters);
+            return template.Render(
+                name =>
+                {
+                    var key = view.UserParameters.Keys.First(x => x.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    userNames.Add(key);
+                    return _syntax.Parameter(key);
+                },
+                "1 = 1");
+        }
+    }
+
     public SqlStatement Count() => Build("COUNT(*)", null, [], x => x);
 
     /// <summary>列の値の一覧（重複なし）。行の条件と、この問い合わせの条件で絞る。選択肢を見られる行の値に限るために使う。</summary>

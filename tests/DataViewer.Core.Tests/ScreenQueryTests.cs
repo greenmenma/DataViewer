@@ -101,6 +101,27 @@ public sealed class ScreenQueryTests
         Assert.Equal(@"SELECT DISTINCT q.""NAME"" FROM ( SELECT * FROM T ) q WHERE (AREA = 1 ) AND q.""NAME"" IN (:p0, :p1)", Flat(statement.Text));
     }
 
+    [Fact]
+    public void 元の表を調べるときは管理者のSQLを包まずに条件と行の制限を外す()
+    {
+        var view = View(sql: "SELECT ID FROM T t WHERE {{filter}} AND t.OWNER = :userId -- 末尾", rowFilters: ["ID > 0"]);
+        var config = view.Config with { Source = view.Config.Source with { WithClause = "a AS (SELECT 1 X FROM DUAL)" } };
+
+        var statement = new ScreenQuery(view with { Config = config }, And(When("ID", FilterOperator.Eq, "1")), Today).Describe();
+
+        Assert.Equal("WITH a AS (SELECT 1 X FROM DUAL)\nSELECT ID FROM T t WHERE 1 = 1 AND t.OWNER = :userId -- 末尾\n", statement.Text);
+        Assert.Equal("userId", Assert.Single(statement.Parameters).Name);
+    }
+
+    [Fact]
+    public void 表の指定では表の全列を調べる()
+    {
+        var view = View();
+        var config = view.Config with { Source = new(SourceMode.Table, "APP", "受注") };
+
+        Assert.Equal("SELECT * FROM \"APP\".\"受注\"", new ScreenQuery(view with { Config = config }, And(), Today).Describe().Text);
+    }
+
     [Theory]
     [InlineData(DatabaseProvider.Oracle, "q.\"a\"\"b]c\"")]
     [InlineData(DatabaseProvider.PostgreSql, "q.\"a\"\"b]c\"")]
