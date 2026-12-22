@@ -110,6 +110,23 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
 
     public SqlStatement Count() => Build("COUNT(*)", null, [], x => x);
 
+    /// <summary>定義と行の制限の中で、列が指定した値の行を数える。編集した行が見られる範囲にあるかを確かめる。</summary>
+    public SqlStatement CountWhere(IReadOnlyList<(string Column, SqlValue Value)> equals)
+    {
+        var parameters = new List<SqlValue>();
+        var conditions = equals.Select(x =>
+        {
+            if (x.Value.Value is null)
+            {
+                return $"{Column(x.Column)} IS NULL";
+            }
+
+            parameters.Add(x.Value);
+            return $"{Column(x.Column)} = {_syntax.Parameter(x.Value.Name)}";
+        });
+        return Build("COUNT(*)", string.Join(" AND ", conditions), parameters, x => x);
+    }
+
     /// <summary>列の値の一覧（重複なし）。行の条件と、この問い合わせの条件で絞る。選択肢を見られる行の値に限るために使う。</summary>
     public SqlStatement Values(string column) => Build($"DISTINCT {Column(column)}", null, [], x => x);
 
