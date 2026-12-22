@@ -23,6 +23,10 @@ public static class ScreenViewBuilder
             UserParameters(access.Profile, today));
     }
 
+    /// <summary>設定を試すための、列と行を制限しない範囲。</summary>
+    public static ScreenView Unrestricted(ScreenConfig config, DatabaseProvider provider, UserProfile profile, DateOnly today)
+        => new("", config, provider, config.Columns, [], UserParameters(profile, today));
+
     /// <summary>設定から検索画面を探し、本人の見える範囲を求める。</summary>
     /// <returns>画面がないか、閲覧できないか、見える列が 1 つもなければ null。</returns>
     public static ScreenView? Find(string screenId, ConfigSnapshot snapshot, UserAccess access, DateOnly today)

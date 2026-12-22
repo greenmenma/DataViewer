@@ -2,7 +2,8 @@ namespace DataViewer.Core.Queries;
 
 /// <param name="DbType">DB 上の型の名前。</param>
 /// <param name="IsKey">元の表の主キー。withKeyInfo を指定したときだけ分かる。</param>
-public sealed record ScreenResultColumn(string Name, string DbType, bool IsNullable, bool IsKey);
+/// <param name="IsLong">長さに上限がない。withKeyInfo を指定したときだけ分かる。</param>
+public sealed record ScreenResultColumn(string Name, string DbType, bool IsNullable, bool IsKey, bool IsLong = false);
 
 /// <summary>値は、桁落ちを防ぐためすべて文字列にする。日時は「2026-12-01T10:30:00」、真偽は「true」の形。</summary>
 public sealed record ScreenResult(IReadOnlyList<ScreenResultColumn> Columns, IReadOnlyList<IReadOnlyList<string?>> Rows);

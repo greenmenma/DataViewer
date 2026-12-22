@@ -60,6 +60,19 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
             body => _syntax.Page(string.Join(", ", selected.Select(_syntax.Quote)), body + orderBy, offset > 0));
     }
 
+    /// <summary>定義の SQL が返す列をすべて、先頭から取り出す。</summary>
+    public SqlStatement Preview(int limit)
+    {
+        var parameters = new List<SqlValue>();
+        if (view.Provider == DatabaseProvider.SqlServer)
+        {
+            parameters.Add(Integer(SqlSyntax.OffsetName, 0));
+        }
+
+        parameters.Add(Integer(SqlSyntax.LimitName, limit));
+        return Build($"{Alias}.*", null, parameters, body => _syntax.Page("*", body + _syntax.NoOrder, hasOffset: false));
+    }
+
     public SqlStatement Count() => Build("COUNT(*)", null, [], x => x);
 
     /// <param name="columns">集計が決まっている列。</param>

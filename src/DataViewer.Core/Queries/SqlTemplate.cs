@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace DataViewer.Core.Queries;
 
@@ -28,7 +29,7 @@ public enum SqlPart
 /// 管理者が書いた SELECT 文。<c>:userId</c> の形のパラメーターを、DB ごとの書き方に変換する。
 /// 1 文かどうかの検査は誤りを防ぐためのもので、実際の防御は参照専用の DB アカウントで行う。
 /// </summary>
-public sealed class SqlTemplate
+public sealed partial class SqlTemplate
 {
     // 「SELECT … INTO」や「WITH a AS (DELETE …)」も書き込みになる
     private static readonly HashSet<string> WriteKeywords = new(StringComparer.OrdinalIgnoreCase)
@@ -49,9 +50,10 @@ public sealed class SqlTemplate
 
     private readonly List<(string Text, PieceKind Kind)> _parts;
 
-    private SqlTemplate(List<(string Text, PieceKind Kind)> parts, bool startsWithClause)
+    private SqlTemplate(List<(string Text, PieceKind Kind)> parts, bool startsWithClause, bool hasOrderBy)
     {
         _parts = parts;
+        HasOrderBy = hasOrderBy;
         StartsWithClause = startsWithClause;
         HasFilterMarker = parts.Any(x => x.Kind == PieceKind.Filter);
         ParameterNames = parts.Where(x => x.Kind == PieceKind.Parameter).Select(x => x.Text)
@@ -69,6 +71,9 @@ public sealed class SqlTemplate
 
     /// <summary>WITH で始まる。</summary>
     public bool StartsWithClause { get; }
+
+    /// <summary>いちばん外側に ORDER BY がある。</summary>
+    public bool HasOrderBy { get; }
 
     /// <summary>使っているパラメーターの名前（先頭の「:」は含まない）。</summary>
     public IReadOnlySet<string> ParameterNames { get; }
@@ -139,8 +144,25 @@ public sealed class SqlTemplate
         }
 
         parts.Add((sql[position..length].TrimEnd(), PieceKind.Text));
-        return new SqlTemplate(parts, firstWord?.Equals("WITH", StringComparison.OrdinalIgnoreCase) == true);
+        return new SqlTemplate(parts, firstWord?.Equals("WITH", StringComparison.OrdinalIgnoreCase) == true, HasOuterOrderBy(code));
     }
+
+    /// <param name="code">文字列とコメントを空白にしたもの。</param>
+    private static bool HasOuterOrderBy(string code)
+    {
+        var depth = 0;
+        var outer = new StringBuilder(code.Length);
+        foreach (var c in code)
+        {
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+            outer.Append(depth == 0 ? c : ' ');
+        }
+
+        return OrderByPattern().IsMatch(outer.ToString());
+    }
+
+    [GeneratedRegex(@"\bORDER\s+BY\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OrderByPattern();
 
     /// <param name="parameterMarker">パラメーターの名前から、DB ごとの書き方を作る。</param>
     /// <param name="filterSql">目印の位置に入れる条件。</param>

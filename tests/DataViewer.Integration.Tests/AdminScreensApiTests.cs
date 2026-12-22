@@ -1,0 +1,214 @@
+using System.Net;
+using System.Text.Json;
+using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Menus;
+using DataViewer.Core.Queries;
+using DataViewer.Core.Screens;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DataViewer.Integration.Tests;
+
+public sealed class AdminScreensApiTests : IDisposable
+{
+    private const string Url = "/api/admin/screens";
+
+    private readonly FakeScreenDatabase _database = new()
+    {
+        OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["ID:bigint", "NAME:nvarchar"], ["1", "あ"], ["2", new string('長', 900)])),
+    };
+
+    private readonly FakeExternalDatabase _external = new();
+
+    private readonly TestApp _app;
+
+    public AdminScreensApiTests() => _app = CreateApp("admin");
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _app.Dispose();
+
+    private TestApp CreateApp(string userId) => TestApp.SignedInAs(userId, "admin", x =>
+    {
+        x.AddSingleton<IScreenDatabase>(_database);
+        x.AddSingleton<IExternalDatabase>(_external);
+    });
+
+    private static object Screen(
+        string path = "/orders", string sql = "SELECT ID, NAME FROM T", object[]? restrictions = null, object? options = null, string? expression = null)
+        => new
+        {
+            name = " 受注一覧 ",
+            path,
+            connectionId = "c",
+            source = new { mode = "sql", sql, keyColumns = new[] { "ID" } },
+            columns = new object[]
+            {
+                new { name = "ID", label = "番号", type = "number", dbType = "int", filterExpression = expression is null ? null : "t.ID" },
+                new { name = "NAME", label = "名前", type = "text", options, filterExpression = expression },
+            },
+            restrictions = restrictions ?? [],
+        };
+
+    private Task SetUpAsync(params ConfigChange[] others)
+        => _app.Services.GetRequiredService<IConfigStore>().ApplyAsync(
+            [
+                new SaveConfig(ConfigType.Connection, "c", new ConnectionConfig("基幹DB", DatabaseProvider.SqlServer, "h", null, "D", false, false, new("reader", null), null), 0),
+                new SaveConfig(ConfigType.Group, "g", new GroupConfig("派遣社員", "", []), 0),
+                .. others,
+            ], "admin", Ct);
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+        => _app.CreateClient().SendWithTokenAsync(method, Url + path, body);
+
+    private static async Task<(string?, string?)> ErrorAsync(HttpResponseMessage response)
+    {
+        var body = await response.ReadJsonAsync();
+        return (body.GetProperty("code").GetString(), body.TryGetProperty("errors", out var x) ? x[0].GetProperty("field").GetString() : null);
+    }
+
+    [Fact]
+    public async Task 管理者でなければ試し実行も表の一覧も使えない()
+    {
+        await SetUpAsync(new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id,
+            new AccessRulesConfig([new(new(SubjectType.User, "U1"), Effect.Allow)]), 0));
+        await using var app = TestApp.SignedInAs("U1", "admin", x => x.AddSingleton<IScreenDatabase>(_database));
+        await app.Services.GetRequiredService<IConfigStore>().ApplyAsync(
+            [new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id, new AccessRulesConfig([new(new(SubjectType.User, "U1"), Effect.Allow)]), 0)], "admin", Ct);
+        var client = app.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendWithTokenAsync(HttpMethod.Post, $"{Url}/preview", Screen())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/admin/connections/c/tables", Ct)).StatusCode);
+        Assert.Empty(_database.Statements);
+    }
+
+    [Fact]
+    public async Task 列がまだなくても試し実行でき_行の制限は適用しない()
+    {
+        await SetUpAsync();
+        var body = new
+        {
+            name = "", path = "", connectionId = "c", source = new { mode = "sql", sql = "SELECT ID FROM T WHERE A = :userId AND {{filter}}", keyColumns = new[] { "OLD" } },
+            restrictions = new[] { new { groupId = "g", rowFilterSql = "SECRET = 1" } },
+        };
+
+        var preview = await (await SendAsync(HttpMethod.Post, "/preview", body)).ReadJsonAsync();
+
+        Assert.Equal("number", preview.GetProperty("columns")[0].GetProperty("type").GetString());
+        Assert.Equal(2, preview.GetProperty("rows").GetArrayLength());
+        Assert.True(preview.GetProperty("rows")[1][1].GetString()!.Length <= 201);
+        var statement = _database.Statements.Single();
+        Assert.Equal(statement.Text, preview.GetProperty("sql").GetString());
+        Assert.DoesNotContain("SECRET", statement.Text);
+        Assert.Equal("ADMIN", statement.Parameters.Single(x => x.Name == "userId").Value);
+        Assert.Equal("50", statement.Parameters.Single(x => x.Name == "l").Value);
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM T", "source.sql")]
+    [InlineData("SELECT 1; SELECT 2", "source.sql")]
+    public async Task 参照だけでないSQLは試し実行しない(string sql, string field)
+    {
+        await SetUpAsync();
+
+        Assert.Equal(("validation_failed", field), await ErrorAsync(await SendAsync(HttpMethod.Post, "/preview", Screen(sql: sql))));
+        Assert.Empty(_database.Statements);
+    }
+
+    [Fact]
+    public async Task 誤ったSQLは理由を示して保存しない()
+    {
+        await SetUpAsync();
+        _database.OnExecute = (_, _) => throw new QueryFailedException("列名 'NAMEE' が無効です。");
+
+        var response = await SendAsync(HttpMethod.Post, "", new { value = Screen() });
+
+        var body = await response.ReadJsonAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("source.sql", body.GetProperty("errors")[0].GetProperty("field").GetString());
+        Assert.Contains("NAMEE", body.GetProperty("errors")[0].GetProperty("message").GetString());
+        Assert.Empty((await _app.CreateClient().GetJsonAsync(Url)).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task 行の条件や選択肢や内側の列名の誤りも_欄を示す()
+    {
+        await SetUpAsync();
+        _database.OnExecute = (x, _) => x.Text.Contains("BAD")
+            ? throw new QueryFailedException("BAD は無効です。")
+            : Task.FromResult(FakeScreenDatabase.Rows(["ID:bigint", "NAME:nvarchar"]));
+        _external.OnQuery = (x, _, _) => x.Contains("BAD") ? throw new ExternalDatabaseException("BAD は無効です。") : Task.FromResult(new QueryResult(["V"], []));
+
+        async Task<string?> FieldAsync(object screen) => (await ErrorAsync(await SendAsync(HttpMethod.Post, "", new { value = screen }))).Item2;
+
+        Assert.Equal("restrictions[0].rowFilterSql", await FieldAsync(Screen(restrictions: [new { groupId = "g", rowFilterSql = "BAD = 1" }])));
+        Assert.Equal("columns[1].options", await FieldAsync(Screen(options: new { sql = "SELECT BAD FROM A" })));
+        Assert.Equal("columns[1].filterExpression", await FieldAsync(Screen(sql: "SELECT ID, NAME FROM T t WHERE {{filter}}", expression: "t.BAD")));
+    }
+
+    [Fact]
+    public async Task 接続できないときと時間切れのときは_確認してから保存できる()
+    {
+        await SetUpAsync();
+        foreach (var (error, i) in new Exception[] { new ExternalDatabaseException("応答なし"), new QueryTimeoutException("基幹DB") }.Select((x, i) => (x, i)))
+        {
+            _database.OnExecute = (_, _) => throw error;
+            var body = new { value = Screen($"/orders{i}") };
+
+            var response = await SendAsync(HttpMethod.Post, "", body);
+            Assert.Equal((HttpStatusCode.Conflict, "definition_unchecked"), (response.StatusCode, (await ErrorAsync(response)).Item1));
+
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, "?unchecked=true", body)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task 保存すると名前とURLを整え_DBの型を最新にする()
+    {
+        await SetUpAsync();
+
+        var saved = await (await SendAsync(HttpMethod.Post, "", new { value = Screen("/orders/") })).ReadJsonAsync();
+
+        var value = saved.GetProperty("value");
+        Assert.Equal(("受注一覧", "/orders"), (value.GetProperty("name").GetString(), value.GetProperty("path").GetString()));
+        Assert.Equal(["bigint", "nvarchar"], value.GetProperty("columns").EnumerateArray().Select(x => x.GetProperty("dbType").GetString()));
+        var id = saved.GetProperty("id").GetString();
+        var stale = await SendAsync(HttpMethod.Put, $"/{id}", new { value = Screen(), version = 0 });
+        Assert.Equal((HttpStatusCode.Conflict, "settings_conflict"), (stale.StatusCode, (await ErrorAsync(stale)).Item1));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/{id}", new { value = Screen(), version = 1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task メニューから開く画面は削除できず_外すと権限も一緒に消える()
+    {
+        await SetUpAsync();
+        var id = (await (await SendAsync(HttpMethod.Post, "", new { value = Screen() })).ReadJsonAsync()).GetProperty("id").GetString()!;
+        var store = _app.Services.GetRequiredService<IConfigStore>();
+        await store.ApplyAsync(
+        [
+            new SaveConfig(ConfigType.Menu, "m", new MenuConfig(null, 0, "販売", "", "#000000", "#FFFFFF", "builtin:folder", MenuLinkType.Screen, id), 0),
+            new SaveConfig(ConfigType.Permissions, $"Screen:{id}", new PermissionsConfig([new(new(SubjectType.User, "U1"), Right.View, Effect.Allow)]), 0),
+        ], "admin", Ct);
+
+        var used = await SendAsync(HttpMethod.Delete, $"/{id}?version=1");
+        Assert.Equal(HttpStatusCode.Conflict, used.StatusCode);
+        Assert.Contains("メニュー「販売」", (await used.ReadJsonAsync()).GetProperty("detail").GetString());
+
+        await store.ApplyAsync([new DeleteConfig(ConfigType.Menu, "m", 1)], "admin", Ct);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/{id}?version=1")).StatusCode);
+        Assert.Null((await store.GetSnapshotAsync(Ct)).Find<PermissionsConfig>(ConfigType.Permissions, $"Screen:{id}"));
+    }
+
+    [Fact]
+    public async Task 表の一覧は_文字を含むものだけを探す()
+    {
+        await SetUpAsync();
+        _external.OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["S", "N", "V"], ["dbo", "受注", 0], ["dbo", "V_受注", 1m]));
+
+        var tables = await _app.CreateClient().GetJsonAsync("/api/admin/connections/c/tables?search=" + Uri.EscapeDataString(" 受注_ "));
+
+        Assert.Equal("%受注!_%", _external.Queries.Single().Parameters["search"]);
+        Assert.Equal([false, true], tables.EnumerateArray().Select(x => x.GetProperty("isView").GetBoolean()));
+        Assert.Equal("dbo", tables[0].GetProperty("schema").GetString());
+    }
+}

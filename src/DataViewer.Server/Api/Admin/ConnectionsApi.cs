@@ -59,6 +59,24 @@ public static class ConnectionsApi
                 ? Results.Ok(new VersionedItem<ConnectionOutput>(id, ConnectionOutput.From(x.Value), x.Version))
                 : ApiProblems.NotFound());
 
+        group.MapGet("/{id}/tables", async (
+            string id, string? search, IConfigStore store, IExternalDatabase database, CancellationToken ct) =>
+        {
+            if ((await store.GetSnapshotAsync(ct)).Find<ConnectionConfig>(ConfigType.Connection, id) is not { } x)
+            {
+                return ApiProblems.NotFound();
+            }
+
+            try
+            {
+                return Results.Ok(await TableCatalog.FindAsync(database, id, x.Value.Provider, search, ct));
+            }
+            catch (ExternalDatabaseException ex)
+            {
+                return ApiProblems.Create(StatusCodes.Status502BadGateway, ApiProblems.ExternalUnavailable, ex.Message);
+            }
+        });
+
         // 新しい接続は、まだどこからも使われていないため、締め出しの検査は不要
         group.MapPost("/", (NewItem<ConnectionInput> body, IConfigStore store, ConnectionSecrets secrets,
             ConfigWriter writer, CancellationToken ct)

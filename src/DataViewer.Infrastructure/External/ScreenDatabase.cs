@@ -62,9 +62,12 @@ public sealed partial class ScreenDatabase(IConfigStore store, ConnectionSecrets
         await using var registration = ct.Register(() => Cancel(command));
         await using var reader = await command.ExecuteReaderAsync(withKeyInfo ? CommandBehavior.KeyInfo : CommandBehavior.Default, ct);
         var schema = withKeyInfo ? await reader.GetColumnSchemaAsync(ct) : null;
+        // 主キーの一部が結果にないと、行を見分けられない
+        var hasWholeKey = schema?.Skip(reader.VisibleFieldCount).Any(x => x.IsKey == true) == false;
         var columns = Enumerable.Range(0, reader.VisibleFieldCount)
             .Select(i => new ScreenResultColumn(
-                reader.GetName(i), reader.GetDataTypeName(i), schema?[i].AllowDBNull ?? true, schema?[i].IsKey ?? false))
+                reader.GetName(i), reader.GetDataTypeName(i), schema?[i].AllowDBNull ?? true, hasWholeKey && schema![i].IsKey == true,
+                schema?[i].IsLong == true || schema?[i].ColumnSize == int.MaxValue))
             .ToArray();
         var rows = new List<IReadOnlyList<string?>>();
         while (await reader.ReadAsync(ct))
