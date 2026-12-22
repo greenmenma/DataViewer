@@ -42,10 +42,11 @@ public static partial class ScreensApi
     {
         var group = api.MapGroup("/screens/{id}");
         group.AddEndpointFilter(TranslateErrorsAsync);
+        UserViewsApi.Map(group);
 
         group.MapGet("/", async (string id, HttpContext context, CancellationToken ct) =>
         {
-            var screen = await OpenAsync(id, context, ct);
+            var screen = await OpenedScreen.OpenAsync(id, context, ct);
             var (config, view, access) = (screen.View.Config, screen.View, context.GetUserAccess());
             return new ScreenResponse(
                 id,
@@ -57,13 +58,13 @@ public static partial class ScreensApi
                 config.Paging,
                 config.ShowTotals,
                 config.Source.KeyColumns.Count > 0,
-                [.. Enum.GetValues<Right>().Where(x => access.Can(ResourceOf(id), x).IsAllowed)]);
+                [.. Enum.GetValues<Right>().Where(x => access.Can(new Resource(ResourceType.Screen, id), x).IsAllowed)]);
         });
 
         group.MapPost("/rows", async (
             string id, RowsRequest body, HttpContext context, IScreenDatabase database, ScreenCursor cursor, CancellationToken ct) =>
         {
-            var screen = await OpenAsync(id, context, ct);
+            var screen = await OpenedScreen.OpenAsync(id, context, ct);
             var (columns, sort) = (body.Columns.WithoutNulls(), body.Sort.WithoutNulls());
             var query = screen.Query(body.Filter);
             Check(body, columns, sort, screen.View);
@@ -97,7 +98,7 @@ public static partial class ScreensApi
         group.MapPost("/count", async (
             string id, CountRequest body, HttpContext context, IScreenDatabase database, CancellationToken ct) =>
         {
-            var screen = await OpenAsync(id, context, ct);
+            var screen = await OpenedScreen.OpenAsync(id, context, ct);
             var result = await screen.ExecuteAsync(database, screen.Query(body.Filter).Count(), ct);
             return new { count = long.Parse(result.Rows[0][0]!, System.Globalization.CultureInfo.InvariantCulture) };
         });
@@ -105,7 +106,7 @@ public static partial class ScreensApi
         group.MapPost("/totals", async (
             string id, TotalsRequest body, HttpContext context, IScreenDatabase database, CancellationToken ct) =>
         {
-            var screen = await OpenAsync(id, context, ct);
+            var screen = await OpenedScreen.OpenAsync(id, context, ct);
             var query = screen.Query(body.Filter);
             string[] names = screen.View.Config.ShowTotals
                 ? [.. screen.View.Columns.Where(x => x.Aggregate is not null).Select(x => x.Name)]
@@ -117,7 +118,7 @@ public static partial class ScreensApi
         group.MapGet("/options/{column}", async (
             string id, string column, HttpContext context, IExternalDatabase database, CancellationToken ct) =>
         {
-            var screen = await OpenAsync(id, context, ct);
+            var screen = await OpenedScreen.OpenAsync(id, context, ct);
             if (screen.View.FindColumn(column)?.Options?.Sql is not { Length: > 0 } sql)
             {
                 return ApiProblems.NotFound();
@@ -141,39 +142,11 @@ public static partial class ScreensApi
         });
     }
 
-    private static Resource ResourceOf(string id) => new(ResourceType.Screen, id);
-
-    /// <summary>画面があり、閲覧できることを確かめてから、本人の見える範囲を返す。</summary>
-    private static async Task<OpenedScreen> OpenAsync(string id, HttpContext context, CancellationToken ct)
-    {
-        var services = context.RequestServices;
-        var snapshot = await services.GetRequiredService<IConfigStore>().GetSnapshotAsync(ct);
-        if (snapshot.Find<ScreenConfig>(ConfigType.Screen, id) is not { } stored)
-        {
-            throw new ScreenRequestException(StatusCodes.Status404NotFound, ApiProblems.PageNotFound);
-        }
-
-        var access = context.GetUserAccess();
-        var today = snapshot.GetToday(services.GetRequiredService<TimeProvider>());
-        if (ScreenViewBuilder.Find(id, snapshot, access, today) is not { } view)
-        {
-            await services.GetRequiredService<AccessLogger>()
-                .DeniedAsync(access.Profile.UserId, stored.Value.Path, ApiProblems.PermissionDenied);
-            throw new ScreenRequestException(StatusCodes.Status403Forbidden, ApiProblems.PermissionDenied);
-        }
-
-        return new OpenedScreen(
-            view,
-            stored.Version,
-            today,
-            snapshot.Find<ConnectionConfig>(ConfigType.Connection, stored.Value.ConnectionId)?.Value.Name ?? "");
-    }
-
     private static void Check(RowsRequest body, IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort, ScreenView view)
     {
         if (columns.Any(x => view.FindColumn(x) is null) || sort.Any(x => view.FindColumn(x.Column) is not { Sortable: true }))
         {
-            throw Changed();
+            throw ScreenRequestException.Changed();
         }
 
         var error = body switch
@@ -182,6 +155,8 @@ public static partial class ScreensApi
             { Offset: < 0 } => new("offset", "行の位置が正しくありません。"),
             _ when columns.Count == 0 => new("columns", "表示する列を 1 つ以上選んでください。"),
             _ when columns.Distinct().Count() < columns.Count => new("columns", "同じ列が重なっています。"),
+            _ when sort.Count > ScreenValidator.MaxSortKeys
+                => new("sort", $"並べ替えは {ScreenValidator.MaxSortKeys} 列までにしてください。"),
             _ when sort.DistinctBy(x => x.Column).Count() < sort.Count => new("sort", "並べ替えに同じ列が重なっています。"),
             _ => null,
         };
@@ -190,10 +165,6 @@ public static partial class ScreensApi
             throw new ConfigValidationException([error]);
         }
     }
-
-    // 列名は、見られない列を探る手がかりになるため返さない
-    private static ScreenRequestException Changed() => new(
-        StatusCodes.Status409Conflict, ApiProblems.ScreenChanged, "この画面の内容が変わりました。画面を読み込み直してください。");
 
     /// <returns>位置で続けられなければ null。</returns>
     private static CursorPosition? PositionOf(
@@ -254,50 +225,5 @@ public static partial class ScreensApi
     [LoggerMessage(LogLevel.Warning, "選択肢を取得できません。画面「{Screen}」の列「{Column}」：{Reason}")]
     private static partial void LogOptionsFailed(ILogger logger, string screen, string column, string reason);
 
-    private sealed record OpenedScreen(ScreenView View, int Version, DateOnly Today, string ConnectionName)
-    {
-        /// <summary>条件を確かめてから、問い合わせを組み立てる準備をする。</summary>
-        public ScreenQuery Query(FilterNode? filter)
-        {
-            var node = filter ?? new FilterGroup(FilterOp.And, []);
-            if (FilterValidator.ColumnsOf(node).Any(x => View.FindColumn(x) is not { Filterable: true }))
-            {
-                throw Changed();
-            }
 
-            var errors = FilterValidator.Validate(node, View.Columns);
-            return errors.Count == 0
-                ? new ScreenQuery(View, node, Today)
-                : throw new ConfigValidationException([.. errors.Select(x => new ConfigError("filter", x))]);
-        }
-
-        public async Task<ScreenResult> ExecuteAsync(IScreenDatabase database, SqlStatement statement, CancellationToken ct)
-        {
-            var source = View.Config.Source;
-            try
-            {
-                return await database.ExecuteAsync(View.Config.ConnectionId, statement, source.TimeoutSeconds, false, ct);
-            }
-            catch (QueryTimeoutException)
-            {
-                throw new ScreenRequestException(StatusCodes.Status504GatewayTimeout, ApiProblems.QueryTimeout,
-                    $"「{ConnectionName}」の検索が {source.TimeoutSeconds} 秒以内に終わりませんでした。条件を絞ってください。");
-            }
-            catch (ExternalDatabaseException)
-            {
-                // 詳しい理由は、サーバー名などを含むことがあるためログだけに残す
-                throw new ScreenRequestException(StatusCodes.Status502BadGateway, ApiProblems.ExternalUnavailable,
-                    $"「{ConnectionName}」に接続できません。しばらくしてから、もう一度お試しください。");
-            }
-        }
-    }
-
-    private sealed class ScreenRequestException(int status, string code, string? detail = null) : Exception(code)
-    {
-        public int Status { get; } = status;
-
-        public string Code { get; } = code;
-
-        public string? Detail { get; } = detail;
-    }
 }

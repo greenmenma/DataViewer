@@ -14,6 +14,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<AccessLogEntity> AccessLogs => Set<AccessLogEntity>();
 
+    public DbSet<UserViewEntity> UserViews => Set<UserViewEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ConfigDocumentEntity>(e =>
@@ -53,6 +55,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Reason).HasMaxLength(50);
             e.Property(x => x.At).HasMaxLength(40);
             e.HasIndex(x => x.At);
+        });
+        modelBuilder.Entity<UserViewEntity>(e =>
+        {
+            e.ToTable("UserView");
+            // ログインのたびに大文字と小文字が違っても、同じ人とみなす
+            e.Property(x => x.UserId).HasMaxLength(256).UseCollation("NOCASE");
+            e.Property(x => x.ScreenId).HasMaxLength(100);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => new { x.UserId, x.ScreenId, x.Kind, x.Name }).IsUnique();
         });
     }
 }
@@ -125,4 +137,31 @@ public sealed class AccessLogEntity
 
     /// <summary>UTC の ISO 8601 文字列。</summary>
     public required string At { get; set; }
+}
+
+/// <summary>利用者が保存した検索条件か、一覧の表示設定。</summary>
+public sealed class UserViewEntity
+{
+    public Guid Id { get; set; }
+
+    public required string UserId { get; set; }
+
+    public required string ScreenId { get; set; }
+
+    public UserViewKind Kind { get; set; }
+
+    /// <summary>自動保存した表示設定なら空。</summary>
+    public required string Name { get; set; }
+
+    public required string Json { get; set; }
+}
+
+/// <summary>保存したものの種類。名前は DB に保存するため変えない。</summary>
+public enum UserViewKind
+{
+    Filter,
+    Layout,
+
+    /// <summary>自動保存した、今の表示設定。1 人 1 画面に 1 件だけ。</summary>
+    CurrentLayout,
 }

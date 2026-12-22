@@ -42,8 +42,7 @@
 | `SearchScreen` | `Id` PK, `Name`, `ConnectionId` FK, `DefinitionJson`, `Version` | 検索画面の定義 |
 | `IconAsset` | `Id` PK, `Name`, `ContentType`, `Data` | 登録したアイコン（256KB まで） |
 | `ScreenRestriction` | `Id` PK, `ScreenId` FK, `GroupId` FK, `HiddenColumnsJson`, `ReadOnlyColumnsJson`, `RowFilterSql` | 列と行の制限 |
-| `SavedFilter` | `Id` PK, `UserId`, `ScreenId`, `Name`, `FilterJson`。`UserId, ScreenId, Name` UQ | 保存した条件 |
-| `GridLayout` | `Id` PK, `UserId`, `ScreenId`, `Name`, `IsCurrent`, `LayoutJson` | 一覧の表示設定 |
+| `UserView` | `Id` PK, `UserId`, `ScreenId`, `Kind`（条件、表示設定、今の表示設定）, `Name`, `Json`。`UserId, ScreenId, Kind, Name` UQ | 利用者が保存した条件と、一覧の表示設定 |
 | `ConfigHistory` | `Id` PK, `EntityType`, `EntityId`, `Version`, `Json`, `ChangedBy`, `ChangedAt` | 設定の履歴。秘密の値は含めない |
 | `DataChangeLog` | `Id` PK, `OperationId`, `UserId`, `ScreenId`, `RowKeyJson`, `Action`, `ChangesJson`, `Result`, `At` | 外部 DB への更新記録 |
 | `AccessLog` | `Id` PK, `UserId`, `Path`, `Reason`, `At` | 拒否したアクセス |

@@ -11,6 +11,7 @@ public static class ApiProblems
     public const string CursorInvalid = "cursor_invalid";
     public const string ExternalUnavailable = "external_unavailable";
     public const string InUseCode = "in_use";
+    public const string NameExists = "name_exists";
     public const string PageNotFound = "page_not_found";
     public const string PermissionDenied = "permission_denied";
     public const string NotFoundCode = "not_found";
