@@ -6,6 +6,7 @@ interface ListInputProps {
   id?: string;
   rows?: number;
   'aria-label'?: string;
+  'aria-labelledby'?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   'aria-required'?: boolean;

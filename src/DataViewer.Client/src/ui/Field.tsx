@@ -35,12 +35,14 @@ export function Field({ name, label, hint, required = false, isWide = false, chi
       onInput={error && name ? () => clear(name) : undefined}
     >
       <div className="field-label">
-        <label htmlFor={id}>{label}</label>
+        <label id={`${id}-label`} htmlFor={id}>{label}</label>
         {required && <span className="field-required">必須</span>}
       </div>
       <div className="field-body">
         {cloneElement(children, {
           id,
+          // SQL の入力欄は input ではないため、label の for だけでは名前が付かない
+          'aria-labelledby': `${id}-label`,
           'aria-describedby': descriptions || undefined,
           'aria-invalid': error ? true : undefined,
           'aria-required': required || undefined,

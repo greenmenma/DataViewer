@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 export const ALLOWED = 'http://localhost:5181';
 export const DENIED = 'http://localhost:5182';
+/** 設定を変えるテスト専用。ほかのテストに影響させない。 */
+export const SETTINGS = 'http://localhost:5183';
 
 const server = (url: string, userId: string) => ({
   command: `node server.mjs ${new URL(url).port} ${userId}`,
@@ -14,6 +16,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
+  timeout: 15_000,
   use: {
     // パソコンに入っている Chrome を使う
     channel: 'chrome',
@@ -21,5 +24,5 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
-  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999')],
+  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001')],
 });

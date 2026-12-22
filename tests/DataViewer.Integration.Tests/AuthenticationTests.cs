@@ -49,6 +49,18 @@ public class AuthenticationTests
         Assert.Contains("Development", ex.Message);
     }
 
+    [Fact]
+    public async Task 開発用ログインではCookieで利用者を切り替えられる()
+    {
+        await using var app = TestApp.SignedInAs("U1001", administrator: "U1002");
+        var client = app.CreateClient(new() { HandleCookies = false });
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/session", TestContext.Current.CancellationToken)).StatusCode);
+
+        client.DefaultRequestHeaders.Add("Cookie", "DataViewer.DevelopmentUser=U1002");
+        var session = await client.GetJsonAsync("/api/session");
+        Assert.Equal("U1002", session.GetProperty("userId").GetString());
+    }
+
     [Theory]
     [InlineData("ClientId", "--Authentication:EntraId:TenantId=t")]
     [InlineData("TenantId", "--Authentication:EntraId:ClientId=c")]

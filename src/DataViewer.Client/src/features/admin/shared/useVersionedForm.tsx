@@ -90,9 +90,10 @@ export function useVersionedForm<T extends object>({
       setSaved(result);
       setDraft(undefined);
       toast('保存しました');
+      // 名前や権限はほかの画面にも表示されるため、すべて読み直す。
+      // 追加したものを一覧で見つけられるよう、移動はその後にする
+      await queryClient.invalidateQueries();
       onSaved?.(result);
-      // 名前や権限はほかの画面にも表示されるため、すべて読み直す
-      void queryClient.invalidateQueries();
     } catch (error) {
       setIsSaving(false);
       await recover(error, isConfirmed);

@@ -5,12 +5,15 @@ export interface SqlEditorProps {
   onChange: (value: string) => void;
   id?: string;
   'aria-label'?: string;
+  'aria-labelledby'?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
   'aria-required'?: boolean;
 }
 
-const View = lazy(() => import('./SqlEditorView'));
+// 入力の途中で部品が入れ替わらないよう、設定画面を開いた時点で読み込み始める
+const loading = import('./SqlEditorView');
+const View = lazy(() => loading);
 
 /** SQL の入力欄。色分けの部品が届くまでは、普通の入力欄で始められる。 */
 export function SqlEditor(props: SqlEditorProps) {

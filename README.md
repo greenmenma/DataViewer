@@ -2,7 +2,7 @@
 
 いろいろな DB を検索・編集・出力できる社内向けの Web アプリです。ASP.NET Core と React で作っています。
 
-今は段階 1「土台」までできています。ログイン、利用できる人の制限、共通レイアウトが動きます。
+今は段階 2「設定とメニュー、権限」までできています。管理者が、接続、メニュー、グループ、利用できる人、権限を画面だけで設定できます。データの検索は段階 3 で作ります。
 
 ## 設計書
 
@@ -36,10 +36,22 @@ npm install --prefix src/DataViewer.Client && npm run dev --prefix src/DataViewe
 
 http://localhost:5173 を開きます。開発中は、仮のユーザー `DEV001` でログインした状態になります。DB などのデータは `src/DataViewer.Server/App_Data` に作られます。
 
+別の人の見え方を確かめるときは、ブラウザーの開発者ツールで次を実行し、画面を読み込み直します。開発環境だけの機能です。
+
+```js
+document.cookie = 'DataViewer.DevelopmentUser=U2001; path=/'
+```
+
 ## テスト
 
 ```bash
 dotnet test
+```
+
+SQL Server、Oracle、PostgreSQL の実物を使うテストは、`DOCKER_HOST` を指定したときだけ動きます。指定しなければスキップします。初回はコンテナーのイメージを数 GB 取得し、SQL Server と Oracle の利用条件に同意したことになります。
+
+```bash
+DOCKER_HOST=unix:///var/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true dotnet test
 ```
 
 ```bash

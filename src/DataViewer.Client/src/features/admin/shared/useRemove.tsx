@@ -30,8 +30,8 @@ export function useRemove() {
     try {
       await apiSend('DELETE', path);
       toast('削除しました');
-      onRemoved();
       await queryClient.invalidateQueries();
+      onRemoved();
     } catch (error) {
       if (!(error instanceof ApiError)) {
         throw error;

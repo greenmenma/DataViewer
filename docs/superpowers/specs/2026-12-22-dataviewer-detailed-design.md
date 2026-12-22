@@ -38,23 +38,27 @@
 
 | テーブル | 主な列 | 用途 |
 |---|---|---|
-| `AppSetting` | `Key` PK, `ValueJson`, `Version` | システムと認証の設定 |
-| `Connection` | `Id` PK, `Name` UQ, `Provider`, `SettingsJson`, `ReadSecret`, `WriteSecret`, `Version` | 外部 DB 接続。`*Secret` は暗号化 |
-| `Route` | `Path` PK, `TargetType`, `TargetId` | URL の重複防止。メニューと検索画面で共用 |
-| `MenuNode` | `Id` PK, `ParentId` FK, `SortOrder`, `Name`, `Description`, `BackColor`, `ForeColor`, `IconId`, `LinkType`, `LinkTarget`, `Version` | メニューのツリー |
+| `ConfigDocument` | `Type`, `Id` の複合 PK, `Json`, `Version` | 設定全般。種類は下の表のとおり |
 | `SearchScreen` | `Id` PK, `Name`, `ConnectionId` FK, `DefinitionJson`, `Version` | 検索画面の定義 |
 | `IconAsset` | `Id` PK, `Name`, `ContentType`, `Data` | 登録したアイコン（256KB まで） |
-| `UserSource` | `Id` PK, `SortOrder`, `ConnectionId` FK, `Sql`, `MappingJson`, `Version` | ユーザー属性の取得 |
-| `PermissionGroup` | `Id` PK, `Name` UQ, `Description`, `Version` | グループ |
-| `GroupRule` | `Id` PK, `GroupId` FK, `RuleType`, `RuleJson` | 所属の決め方。`Sql` / `Attribute` / `User` / `Group` |
-| `AccessRule` | `Id` PK, `SubjectType`, `SubjectId`, `Effect` | システムの利用許可・拒否 |
-| `PermissionEntry` | `ResourceType`, `ResourceId`, `SubjectType`, `SubjectId`, `Right`, `Effect` の複合 PK（`Effect` を除く） | 権限の割り当て |
 | `ScreenRestriction` | `Id` PK, `ScreenId` FK, `GroupId` FK, `HiddenColumnsJson`, `ReadOnlyColumnsJson`, `RowFilterSql` | 列と行の制限 |
 | `SavedFilter` | `Id` PK, `UserId`, `ScreenId`, `Name`, `FilterJson`。`UserId, ScreenId, Name` UQ | 保存した条件 |
 | `GridLayout` | `Id` PK, `UserId`, `ScreenId`, `Name`, `IsCurrent`, `LayoutJson` | 一覧の表示設定 |
 | `ConfigHistory` | `Id` PK, `EntityType`, `EntityId`, `Version`, `Json`, `ChangedBy`, `ChangedAt` | 設定の履歴。秘密の値は含めない |
 | `DataChangeLog` | `Id` PK, `OperationId`, `UserId`, `ScreenId`, `RowKeyJson`, `Action`, `ChangesJson`, `Result`, `At` | 外部 DB への更新記録 |
 | `AccessLog` | `Id` PK, `UserId`, `Path`, `Reason`, `At` | 拒否したアクセス |
+
+`ConfigDocument` に入れる設定の種類は次のとおり。件数は多くても数百なので、全体をメモリに置いて使う。版番号、履歴、復元は、種類によらず同じ仕組みを使う。名前や URL の重複、参照先の有無は、保存の直前に設定全体で検査する。
+
+| `Type` | 内容 |
+|---|---|
+| `AppSetting` | システムと認証の設定 |
+| `Connection` | 外部 DB 接続。パスワードは暗号化 |
+| `Menu` | メニュー 1 項目。親、並び順、名前、色、アイコン、URL |
+| `UserSource` | ユーザー属性の取得元。1 件だけ |
+| `Group` | グループと、所属の決め方 |
+| `AccessRules` | システムの利用許可・拒否。1 件だけ |
+| `Permissions` | 対象（`Menu:{id}`、`Menu:*`、`Screen:*`、`Admin:*`）ごとの権限 |
 
 - WAL モードを使い、書き込み待ちは 5 秒までとする。
 - `Version` が画面を開いたときと違う場合は、設定の保存を拒否し、他の管理者が変更したことを知らせる。
@@ -152,15 +156,18 @@
 
 ### 4.2 管理者向け
 
-`/api/admin/` の下に、`settings`、`connections`、`menus`、`screens`、`icons`、`user-sources`、`groups`、`access-rules`、`permissions`、`history` の取得・追加・変更・削除を置く。そのほかの操作は次のとおり。
+`/api/admin/` の下に、`settings`、`connections`、`menus`、`screens`、`icons`、`user-source`、`groups`、`access-rules`、`permissions`、`history` の取得・追加・変更・削除を置く。そのほかの操作は次のとおり。
 
 | メソッドと URL | 内容 |
 |---|---|
-| `POST /connections/{id}/test` | 接続テスト |
+| `POST /connections/test` | 入力中の内容で接続テスト。保存前でもできる |
 | `POST /screens/preview` | 保存前の定義で最大 50 行を試し実行し、列と更新方法の判定を返す |
-| `POST /groups/{id}/members/preview` | 所属者の確認（最大 200 人） |
+| `POST /user-source/preview` | 入力中の内容で、指定ユーザーの属性を取得 |
+| `POST /groups/members/preview` | 入力中の内容で、所属者の確認（最大 200 人） |
 | `POST /permissions/evaluate` | 指定ユーザーの判定結果と理由 |
 | `POST /permissions/cache/clear` | 「すぐに反映」 |
+| `PUT /menus/{id}/position` | メニューの並べ替えと階層の移動 |
+| `GET /access-log` | 拒否したアクセスの記録 |
 | `POST /history/{id}/restore` | 以前の版に戻す。戻した結果を新しい版として保存 |
 | `POST /transfer/export`、`/transfer/import/preview`、`/transfer/import/apply` | 設定の書き出しと取り込み |
 
@@ -280,6 +287,7 @@ ORDER BY ソート列, 主キー
 上がなくなったら → 拒否
 ```
 
+- 「拒否」に使うグループを、DB の障害などで判定できないときは拒否とする。
 - `view` が拒否なら、ほかの権限もすべて拒否とする。
 - メニューと検索画面の権限は別々に判定する。検索画面へのリンクは、**リンク先も閲覧できるときだけ**表示する。
 - メニューを隠しただけでは検索画面の URL は閉じない。検索画面自体の権限で判定する。

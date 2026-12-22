@@ -97,3 +97,25 @@ it('決め方の誤りを、その欄に表示する', async () => {
   expect(await screen.findByText('ユーザー ID を入力してください。')).toBeVisible();
   expect(screen.getByLabelText('ユーザー ID')).toHaveAttribute('aria-invalid', 'true');
 });
+
+it('追加した直後は、追加したグループを開いたままにする', async () => {
+  const items = [...groups];
+  open('new', {
+    // 一覧の読み直しは、保存の応答より遅れて届く
+    [`GET ${PATH}`]: async () => {
+      const now = [...items];
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return now;
+    },
+    [`POST ${PATH}`]: ({ value }: { value: (typeof groups)[0]['value'] }) => {
+      items.push({ id: 'n', version: 1, value });
+      return items.at(-1);
+    },
+  });
+  await userEvent.type(await screen.findByLabelText('名前'), '総務部');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  const link = await screen.findByRole('link', { name: '総務部' });
+  await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'));
+  expect(window.location.pathname).toBe('/admin/groups/n');
+});
