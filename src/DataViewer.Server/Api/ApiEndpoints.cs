@@ -1,4 +1,7 @@
 using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Settings;
+using DataViewer.Server.Api.Admin;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace DataViewer.Server.Api;
@@ -15,7 +18,23 @@ public static class ApiEndpoints
             context.HttpContext.Features.GetRequiredFeature<AccessDecision>().IsAdministrator
                 ? await next(context)
                 : ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AdminRequired));
+        admin.AddEndpointFilter(async (context, next) =>
+        {
+            try
+            {
+                return await next(context);
+            }
+            catch (SettingsConflictException ex)
+            {
+                return ApiProblems.Create(StatusCodes.Status409Conflict, ApiProblems.SettingsConflict, ex.Message);
+            }
+            catch (ConfigValidationException ex)
+            {
+                return ApiProblems.Validation(ex.Errors);
+            }
+        });
         SystemSettingsApi.Map(admin);
+        ConnectionsApi.Map(admin);
 
         // 存在しない API に、画面の HTML を返さないようにする
         api.Map("/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));

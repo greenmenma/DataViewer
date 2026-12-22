@@ -1,9 +1,8 @@
+using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Server.Authentication;
 
 namespace DataViewer.Server.Api;
-
-public sealed record VersionedValue<T>(T? Value, int Version) where T : class;
 
 public static class SystemSettingsApi
 {
@@ -29,30 +28,22 @@ public static class SystemSettingsApi
                 body.Value?.ConfidentialText?.Trim()!);
             if (Validate(value, body.Version) is { } error)
             {
-                return ApiProblems.Create(StatusCodes.Status400BadRequest, ApiProblems.ValidationFailed, error);
+                throw new ConfigValidationException([error]);
             }
 
-            try
-            {
-                var version = await store.SaveAsync(SystemSettings.Key, value, body.Version, user.UserId, ct);
-                return Results.Ok(new { version });
-            }
-            catch (SettingsConflictException ex)
-            {
-                return ApiProblems.Create(StatusCodes.Status409Conflict, ApiProblems.SettingsConflict, ex.Message);
-            }
+            return new { version = await store.SaveAsync(SystemSettings.Key, value, body.Version, user.UserId, ct) };
         });
     }
 
-    private static string? Validate(SystemSettings value, int version)
+    private static ConfigError? Validate(SystemSettings value, int version)
         => value switch
         {
             { SystemName.Length: 0 or > SystemNameMaxLength }
-                => $"システム名は 1〜{SystemNameMaxLength} 文字で入力してください。",
+                => new("systemName", $"システム名は 1〜{SystemNameMaxLength} 文字で入力してください。"),
             { ConfidentialText: null or { Length: > ConfidentialTextMaxLength } }
-                => $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。",
-            { ShowConfidential: true, ConfidentialText.Length: 0 } => "機密表示の文字を入力してください。",
-            _ when version < 0 => "版番号が正しくありません。画面を開き直してください。",
+                => new("confidentialText", $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。"),
+            { ShowConfidential: true, ConfidentialText.Length: 0 } => new("confidentialText", "機密表示の文字を入力してください。"),
+            _ when version < 0 => new("version", "版番号が正しくありません。画面を開き直してください。"),
             _ => null,
         };
 }

@@ -82,12 +82,19 @@ public static class TestHttpExtensions
         return await response.ReadJsonAsync();
     }
 
-    /// <summary>セッションから CSRF トークンを取り、付けて送る。</summary>
-    public static async Task<HttpResponseMessage> PutWithTokenAsync(
+    public static Task<HttpResponseMessage> PutWithTokenAsync(
         this HttpClient client, string path, object body, string sessionPath = "/api/session")
+        => client.SendWithTokenAsync(HttpMethod.Put, path, body, sessionPath);
+
+    /// <summary>セッションから CSRF トークンを取り、付けて送る。</summary>
+    public static async Task<HttpResponseMessage> SendWithTokenAsync(
+        this HttpClient client, HttpMethod method, string path, object? body = null, string sessionPath = "/api/session")
     {
         var session = await client.GetJsonAsync(sessionPath);
-        var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(body) };
+        var request = new HttpRequestMessage(method, path)
+        {
+            Content = body is null ? null : body as HttpContent ?? JsonContent.Create(body),
+        };
         request.Headers.Add("X-CSRF-Token", session.GetProperty("csrfToken").GetString());
         return await client.SendAsync(request, Ct);
     }

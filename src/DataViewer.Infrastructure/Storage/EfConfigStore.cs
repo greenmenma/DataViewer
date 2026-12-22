@@ -87,7 +87,7 @@ public sealed class EfConfigStore(
                 EntityId = change.Id,
                 Version = version,
                 Action = change is SaveConfig ? "Save" : "Delete",
-                Json = json,
+                Json = ConfigSecrets.Remove(change.Type, json),
                 ChangedBy = changedBy,
                 ChangedAt = changedAt,
             });
