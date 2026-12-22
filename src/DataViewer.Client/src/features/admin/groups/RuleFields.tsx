@@ -5,7 +5,7 @@ import { SqlEditor } from '../../../ui/SqlEditor';
 import { useAdminQuery, type Item } from '../shared/api';
 import { KNOWN_ATTRIBUTES } from '../shared/attributes';
 import { ConnectionSelect } from '../shared/ConnectionSelect';
-import { FilterBuilder, TEXT_OPERATORS } from '../shared/FilterBuilder';
+import { FilterBuilder } from '../../../ui/filter/FilterBuilder';
 import type { Versioned } from '../shared/useVersionedForm';
 import type { UserSourceConfig } from '../user-source/UserSourcePage';
 import type { GroupConfig, GroupRule } from './groupTypes';
@@ -89,7 +89,6 @@ function AttributeFields({
         value={rule.condition}
         onChange={(condition) => onChange({ ...rule, condition })}
         columns={[...names].map((x) => ({ name: x, label: KNOWN_ATTRIBUTES[x] ?? x }))}
-        operators={TEXT_OPERATORS}
       />
       {errors[name] && <p className="field-error">{errors[name]}</p>}
     </div>

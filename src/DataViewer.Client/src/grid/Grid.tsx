@@ -19,6 +19,7 @@ import {
   HEADER_HEIGHT,
   placeOf,
   ROW_HEIGHT,
+  TOTALS_HEIGHT,
   useColumnLayout,
   useColumnTable,
   viewportOf,
@@ -49,6 +50,8 @@ export interface GridProps {
   optionLabels?: OptionLabels;
   /** 列の名前ごとの集計。なければ集計の行を出さない。 */
   totals?: Record<string, GridTotal>;
+  /** 変わったら先頭の行へ戻る。 */
+  resetKey?: string;
 }
 
 const EMPTY: Viewport = { firstRow: 0, lastRow: 0, firstColumn: 0, lastColumn: 0, slots: 1 };
@@ -85,6 +88,7 @@ export function Grid({
   onColumnMove,
   optionLabels = NO_LABELS,
   totals,
+  resetKey,
 }: GridProps) {
   const gridId = useId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -94,7 +98,11 @@ export function Grid({
   const rowCount = useSyncExternalStore(source.subscribe, () => source.rowCount);
   const placed = useMemo(() => [...layout.pinned, ...layout.scrolling], [layout]);
   const widths = useMemo(() => widthsOf(layout), [layout]);
-  const bottom = totals ? ROW_HEIGHT : 0;
+  const bottom = totals ? TOTALS_HEIGHT : 0;
+
+  useLayoutEffect(() => {
+    if (scroller) scroller.scrollTop = 0;
+  }, [scroller, resetKey]);
 
   // 検索し直したら行の選択は外す。列は並べ替えても同じ列を選び続ける
   const active = useMemo((): CellPosition | null => {
@@ -426,7 +434,7 @@ const Row = memo(function Row(props: RowProps) {
   const scrolling = layout.scrolling.filter((x, i) => isActive(x) || (values && i >= firstColumn && i < lastColumn));
   return (
     <div
-      className={`grid-row${values ? '' : ' grid-loading'}${activeColumn === null ? '' : ' grid-row-active'}`}
+      className={`grid-row${rowIndex % 2 === 1 ? ' grid-row-odd' : ''}${values ? '' : ' grid-loading'}${activeColumn === null ? '' : ' grid-row-active'}`}
       role="row"
       aria-rowindex={rowIndex + 2}
       aria-busy={!values || undefined}

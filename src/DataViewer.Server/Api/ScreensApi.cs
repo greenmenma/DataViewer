@@ -224,6 +224,4 @@ public static partial class ScreensApi
 
     [LoggerMessage(LogLevel.Warning, "選択肢を取得できません。画面「{Screen}」の列「{Column}」：{Reason}")]
     private static partial void LogOptionsFailed(ILogger logger, string screen, string column, string reason);
-
-
 }

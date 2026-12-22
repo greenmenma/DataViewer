@@ -1,7 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { emptyGroup, FilterBuilder, TEXT_OPERATORS, type FilterGroup } from './FilterBuilder';
+import { FilterBuilder } from './FilterBuilder';
+import { emptyGroup, type FilterGroup } from './types';
 
 let latest: FilterGroup;
 
@@ -13,7 +14,6 @@ function Host({ initial = emptyGroup() }: { initial?: FilterGroup }) {
       value={value}
       onChange={setValue}
       columns={[{ name: 'department', label: '所属名' }, { name: 'position', label: '役職' }]}
-      operators={TEXT_OPERATORS}
     />
   );
 }
@@ -66,4 +66,55 @@ it('削除した条件だけがなくなる', async () => {
 
   expect(latest.items).toMatchObject([{ values: ['b'] }]);
   expect(screen.getByLabelText('値')).toHaveValue('b');
+});
+
+it('型ごとの比較と入力欄が出る', async () => {
+  function Typed() {
+    const [value, setValue] = useState(emptyGroup());
+    latest = value;
+    return (
+      <FilterBuilder
+        value={value}
+        onChange={setValue}
+        columns={[
+          { name: 'NAME', label: '名前' },
+          { name: 'PRICE', label: '金額', type: 'number' },
+          { name: 'DAY', label: '受注日', type: 'date' },
+          { name: 'AT', label: '更新', type: 'dateTime' },
+          { name: 'DONE', label: '完了', type: 'boolean' },
+          { name: 'AREA', label: '地域', options: [{ value: '1', label: '東京' }, { value: '2', label: '大阪' }] },
+        ]}
+      />
+    );
+  }
+  render(<Typed />);
+  const choose = (label: string, value: string) => userEvent.selectOptions(screen.getByLabelText(label), value);
+  await userEvent.type(screen.getByLabelText('値'), 'a');
+
+  await choose('項目', '金額');
+  expect(screen.getByLabelText('値')).toHaveAttribute('inputmode', 'decimal');
+  expect(screen.getByLabelText('値')).toHaveValue('');
+  await choose('比較', 'の範囲');
+  await userEvent.type(screen.getByLabelText('値（から）'), '1');
+  await userEvent.type(screen.getByLabelText('値（まで）'), '9');
+  expect(latest.items).toMatchObject([{ operator: 'between', values: ['1', '9'] }]);
+
+  await choose('項目', '受注日');
+  expect(screen.getByLabelText('値（から）')).toHaveAttribute('type', 'date');
+  await choose('比較', 'が直近の日数（今日を含む）');
+  expect(screen.getByLabelText('日数')).toHaveAttribute('inputmode', 'numeric');
+  await choose('項目', '更新');
+  await choose('比較', '以降');
+  expect(screen.getByLabelText('値')).toHaveAttribute('type', 'datetime-local');
+
+  await choose('項目', '完了');
+  await choose('値', 'はい');
+  expect(latest.items).toMatchObject([{ operator: 'eq', values: ['true'] }]);
+
+  await choose('項目', '地域');
+  await choose('値', '大阪');
+  expect(latest.items).toMatchObject([{ operator: 'eq', values: ['2'] }]);
+  await choose('比較', 'のいずれか');
+  await userEvent.click(screen.getByRole('checkbox', { name: '東京' }));
+  expect(latest.items).toMatchObject([{ operator: 'in', values: ['2', '1'] }]);
 });

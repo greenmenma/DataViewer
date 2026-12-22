@@ -1,4 +1,4 @@
-export type ColumnType = 'text' | 'number' | 'date' | 'datetime' | 'boolean';
+export type ColumnType = 'text' | 'number' | 'date' | 'dateTime' | 'boolean';
 
 export interface GridColumn {
   name: string;

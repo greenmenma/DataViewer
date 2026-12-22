@@ -70,6 +70,11 @@ export class RowSource {
     return Math.min(this.#maxRows, this.#end ?? Math.max(this.#total ?? 0, this.#reached));
   }
 
+  /** 最後の行まで読み終えたか。 */
+  get isLoaded(): boolean {
+    return this.#end !== null;
+  }
+
   get error(): unknown {
     return this.failures[0]?.error ?? null;
   }

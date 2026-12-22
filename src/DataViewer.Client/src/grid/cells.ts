@@ -1,7 +1,7 @@
 import type { CellValue } from './RowSource';
 import type { GridColumn } from './types';
 
-const DEFAULT_FORMATS = { date: 'yyyy/MM/dd', datetime: 'yyyy/MM/dd HH:mm' };
+const DEFAULT_FORMATS = { date: 'yyyy/MM/dd', dateTime: 'yyyy/MM/dd HH:mm' };
 
 /** 値を画面に出す文字にする。桁落ちを防ぐため、JavaScript の数値には変換しない。 */
 export function formatCell(value: CellValue, { type, format }: GridColumn): string {
@@ -10,7 +10,7 @@ export function formatCell(value: CellValue, { type, format }: GridColumn): stri
     case 'number':
       return format ? formatNumber(value, format) : value;
     case 'date':
-    case 'datetime':
+    case 'dateTime':
       return formatDate(value, format ?? DEFAULT_FORMATS[type]);
     case 'boolean':
       return value === 'true' ? 'はい' : value === 'false' ? 'いいえ' : value;

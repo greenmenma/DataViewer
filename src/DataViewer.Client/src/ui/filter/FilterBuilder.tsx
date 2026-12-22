@@ -1,51 +1,16 @@
-import { ListInput } from '../../../ui/ListInput';
-
-export interface FilterGroup {
-  kind: 'group';
-  op: 'and' | 'or';
-  items: FilterNode[];
-}
-
-export interface FilterCondition {
-  kind: 'condition';
-  column: string;
-  operator: string;
-  values: string[];
-}
-
-export type FilterNode = FilterGroup | FilterCondition;
-
-export interface FilterOperator {
-  key: string;
-  label: string;
-  /** 値の入れ方。 */
-  input: 'none' | 'text' | 'list';
-}
-
-/** 文字の項目に使える比較。 */
-export const TEXT_OPERATORS: FilterOperator[] = [
-  { key: 'eq', label: 'と等しい', input: 'text' },
-  { key: 'ne', label: 'と等しくない', input: 'text' },
-  { key: 'contains', label: 'を含む', input: 'text' },
-  { key: 'notContains', label: 'を含まない', input: 'text' },
-  { key: 'startsWith', label: 'で始まる', input: 'text' },
-  { key: 'notStartsWith', label: 'で始まらない', input: 'text' },
-  { key: 'endsWith', label: 'で終わる', input: 'text' },
-  { key: 'notEndsWith', label: 'で終わらない', input: 'text' },
-  { key: 'in', label: 'のいずれか', input: 'list' },
-  { key: 'isNull', label: 'が空', input: 'none' },
-  { key: 'isNotNull', label: 'が空でない', input: 'none' },
-];
+import './filter.css';
+import { operatorsFor } from './operators';
+import { emptyGroup, type FilterColumn, type FilterCondition, type FilterGroup, type FilterNode } from './types';
+import { ValueInput } from './ValueInput';
 
 const MAX_DEPTH = 5;
-
-export const emptyGroup = (): FilterGroup => ({ kind: 'group', op: 'and', items: [] });
 
 interface FilterBuilderProps {
   value: FilterGroup;
   onChange: (value: FilterGroup) => void;
-  columns: { name: string; label: string }[];
-  operators: FilterOperator[];
+  columns: FilterColumn[];
+  /** 文字の項目で、最初に選んでおく比較。 */
+  defaultTextOperator?: 'eq' | 'contains';
 }
 
 /** 「すべて」「どれか」を入れ子にできる条件の入力欄。 */
@@ -57,16 +22,15 @@ function Group({
   value,
   onChange,
   columns,
-  operators,
+  defaultTextOperator = 'eq',
   level,
   onRemove,
 }: FilterBuilderProps & { level: number; onRemove?: () => void }) {
-  const newCondition = (): FilterCondition => ({
-    kind: 'condition',
-    column: columns[0]?.name ?? '',
-    operator: operators[0]!.key,
-    values: [],
-  });
+  const newCondition = (): FilterCondition => {
+    const operators = operatorsFor(columns[0] ?? {});
+    const operator = operators.find((x) => x.key === defaultTextOperator) ?? operators[0]!;
+    return { kind: 'condition', column: columns[0]?.name ?? '', operator: operator.key, values: [] };
+  };
   // 1 段目が空のままだと何を入れるか分からないため、書きかけの条件を 1 つ出す
   const items = value.items.length > 0 || level > 1 ? value.items : [newCondition()];
   const setItems = (next: FilterNode[]) => onChange({ ...value, items: next });
@@ -98,7 +62,7 @@ function Group({
             value={item}
             onChange={(next) => replace(index, next)}
             columns={columns}
-            operators={operators}
+            defaultTextOperator={defaultTextOperator}
             level={level + 1}
             onRemove={() => remove(index)}
           />
@@ -108,7 +72,6 @@ function Group({
             value={item}
             onChange={(next) => replace(index, next)}
             columns={columns}
-            operators={operators}
             onRemove={() => remove(index)}
           />
         ),
@@ -131,57 +94,55 @@ function Group({
   );
 }
 
-interface ConditionProps extends Omit<FilterBuilderProps, 'value' | 'onChange'> {
+interface ConditionProps {
+  columns: FilterColumn[];
   value: FilterCondition;
   onChange: (value: FilterCondition) => void;
   onRemove: () => void;
 }
 
-function Condition({ value, onChange, columns, operators, onRemove }: ConditionProps) {
-  const input = operators.find((x) => x.key === value.operator)?.input ?? 'text';
-  const isKnown = columns.some((x) => x.name.toLowerCase() === value.column.toLowerCase());
+function Condition({ value, onChange, columns, onRemove }: ConditionProps) {
+  const column = columns.find((x) => x.name.toLowerCase() === value.column.toLowerCase());
+  const operators = operatorsFor(column ?? {});
+  const input = operators.find((x) => x.key === value.operator)?.input ?? 'one';
+
+  const changeColumn = (name: string) => {
+    const next = columns.find((x) => x.name === name)!;
+    const nextOperators = operatorsFor(next);
+    const operator = nextOperators.find((x) => x.key === value.operator) ?? nextOperators[0]!;
+    // 型や選択肢が違うと、前の値は意味を持たない
+    const isSameKind = column && (column.type ?? 'text') === (next.type ?? 'text') && !column.options && !next.options;
+    onChange({ ...value, column: name, operator: operator.key, values: isSameKind ? value.values : [] });
+  };
+  const changeOperator = (key: string) => {
+    const next = operators.find((x) => x.key === key)!;
+    const kept = { none: 0, one: 1, days: 0, range: 2, list: Infinity }[next.input];
+    onChange({ ...value, operator: key, values: input === 'days' && next.input !== 'days' ? [] : value.values.slice(0, kept) });
+  };
+
   return (
     <div className="filter-row">
       <select
         className="input"
         aria-label="項目"
-        value={value.column}
-        onChange={(e) => onChange({ ...value, column: e.target.value })}
+        value={column?.name ?? value.column}
+        onChange={(e) => changeColumn(e.target.value)}
       >
-        {!isKnown && <option value={value.column}>{value.column || '選んでください'}（使えません）</option>}
+        {!column && <option value={value.column}>{value.column || '選んでください'}（使えません）</option>}
         {columns.map(({ name, label }) => (
           <option key={name} value={name}>
             {label}
           </option>
         ))}
       </select>
-      <select
-        className="input"
-        aria-label="比較"
-        value={value.operator}
-        onChange={(e) => {
-          const next = operators.find((x) => x.key === e.target.value)!;
-          const values = next.input === 'none' ? [] : next.input === 'text' ? value.values.slice(0, 1) : value.values;
-          onChange({ ...value, operator: next.key, values });
-        }}
-      >
+      <select className="input" aria-label="比較" value={value.operator} onChange={(e) => changeOperator(e.target.value)}>
         {operators.map(({ key, label }) => (
           <option key={key} value={key}>
             {label}
           </option>
         ))}
       </select>
-      {input === 'text' && (
-        <input
-          className="input"
-          aria-label="値"
-          value={value.values[0] ?? ''}
-          onChange={(e) => onChange({ ...value, values: e.target.value ? [e.target.value] : [] })}
-        />
-      )}
-      {input === 'list' && (
-        <ListInput aria-label="値" rows={3} values={value.values} onChange={(values) => onChange({ ...value, values })} />
-      )}
+      <ValueInput column={column} input={input} values={value.values} onChange={(values) => onChange({ ...value, values })} />
       <button type="button" className="btn btn-quiet" aria-label="この条件を削除" onClick={onRemove}>
         削除
       </button>

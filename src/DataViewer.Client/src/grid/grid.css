@@ -21,10 +21,14 @@
   outline: 0;
 }
 
+/* 行が少なくても、集計の行をいちばん下に置く */
 .grid-canvas {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: var(--canvas-width);
   min-width: 100%;
+  min-height: 100%;
 }
 
 .grid-header {
@@ -32,12 +36,13 @@
   top: 0;
   z-index: 2;
   height: 32px;
-  background: var(--band);
-  border-bottom: 1px solid var(--rule);
+  background: #d5e6da;
+  border-bottom: 1px solid var(--edge);
 }
 
 .grid-body {
   position: relative;
+  flex: 1 0 auto;
 }
 
 .grid-row {
@@ -47,7 +52,7 @@
   width: 100%;
   height: 30px;
   border-bottom: 1px solid var(--shade);
-  background: var(--paper);
+  background-color: var(--paper);
   contain: layout style;
 }
 
@@ -58,7 +63,7 @@
   z-index: 1;
   width: var(--pinned-width);
   height: 100%;
-  background: inherit;
+  background-color: inherit;
   border-right: 1px solid var(--rule);
 }
 
@@ -89,26 +94,38 @@
   line-height: 31px;
 }
 
+.grid-cell {
+  border-right: 1px solid var(--shade);
+}
+
 .grid-number {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .grid-loading {
-  background: linear-gradient(var(--shade), var(--shade)) 8px 50% / min(60%, 480px) 10px no-repeat var(--paper);
+  background-image: linear-gradient(var(--shade), var(--shade));
+  background-position: 8px 50%;
+  background-size: min(60%, 480px) 10px;
+  background-repeat: no-repeat;
+}
+
+.grid-row-odd {
+  background-color: var(--band);
 }
 
 .grid-row:hover,
 .grid-row-active {
-  background: var(--band);
+  background-color: var(--shade);
 }
 
 .grid-active {
+  background: var(--blue-bg);
   box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 .grid:focus .grid-active {
-  box-shadow: inset 0 0 0 2px var(--green);
+  box-shadow: inset 0 0 0 2px var(--blue);
 }
 
 .grid-head {
@@ -116,6 +133,10 @@
   align-items: center;
   gap: 4px;
   border-right: 1px solid var(--rule);
+}
+
+.grid-head-number {
+  justify-content: flex-end;
 }
 
 .grid-head-label {
@@ -128,7 +149,7 @@
 }
 
 .grid-sortable:hover {
-  background: var(--shade);
+  background: var(--rule);
 }
 
 .grid-sort {
@@ -167,19 +188,29 @@
   position: sticky;
   bottom: 0;
   z-index: 2;
-  height: 30px;
+  height: 42px;
   border-top: 1px solid var(--edge);
-  background: var(--band);
+  background: #d5e6da;
 }
 
 .grid-totals > .grid-cell {
   margin-left: var(--pinned-width);
 }
 
+/* 桁の多い値が切れないよう、集計の名前は上の段に置く */
 .grid-total {
-  text-align: right;
+  display: grid;
+  align-content: center;
+  justify-items: end;
   font-weight: 600;
+  line-height: 17px;
   font-variant-numeric: tabular-nums;
+}
+
+.grid-total span {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 
 .grid-total small {
@@ -194,7 +225,7 @@
 
 .grid-failure {
   position: absolute;
-  bottom: 44px;
+  bottom: 56px;
   left: 50%;
   z-index: 3;
   display: flex;

@@ -1,7 +1,7 @@
 import { RULE_NAMES } from '../groups/RuleFields';
 import { RIGHTS } from '../permissions/rights';
 import { KNOWN_ATTRIBUTES } from '../shared/attributes';
-import { TEXT_OPERATORS } from '../shared/FilterBuilder';
+import { TEXT_OPERATORS } from '../../../ui/filter/operators';
 import { EFFECT_LABELS } from '../shared/subjects';
 
 /** 設定の項目名を、画面の言葉に直す。 */

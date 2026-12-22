@@ -1,0 +1,54 @@
+/* 条件の入れ子。段ごとに左の線を引く */
+.filter-group {
+  padding-left: 12px;
+  border-left: 3px solid var(--rule);
+}
+
+.filter-group > .filter-group {
+  margin: 8px 0;
+}
+
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.filter-row .input {
+  width: 168px;
+}
+
+.filter-row .list-input {
+  resize: vertical;
+}
+
+.filter-range,
+.filter-days {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-days .input {
+  width: 72px;
+}
+
+.filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  overflow-y: auto;
+  max-width: 460px;
+  max-height: 92px;
+  padding: 2px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+/* 選ぶ欄と入力する欄の高さをそろえる */
+.filter-row .input:not(textarea) {
+  height: 30px;
+}

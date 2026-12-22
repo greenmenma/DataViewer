@@ -1,4 +1,4 @@
-import type { FilterGroup } from '../shared/FilterBuilder';
+import type { FilterGroup } from '../../../ui/filter/types';
 
 export type GroupRule =
   | { kind: 'sqlPerUser' | 'sqlList'; connectionId: string; sql: string }

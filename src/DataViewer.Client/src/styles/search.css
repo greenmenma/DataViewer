@@ -1,0 +1,268 @@
+/* 検索画面。画面全体はスクロールさせず、条件と一覧がそれぞれの中でスクロールする */
+.search {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.search-top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 42%;
+  background: var(--paper);
+}
+
+.search-filter {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.search-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px var(--gutter);
+}
+
+.search-bar h2 {
+  margin-right: 10px;
+  font-size: 14px;
+}
+
+.search-divider {
+  width: 12px;
+}
+
+.search-spacer,
+.search-toggle {
+  margin-left: auto;
+}
+
+.search-pending {
+  margin-left: 8px;
+  padding: 1px 10px;
+  border-left: 3px solid var(--amber-strong);
+  background: var(--amber);
+}
+
+.search-bar .field-error {
+  margin: 0 0 0 8px;
+}
+
+.search-conditions {
+  overflow: auto;
+  min-height: 0;
+  padding: 0 var(--gutter) 8px;
+}
+
+.splitter {
+  flex: none;
+  height: 7px;
+  border-block: 1px solid var(--rule);
+  background: var(--shade);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.splitter:hover,
+.splitter:focus-visible {
+  outline: 0;
+  background: var(--green);
+}
+
+.search-result {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.search-count {
+  margin-right: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.search-count span {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.search-count small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.search-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-grid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--edge);
+}
+
+.search-placeholder {
+  position: absolute;
+  inset: 32px 0 auto;
+  text-align: center;
+  pointer-events: none;
+}
+
+.search-placeholder p {
+  padding: 40px 24px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.search-pager {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px var(--gutter);
+  border-top: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.search-pager .input {
+  width: 64px;
+  margin-left: 6px;
+  text-align: right;
+}
+
+/* 列の表示設定。ボタンの下に、右をそろえて開く */
+.columns-button {
+  anchor-name: --columns-button;
+}
+
+.columns-menu {
+  position-anchor: --columns-button;
+  position-area: bottom span-left;
+  width: 320px;
+  margin: 4px 0;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  color: var(--ink);
+  box-shadow: 0 8px 28px #0003;
+}
+
+/* 位置をそろえる機能がないブラウザーでは、右上に置く */
+@supports not (anchor-name: --a) {
+  .columns-menu {
+    inset: 140px 16px auto auto;
+  }
+}
+
+.columns-menu ul {
+  overflow-y: auto;
+  max-height: min(360px, 50dvh);
+  padding: 8px 10px;
+}
+
+.columns-menu li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.columns-menu .check {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.columns-menu .check input {
+  flex: none;
+}
+
+.icon-button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.icon-button:hover:enabled {
+  border-color: var(--edge);
+  background: var(--band);
+}
+
+.icon-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.columns-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
+}
+
+.stacked {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.stacked input {
+  font-weight: 400;
+}
+
+.dialog-extra {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.saved-list {
+  overflow-y: auto;
+  max-height: 40dvh;
+}
+
+.saved-list li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--shade);
+}
+
+.saved-name {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.saved-name:hover {
+  background: var(--band);
+}
+
+.bullets {
+  margin: 6px 0 0 20px;
+  list-style: disc;
+}

@@ -185,32 +185,6 @@
   gap: 12px;
 }
 
-.field-hint {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 12px;
-  word-break: auto-phrase;
-}
-
-.field-error {
-  margin-top: 3px;
-  color: var(--red);
-  font-weight: 700;
-}
-
-.field-error::before {
-  display: inline-block;
-  width: 16px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--red);
-  color: var(--paper);
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-  content: '!' / 'エラー';
-}
-
 .notice {
   margin-bottom: 14px;
   padding: 9px 14px;
@@ -450,28 +424,6 @@ fieldset.field {
   gap: 4px 18px;
   overflow-y: auto;
   max-height: 180px;
-}
-
-/* 条件の入れ子。段ごとに左の線を引く */
-.filter-group {
-  padding-left: 12px;
-  border-left: 3px solid var(--rule);
-}
-
-.filter-group > .filter-group {
-  margin: 8px 0;
-}
-
-.filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 6px 0;
-}
-
-.filter-row .input {
-  width: 168px;
 }
 
 .subject-type {

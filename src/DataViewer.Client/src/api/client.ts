@@ -49,11 +49,20 @@ export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { signal });
 }
 
-/** @param body JSON にする値か、ファイルを含む FormData。 */
-export async function apiSend<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+/**
+ * @param body JSON にする値か、ファイルを含む FormData。
+ * @param options keepalive なら、画面を閉じても送信を続ける。
+ */
+export async function apiSend<T>(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+  options: Pick<RequestInit, 'signal' | 'keepalive'> = {},
+): Promise<T> {
   const send = () => {
     const isForm = body instanceof FormData;
     return request<T>(path, {
+      ...options,
       method,
       // FormData の Content-Type は、区切りの文字を含めてブラウザーが付ける
       headers: { ...(!isForm && { 'Content-Type': 'application/json' }), 'X-CSRF-TOKEN': csrfToken },

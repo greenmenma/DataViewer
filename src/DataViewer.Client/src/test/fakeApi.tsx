@@ -19,6 +19,7 @@ type Handler = (body: any, url: URL) => unknown;
 interface Call {
   key: string;
   body: unknown;
+  signal?: AbortSignal | null;
   url: URL;
 }
 
@@ -30,7 +31,7 @@ export function openApp(path: string, routes: Record<string, Handler> = {}) {
     const url = new URL(input);
     const key = `${init?.method ?? 'GET'} ${url.pathname}`;
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body;
-    calls.push({ key, body, url });
+    calls.push({ key, body, url, signal: init?.signal });
     const handler = all[key];
     const result = handler ? await handler(body, url) : problem(404, 'not_found', `用意していない呼び出し：${key}`);
     if (result instanceof Response) {

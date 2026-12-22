@@ -8,20 +8,21 @@ export interface MenuLook {
   backColor: string;
   foreColor: string;
   iconId: string;
-  /** page は下位メニューのページ、url は外部の URL。 */
-  linkType: 'page' | 'url';
+  /** page は下位メニューのページ、screen は検索画面、url は外部の URL。 */
+  linkType: 'page' | 'screen' | 'url';
 }
 
 const styleOf = ({ backColor, foreColor }: MenuLook): CSSProperties => ({ backgroundColor: backColor, color: foreColor });
 
-export function MenuButton({ target, ...look }: MenuLook & { target: string }) {
+/** @param id 検索画面へ進むときに、どのメニューからかをパンくずに使う。 */
+export function MenuButton({ target, id, ...look }: MenuLook & { target: string; id?: string }) {
   const props = { className: 'menu-button', style: styleOf(look) };
   return look.linkType === 'url' ? (
     <a href={target} target="_blank" rel="noopener noreferrer" {...props}>
       <Face {...look} />
     </a>
   ) : (
-    <Link to={target} {...props}>
+    <Link to={target} state={look.linkType === 'screen' ? { menu: id } : undefined} {...props}>
       <Face {...look} />
     </Link>
   );

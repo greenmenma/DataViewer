@@ -50,6 +50,7 @@ export function HeaderCell(props: Props) {
       id={id}
       className={[
         'grid-head',
+        column.type === 'number' && 'grid-head-number',
         column.sortable && 'grid-sortable',
         id && 'grid-active',
         dropSide && `grid-drop-${dropSide}`,

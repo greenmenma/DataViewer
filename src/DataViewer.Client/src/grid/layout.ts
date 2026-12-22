@@ -14,6 +14,7 @@ import type { GridColumn, SortKey } from './types';
 export const MIN_WIDTH = 40;
 export const MAX_WIDTH = 1000;
 export const ROW_HEIGHT = 30;
+export const TOTALS_HEIGHT = 42;
 export const HEADER_HEIGHT = 32;
 
 /** ブラウザーの表示の外に、これだけ余分に描く。 */

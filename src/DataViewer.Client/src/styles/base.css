@@ -230,3 +230,29 @@ dialog h1 {
 .table-scroll {
   overflow-x: auto;
 }
+
+.field-hint {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  word-break: auto-phrase;
+}
+
+.field-error {
+  margin-top: 3px;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.field-error::before {
+  display: inline-block;
+  width: 16px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--red);
+  color: var(--paper);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  content: '!' / 'エラー';
+}

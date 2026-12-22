@@ -3,7 +3,7 @@ import { apiSend } from '../../../api/client';
 import { Field } from '../../../ui/Field';
 import { Loaded } from '../../../ui/Loaded';
 import { useAdminQuery, type Item } from '../shared/api';
-import { emptyGroup } from '../shared/FilterBuilder';
+import { emptyGroup } from '../../../ui/filter/types';
 import { EmptyItems, ItemList } from '../shared/ItemList';
 import { SettingsForm } from '../shared/SettingsForm';
 import { useRemove } from '../shared/useRemove';
