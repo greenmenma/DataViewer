@@ -49,6 +49,7 @@ public sealed record FilterGroup(FilterOp Op, IReadOnlyList<FilterNode> Items) :
 {
     public IReadOnlyList<FilterNode> Items { get; } = Items.WithoutNulls();
 
+    [JsonIgnore]
     public override bool IsEmpty => Items.All(x => x.IsEmpty);
 }
 
@@ -58,5 +59,6 @@ public sealed record FilterCondition(string Column, FilterOperator Operator, IRe
 
     public IReadOnlyList<string> Values { get; } = Values.WithoutNulls();
 
+    [JsonIgnore]
     public override bool IsEmpty => false;
 }
