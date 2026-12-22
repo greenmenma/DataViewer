@@ -12,7 +12,7 @@ namespace DataViewer.Database.Tests;
 public sealed class SqlServerFixture : DatabaseFixture
 {
     public override string SlowSql
-        => "SELECT COUNT_BIG(*) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c";
+        => "SELECT MAX(CHECKSUM(a.name, b.name, c.name)) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c";
 
     protected override string TextType => "NVARCHAR(100)";
 

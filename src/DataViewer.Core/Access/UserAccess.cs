@@ -129,11 +129,7 @@ public sealed class UserAccess
             yield return (resource.Key, "この検索画面");
         }
 
-        yield return (new Resource(resource.Type, Resource.All).Key, resource.Type switch
-        {
-            ResourceType.Menu => "「すべてのメニュー」",
-            ResourceType.Screen => "「すべての検索画面」",
-            _ => "「設定画面の利用」",
-        });
+        var all = resource with { Id = Resource.All };
+        yield return (all.Key, ConfigUsage.LabelOf(_snapshot, all));
     }
 }

@@ -1,3 +1,4 @@
+using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
 using DataViewer.Infrastructure.External;
@@ -67,6 +68,12 @@ public static class ConnectionsApi
 
         group.MapDelete("/{id}", async (string id, int version, IConfigStore store, ICurrentUser user, CancellationToken ct) =>
         {
+            var users = ConfigUsage.OfConnection(await store.GetSnapshotAsync(ct), id);
+            if (users.Count > 0)
+            {
+                return ApiProblems.InUse(users);
+            }
+
             await store.ApplyAsync([new DeleteConfig(ConfigType.Connection, id, version)], user.UserId, ct);
             return Results.NoContent();
         });

@@ -1,0 +1,52 @@
+using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Identity;
+using DataViewer.Server.Access;
+using DataViewer.Server.Authentication;
+
+namespace DataViewer.Server.Api.Admin;
+
+/// <summary>保存すると、保存した本人が設定画面に入れなくなる。</summary>
+public sealed class SelfLockoutException(string reason)
+    : Exception($"保存すると、あなたは設定画面に入れなくなります。理由：{reason}");
+
+/// <summary>権限に関わる設定を、自分を締め出さないか確かめてから保存する。</summary>
+public sealed class ConfigWriter(
+    IConfigStore store,
+    IUserAccessService access,
+    ICurrentUser user,
+    BootstrapAdministrators administrators,
+    AuthenticationSettings authentication,
+    IEnumerable<IConfigValidator> validators)
+{
+    /// <param name="confirmed">入れなくなることを、本人が確認した。</param>
+    /// <exception cref="SelfLockoutException">確認が必要。</exception>
+    public async Task<ConfigSnapshot> ApplyAsync(IReadOnlyList<ConfigChange> changes, bool confirmed, CancellationToken ct)
+    {
+        if (!confirmed && !administrators.Contains(user.UserId))
+        {
+            var after = (await store.GetSnapshotAsync(ct)).With(changes);
+            // 誤りのある設定では、締め出しより先に誤りを知らせる
+            var errors = validators.SelectMany(x => x.Validate(after)).ToList();
+            if (errors.Count > 0)
+            {
+                throw new ConfigValidationException(errors);
+            }
+
+            var decision = (await access.EvaluateFreshAsync(user.UserId, after, ct)).Administrator;
+            if (!decision.IsAllowed)
+            {
+                throw new SelfLockoutException(decision.Reason);
+            }
+        }
+
+        return await store.ApplyAsync(changes, user.UserId, ct);
+    }
+
+    /// <summary>入力されたユーザー ID を、ログイン時と同じ規則で変換する。</summary>
+    public string NormalizeUserId(string? userId)
+        => string.IsNullOrWhiteSpace(userId) ? "" : UserIdNormalizer.Normalize(userId.Trim(), authentication.UserIdRule);
+
+    public Subject Normalize(Subject subject)
+        => subject is { Type: SubjectType.User } ? subject with { Id = NormalizeUserId(subject.Id) } : subject;
+}

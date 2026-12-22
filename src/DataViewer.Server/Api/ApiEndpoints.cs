@@ -1,6 +1,5 @@
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
-using DataViewer.Server.Access;
 using DataViewer.Server.Api.Admin;
 
 namespace DataViewer.Server.Api;
@@ -15,10 +14,8 @@ public static class ApiEndpoints
         PagesApi.Map(api);
         IconsApi.Map(api);
 
-        var admin = api.MapGroup("/admin").AddEndpointFilter(async (context, next) =>
-            context.HttpContext.GetUserAccess().Administrator.IsAllowed
-                ? await next(context)
-                : ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AdminRequired));
+        // 管理者かどうかは AccessGate で確かめている
+        var admin = api.MapGroup("/admin");
         admin.AddEndpointFilter(async (context, next) =>
         {
             try
@@ -29,6 +26,10 @@ public static class ApiEndpoints
             {
                 return ApiProblems.Create(StatusCodes.Status409Conflict, ApiProblems.SettingsConflict, ex.Message);
             }
+            catch (SelfLockoutException ex)
+            {
+                return ApiProblems.Create(StatusCodes.Status409Conflict, ApiProblems.SelfLockout, ex.Message);
+            }
             catch (ConfigValidationException ex)
             {
                 return ApiProblems.Validation(ex.Errors);
@@ -37,6 +38,10 @@ public static class ApiEndpoints
         SystemSettingsApi.Map(admin);
         ConnectionsApi.Map(admin);
         MenusApi.Map(admin);
+        UserSourceApi.Map(admin);
+        GroupsApi.Map(admin);
+        PermissionsApi.Map(admin);
+        HistoryApi.Map(admin);
         IconsApi.MapAdmin(admin);
 
         // 存在しない API に、画面の HTML を返さないようにする

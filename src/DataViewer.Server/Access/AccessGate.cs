@@ -3,7 +3,7 @@ using DataViewer.Server.Authentication;
 
 namespace DataViewer.Server.Access;
 
-/// <summary>システムの利用を許可されていない人からの API 呼び出しを、処理の手前で断る。</summary>
+/// <summary>システムや設定画面の利用を許可されていない人からの API 呼び出しを、処理の手前で断る。</summary>
 public sealed class AccessGate(RequestDelegate next, AccessLogger logger)
 {
     public async Task InvokeAsync(HttpContext context, ICurrentUser user, IUserAccessService service)
@@ -23,6 +23,13 @@ public sealed class AccessGate(RequestDelegate next, AccessLogger logger)
         {
             await logger.DeniedAsync(userId, context.Request.Path, ApiProblems.AccessDenied);
             await ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AccessDenied).ExecuteAsync(context);
+            return;
+        }
+
+        if (context.Request.Path.StartsWithSegments("/api/admin") && !access.Administrator.IsAllowed)
+        {
+            await logger.DeniedAsync(userId, context.Request.Path, ApiProblems.AdminRequired);
+            await ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AdminRequired).ExecuteAsync(context);
             return;
         }
 

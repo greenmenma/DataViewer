@@ -12,6 +12,7 @@ public static class ApiProblems
     public const string PageNotFound = "page_not_found";
     public const string PermissionDenied = "permission_denied";
     public const string NotFoundCode = "not_found";
+    public const string SelfLockout = "self_lockout";
     public const string SettingsConflict = "settings_conflict";
     public const string ValidationFailed = "validation_failed";
 

@@ -14,7 +14,10 @@ public sealed record UserSourceConfig(IReadOnlyList<UserSourceItem> Items)
 }
 
 /// <param name="Mapping">SQL の列名と、属性名の対応。</param>
-public sealed record UserSourceItem(string ConnectionId, string Sql, IReadOnlyDictionary<string, string> Mapping);
+public sealed record UserSourceItem(string ConnectionId, string Sql, IReadOnlyDictionary<string, string> Mapping)
+{
+    public IReadOnlyDictionary<string, string> Mapping { get; } = Mapping ?? new Dictionary<string, string>();
+}
 
 /// <param name="IsComplete">false なら、取得に失敗した属性がある。</param>
 public sealed record UserProfile(

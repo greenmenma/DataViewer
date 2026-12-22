@@ -6,6 +6,7 @@ using DataViewer.Core.Queries;
 using DataViewer.Infrastructure.External;
 using DataViewer.Server.Access;
 using DataViewer.Server.Api;
+using DataViewer.Server.Api.Admin;
 using DataViewer.Server.Authentication;
 using DataViewer.Server.Hosting;
 
@@ -19,6 +20,9 @@ builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
 builder.Services.AddSingleton<AccessLogger>();
 builder.Services.AddSingleton<IConfigValidator, GroupValidator>();
 builder.Services.AddSingleton<IConfigValidator, MenuValidator>();
+builder.Services.AddSingleton<IConfigValidator, UserSourceValidator>();
+builder.Services.AddSingleton<IConfigValidator, PermissionValidator>();
+builder.Services.AddScoped<ConfigWriter>();
 builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
