@@ -74,10 +74,11 @@ public static class HistoryApi
                 ? RestoreConnection(entry, snapshot)
                 : Parse(entry.Json);
             // 権限に関わらない設定なら、締め出しの検査は不要
-            var affectsAccess = type is not (ConfigType.AppSetting or ConfigType.Menu);
+            var affectsAccess = type is not (ConfigType.AppSetting or ConfigType.Menu or ConfigType.Screen);
             var changes = new List<ConfigChange> { new SaveConfig(type, entry.EntityId, value, body.Version) };
-            var permissions = type == ConfigType.Menu && snapshot.Find<MenuConfig>(type, entry.EntityId) is null
-                ? await FindDeletedPermissionsAsync(db, entry.EntityId, ct)
+            var permissions = ResourceDeletion.ResourceOf(type, entry.EntityId) is { } resource
+                && !snapshot.Documents.Any(x => x.Type == type && x.Id == entry.EntityId)
+                ? await FindDeletedPermissionsAsync(db, type, resource, ct)
                 : null;
             if (permissions is not null)
             {
@@ -91,8 +92,8 @@ public static class HistoryApi
             }
             catch (ConfigValidationException ex) when (permissions is not null && ex.Errors.Any(x => x.Field == "entries"))
             {
-                // 権限なしでメニューだけを戻すと、見せたくない人に見えてしまう
-                throw new ConfigValidationException([new("", "一緒に削除した権限に、今は存在しないグループが含まれているため、元に戻せません。メニューを新しく追加してください。")]);
+                // 権限なしで本体だけを戻すと、見せたくない人に見えてしまう
+                throw new ConfigValidationException([new("", "一緒に削除した権限に、今は存在しないグループが含まれているため、元に戻せません。新しく追加してください。")]);
             }
 
             return Results.Ok(new { version = after.Documents.Single(x => x.Type == type && x.Id == entry.EntityId).Version });
@@ -111,13 +112,14 @@ public static class HistoryApi
         });
     }
 
-    /// <summary>メニューの削除と同時に消した権限。先に消していたものは含めない。</summary>
-    private static async Task<ConfigHistoryEntity?> FindDeletedPermissionsAsync(AppDbContext db, string menuId, CancellationToken ct)
+    /// <summary>メニューや検索画面の削除と同時に消した権限。先に消していたものは含めない。</summary>
+    private static async Task<ConfigHistoryEntity?> FindDeletedPermissionsAsync(
+        AppDbContext db, ConfigType owner, Resource resource, CancellationToken ct)
     {
-        var menu = await LatestAsync(ConfigType.Menu, menuId);
-        var permissions = await LatestAsync(ConfigType.Permissions, new Resource(ResourceType.Menu, menuId).Key);
+        var deleted = await LatestAsync(owner, resource.Id);
+        var permissions = await LatestAsync(ConfigType.Permissions, resource.Key);
         // 1 回の保存に含まれる変更には、同じ日時を記録している
-        return permissions?.Action == "Delete" && permissions.ChangedAt == menu?.ChangedAt ? permissions : null;
+        return permissions?.Action == "Delete" && permissions.ChangedAt == deleted?.ChangedAt ? permissions : null;
 
         Task<ConfigHistoryEntity?> LatestAsync(ConfigType type, string id)
             => db.ConfigHistories.AsNoTracking()

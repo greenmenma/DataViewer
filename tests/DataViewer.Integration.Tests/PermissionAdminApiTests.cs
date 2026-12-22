@@ -3,6 +3,7 @@ using System.Text.Json;
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Menus;
+using DataViewer.Core.Screens;
 using DataViewer.Core.Queries;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -384,6 +385,28 @@ public sealed class PermissionAdminApiTests : IDisposable
         var entry = Assert.Single((await Store.GetSnapshotAsync(Ct))
             .Find<PermissionsConfig>(ConfigType.Permissions, "Menu:board")!.Value.Entries);
         Assert.Equal((Me, Effect.Deny), (entry.Subject, entry.Effect));
+    }
+
+    [Fact]
+    public async Task 削除した検索画面を復元すると一緒に消した権限も戻る()
+    {
+        await StartAsync("U1",
+            new SaveConfig(ConfigType.Connection, "c1",
+                new ConnectionConfig("基幹", DatabaseProvider.Oracle, "db", null, "X", false, false, new("u", "p"), null), 0),
+            new SaveConfig(ConfigType.Screen, "s1",
+                new ScreenConfig("受注", "/orders", "c1", new(SourceMode.Table, Table: "T"), [new("ID", "番号", ColumnType.Number)]), 0),
+            new SaveConfig(ConfigType.Permissions, "Screen:s1", DenyMe, 0));
+        var before = await Store.GetSnapshotAsync(Ct);
+        await SaveAsync([.. ResourceDeletion.Changes(before, new(ResourceType.Screen, "s1"), 1)]);
+        Assert.Null((await Store.GetSnapshotAsync(Ct)).Find<PermissionsConfig>(ConfigType.Permissions, "Screen:s1"));
+
+        var response = await PostAsync(
+            $"/history/{(await LatestHistoryAsync("screen")).GetProperty("id").GetString()}/restore", new { version = 0 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var after = await Store.GetSnapshotAsync(Ct);
+        Assert.Equal("受注", after.Find<ScreenConfig>(ConfigType.Screen, "s1")!.Value.Name);
+        Assert.Single(after.Find<PermissionsConfig>(ConfigType.Permissions, "Screen:s1")!.Value.Entries);
     }
 
     [Fact]

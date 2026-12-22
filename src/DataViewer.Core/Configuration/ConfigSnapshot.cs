@@ -14,6 +14,7 @@ public enum ConfigType
     Group,
     AccessRules,
     Permissions,
+    Screen,
 }
 
 /// <summary>保存されている形のままの設定 1 件。</summary>

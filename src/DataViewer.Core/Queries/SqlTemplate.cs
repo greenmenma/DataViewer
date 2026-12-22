@@ -11,6 +11,19 @@ public sealed class MissingParameterException(string name) : SqlTemplateExceptio
     public string Name { get; } = name;
 }
 
+/// <summary>管理者が書く SQL の種類。</summary>
+public enum SqlPart
+{
+    /// <summary>SELECT 文の全体。</summary>
+    Query,
+
+    /// <summary>WHERE に入れる条件や、列の式。</summary>
+    Condition,
+
+    /// <summary>WITH 句から、先頭の WITH を除いた部分。</summary>
+    With,
+}
+
 /// <summary>
 /// 管理者が書いた SELECT 文。<c>:userId</c> の形のパラメーターを、DB ごとの書き方に変換する。
 /// 1 文かどうかの検査は誤りを防ぐためのもので、実際の防御は参照専用の DB アカウントで行う。
@@ -31,24 +44,44 @@ public sealed class SqlTemplate
         "PRINT", "RAISERROR", "WRITETEXT", "UPDATETEXT",
     };
 
-    private readonly List<(string Text, bool IsParameter)> _parts;
+    /// <summary>検索条件を入れる位置の目印。</summary>
+    public const string FilterMarker = "{{filter}}";
 
-    private SqlTemplate(List<(string Text, bool IsParameter)> parts)
+    private readonly List<(string Text, PieceKind Kind)> _parts;
+
+    private SqlTemplate(List<(string Text, PieceKind Kind)> parts, bool startsWithClause)
     {
         _parts = parts;
-        ParameterNames = parts.Where(x => x.IsParameter).Select(x => x.Text)
+        StartsWithClause = startsWithClause;
+        HasFilterMarker = parts.Any(x => x.Kind == PieceKind.Filter);
+        ParameterNames = parts.Where(x => x.Kind == PieceKind.Parameter).Select(x => x.Text)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
+
+    private enum PieceKind
+    {
+        Text,
+        Parameter,
+        Filter,
+    }
+
+    public bool HasFilterMarker { get; }
+
+    /// <summary>WITH で始まる。</summary>
+    public bool StartsWithClause { get; }
 
     /// <summary>使っているパラメーターの名前（先頭の「:」は含まない）。</summary>
     public IReadOnlySet<string> ParameterNames { get; }
 
     /// <exception cref="SqlTemplateException">SELECT 1 文ではない。</exception>
-    public static SqlTemplate Parse(string sql, DatabaseProvider provider)
+    public static SqlTemplate Parse(string sql, DatabaseProvider provider) => Parse(sql, provider, SqlPart.Query);
+
+    /// <exception cref="SqlTemplateException">種類に合わない。</exception>
+    public static SqlTemplate Parse(string sql, DatabaseProvider provider, SqlPart part)
     {
         // 文字列やコメントの中を空白に置き換えたもの。位置は元の SQL と一致する
         var masked = new StringBuilder(sql.Length);
-        var parameters = new List<(int Start, int Length)>();
+        var pieces = new List<(int Start, int Length, PieceKind Kind)>();
         var i = 0;
         while (i < sql.Length)
         {
@@ -66,9 +99,15 @@ public sealed class SqlTemplate
             else if (sql[i] == ':' && i + 1 < sql.Length && IsNameStart(sql[i + 1]))
             {
                 end = NameEnd(sql, i + 1);
-                parameters.Add((i, end - i));
+                pieces.Add((i, end - i, PieceKind.Parameter));
                 masked.Append('?', end - i);
                 i = end;
+            }
+            else if (string.CompareOrdinal(sql, i, FilterMarker, 0, FilterMarker.Length) == 0)
+            {
+                pieces.Add((i, FilterMarker.Length, PieceKind.Filter));
+                masked.Append('?', FilterMarker.Length);
+                i += FilterMarker.Length;
             }
             else
             {
@@ -88,24 +127,30 @@ public sealed class SqlTemplate
             length = sql.Length;
         }
 
-        Validate(code[..length], sql, provider);
+        var firstWord = Validate(code[..length], sql, provider, part);
 
-        var parts = new List<(string, bool)>();
+        var parts = new List<(string, PieceKind)>();
         var position = sql.Length - sql.AsSpan().TrimStart().Length;
-        foreach (var (start, size) in parameters)
+        foreach (var (start, size, kind) in pieces)
         {
-            parts.Add((sql[position..start], false));
-            parts.Add((sql.Substring(start + 1, size - 1), true));
+            parts.Add((sql[position..start], PieceKind.Text));
+            parts.Add((sql.Substring(start + 1, size - 1), kind));
             position = start + size;
         }
 
-        parts.Add((sql[position..length].TrimEnd(), false));
-        return new SqlTemplate(parts);
+        parts.Add((sql[position..length].TrimEnd(), PieceKind.Text));
+        return new SqlTemplate(parts, firstWord?.Equals("WITH", StringComparison.OrdinalIgnoreCase) == true);
     }
 
     /// <param name="parameterMarker">パラメーターの名前から、DB ごとの書き方を作る。</param>
-    public string Render(Func<string, string> parameterMarker)
-        => string.Concat(_parts.Select(x => x.IsParameter ? parameterMarker(x.Text) : x.Text));
+    /// <param name="filterSql">目印の位置に入れる条件。</param>
+    public string Render(Func<string, string> parameterMarker, string filterSql = "1 = 1")
+        => string.Concat(_parts.Select(x => x.Kind switch
+        {
+            PieceKind.Parameter => parameterMarker(x.Text),
+            PieceKind.Filter => filterSql,
+            _ => x.Text,
+        }));
 
     /// <exception cref="MissingParameterException">値のないパラメーターを使っている。</exception>
     public void EnsureParameters(IReadOnlyDictionary<string, object?> parameters)
@@ -117,14 +162,22 @@ public sealed class SqlTemplate
     }
 
     /// <param name="code">文字列とコメントを空白にしたもの。</param>
-    private static void Validate(string code, string sql, DatabaseProvider provider)
+    /// <returns>最初の単語。</returns>
+    private static string? Validate(string code, string sql, DatabaseProvider provider, SqlPart part)
     {
         if (code.Contains(';'))
         {
-            throw new SqlTemplateException("SQL は 1 文だけにしてください。");
+            throw new SqlTemplateException(part == SqlPart.Query ? "SQL は 1 文だけにしてください。" : "「;」は使えません。");
         }
 
-        var isFirst = true;
+        // 括弧で囲んだ中に入れるため、途中で閉じると外側の条件が効かなくなる
+        var depth = 0;
+        if (code.Any(c => (depth += c switch { '(' => 1, ')' => -1, _ => 0 }) < 0) || depth != 0)
+        {
+            throw new SqlTemplateException("括弧の数が合っていません。");
+        }
+
+        string? firstWord = null;
         var afterNumber = -1;
         for (var i = 0; i < code.Length;)
         {
@@ -143,13 +196,21 @@ public sealed class SqlTemplate
 
             var end = NameEnd(code, i);
             var word = code[i..end];
-            if (isFirst && !word.Equals("SELECT", StringComparison.OrdinalIgnoreCase)
-                && !word.Equals("WITH", StringComparison.OrdinalIgnoreCase))
+            if (firstWord is null)
             {
-                throw new SqlTemplateException("SELECT または WITH で始まる SQL を入力してください。");
+                firstWord = word;
+                var isWith = word.Equals("WITH", StringComparison.OrdinalIgnoreCase);
+                if (part == SqlPart.Query && !isWith && !word.Equals("SELECT", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new SqlTemplateException("SELECT または WITH で始まる SQL を入力してください。");
+                }
+
+                if (part == SqlPart.With && isWith)
+                {
+                    throw new SqlTemplateException("先頭の「WITH」を除いて入力してください。");
+                }
             }
 
-            isFirst = false;
             var isColumn = i > 0 && code[i - 1] == '.' && i != afterNumber && i > 1 && (IsNamePart(sql[i - 2]) || sql[i - 2] is ']' or '"');
             if (!isColumn && (WriteKeywords.Contains(word) || provider == DatabaseProvider.SqlServer && SqlServerKeywords.Contains(word)))
             {
@@ -160,10 +221,12 @@ public sealed class SqlTemplate
             i = end;
         }
 
-        if (isFirst)
+        if (firstWord is null && (part != SqlPart.Condition || string.IsNullOrWhiteSpace(code)))
         {
-            throw new SqlTemplateException("SQL を入力してください。");
+            throw new SqlTemplateException(part == SqlPart.Condition ? "条件を入力してください。" : "SQL を入力してください。");
         }
+
+        return firstWord;
     }
 
     /// <summary>文字列、引用符付きの名前、コメントが始まる位置なら、その終わりを返す。違えば start を返す。</summary>

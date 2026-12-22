@@ -34,6 +34,9 @@ public static class UserAttributes
     public const string Department = "department";
     public const string Today = "today";
 
+    /// <summary>管理者が書く SQL で使えるパラメーター。</summary>
+    public static IReadOnlyList<string> SqlParameters { get; } = [UserId, DisplayName, Department, Today];
+
     /// <summary>グループの条件に使える属性の名前。</summary>
     public static IReadOnlyList<string> NamesOf(UserSourceConfig config)
         => [.. new[] { UserId, DisplayName, Department }

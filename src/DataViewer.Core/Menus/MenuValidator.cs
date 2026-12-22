@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DataViewer.Core.Configuration;
+using DataViewer.Core.Screens;
 
 namespace DataViewer.Core.Menus;
 
@@ -57,6 +58,17 @@ public sealed partial class MenuValidator : IConfigValidator
         if (same is not null)
         {
             yield return new("target", $"「{same.Key}」は、すでに使われている URL です。");
+        }
+
+        var screens = after.All<ScreenConfig>(ConfigType.Screen);
+        if (screens.Values.Select(x => x.Value.Path).FirstOrDefault(x => tree.FindPage(x) is not null) is { } used)
+        {
+            yield return new("target", $"「{used}」は、検索画面が使っている URL です。");
+        }
+
+        if (tree.All.FirstOrDefault(x => x.Value.LinkType == MenuLinkType.Screen && !screens.ContainsKey(x.Value.Target)) is { } broken)
+        {
+            yield return new("target", $"「{broken.Value.Name}」のリンク先の検索画面を選んでください。");
         }
 
         foreach (var node in tree.All.Where(x => x.Value.ParentId is not null))

@@ -79,17 +79,8 @@ public static class MenusApi
                 throw new SettingsConflictException(id);
             }
 
-            var changes = new List<ConfigChange>();
-            foreach (var node in tree.Subtree(target))
-            {
-                changes.Add(new DeleteConfig(ConfigType.Menu, node.Id, node.Version));
-                var key = new Resource(ResourceType.Menu, node.Id).Key;
-                if (snapshot.Find<PermissionsConfig>(ConfigType.Permissions, key) is { } permissions)
-                {
-                    changes.Add(new DeleteConfig(ConfigType.Permissions, key, permissions.Version));
-                }
-            }
-
+            var changes = tree.Subtree(target)
+                .SelectMany(x => ResourceDeletion.Changes(snapshot, new(ResourceType.Menu, x.Id), x.Version)).ToList();
             await store.ApplyAsync(changes, user.UserId, ct);
             return Results.NoContent();
         });

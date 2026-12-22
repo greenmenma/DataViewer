@@ -1,5 +1,6 @@
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Menus;
+using DataViewer.Core.Screens;
 
 namespace DataViewer.Core.Access;
 
@@ -37,7 +38,8 @@ public sealed class PermissionValidator : IConfigValidator
 
     private static bool Exists(Resource resource, ConfigSnapshot after)
         => resource.Id == Resource.All
-            || (resource.Type == ResourceType.Menu && after.Find<MenuConfig>(ConfigType.Menu, resource.Id) is not null);
+            || (resource.Type == ResourceType.Menu && after.Find<MenuConfig>(ConfigType.Menu, resource.Id) is not null)
+            || (resource.Type == ResourceType.Screen && after.Find<ScreenConfig>(ConfigType.Screen, resource.Id) is not null);
 
     private static string? CheckSubjects(
         IEnumerable<Subject> subjects, IEnumerable<(Subject Subject, Right Right)> keys, ConfigSnapshot after)
