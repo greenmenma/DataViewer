@@ -1,0 +1,25 @@
+namespace DataViewer.Core.Queries;
+
+/// <param name="DbType">DB 上の型の名前。</param>
+/// <param name="IsKey">元の表の主キー。withKeyInfo を指定したときだけ分かる。</param>
+public sealed record ScreenResultColumn(string Name, string DbType, bool IsNullable, bool IsKey);
+
+/// <summary>値は、桁落ちを防ぐためすべて文字列にする。日時は「2026-12-01T10:30:00」、真偽は「true」の形。</summary>
+public sealed record ScreenResult(IReadOnlyList<ScreenResultColumn> Columns, IReadOnlyList<IReadOnlyList<string?>> Rows);
+
+/// <summary>制限時間までに終わらなかった。</summary>
+public sealed class QueryTimeoutException(string connectionName)
+    : Exception($"「{connectionName}」への問い合わせが、制限時間内に終わりませんでした。");
+
+/// <summary>SQL を実行できなかった。文言は DB からのもので、管理者だけに見せる。</summary>
+public sealed class QueryFailedException(string message) : Exception(message);
+
+/// <summary>検索画面の問い合わせを実行する。</summary>
+public interface IScreenDatabase
+{
+    /// <exception cref="ExternalDatabaseException">接続できない。</exception>
+    /// <exception cref="QueryTimeoutException">時間切れ。</exception>
+    /// <exception cref="QueryFailedException">SQL の誤り。</exception>
+    Task<ScreenResult> ExecuteAsync(
+        string connectionId, SqlStatement statement, int timeoutSeconds, bool withKeyInfo, CancellationToken ct);
+}

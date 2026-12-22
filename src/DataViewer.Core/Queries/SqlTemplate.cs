@@ -155,7 +155,7 @@ public sealed class SqlTemplate
     /// <exception cref="MissingParameterException">値のないパラメーターを使っている。</exception>
     public void EnsureParameters(IReadOnlyDictionary<string, object?> parameters)
     {
-        if (ParameterNames.FirstOrDefault(x => !parameters.ContainsKey(x)) is { } unknown)
+        if (ParameterNames.FirstOrDefault(x => !parameters.Keys.Contains(x, StringComparer.OrdinalIgnoreCase)) is { } unknown)
         {
             throw new MissingParameterException(unknown);
         }

@@ -1,0 +1,24 @@
+using DataViewer.Core.Queries;
+
+namespace DataViewer.Core.Screens;
+
+/// <summary>1 人分の、見られる列と行。検索の処理はすべてこれを通す。</summary>
+/// <param name="Columns">見られる列だけ。</param>
+/// <param name="RowFilters">見られる行の条件。すべてを満たす行だけを見せる。</param>
+/// <param name="UserParameters">管理者の SQL で使える、本人の情報。</param>
+public sealed record ScreenView(
+    string ScreenId,
+    ScreenConfig Config,
+    DatabaseProvider Provider,
+    IReadOnlyList<ScreenColumn> Columns,
+    IReadOnlyList<string> RowFilters,
+    IReadOnlyDictionary<string, object?> UserParameters)
+{
+    public ScreenColumn? FindColumn(string name) => Columns.FirstOrDefault(x => x.Name == name);
+}
+
+/// <param name="DbType">DB から返ったときの型の名前。</param>
+public sealed record CursorValue(string? Value, string? DbType);
+
+/// <summary>読み終えた最後の行の、並べ替えに使う全列の値。</summary>
+public sealed record CursorPosition(IReadOnlyList<CursorValue> Values);

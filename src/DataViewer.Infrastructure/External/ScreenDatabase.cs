@@ -1,0 +1,104 @@
+using System.Data;
+using System.Data.Common;
+using System.Diagnostics;
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Queries;
+using Microsoft.Extensions.Logging;
+
+namespace DataViewer.Infrastructure.External;
+
+public sealed partial class ScreenDatabase(IConfigStore store, ConnectionSecrets secrets, ILogger<ScreenDatabase> logger) : IScreenDatabase
+{
+    public async Task<ScreenResult> ExecuteAsync(
+        string connectionId, SqlStatement statement, int timeoutSeconds, bool withKeyInfo, CancellationToken ct)
+    {
+        var snapshot = await store.GetSnapshotAsync(ct);
+        var config = ConnectionRunner.Find(snapshot, connectionId);
+        var timeZone = ConnectionRunner.TimeZoneOf(snapshot);
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var result = await ConnectionRunner.RunAsync(
+                secrets, config, config.Read, TimeSpan.FromSeconds(timeoutSeconds),
+                (connection, dialect, token) => ReadAsync(connection, dialect, statement, timeoutSeconds, withKeyInfo, timeZone, token), ct);
+            LogExecuted(config.Name, watch.ElapsedMilliseconds, result.Rows.Count, statement.Text);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            LogCanceled(config.Name, watch.ElapsedMilliseconds, statement.Text);
+            throw;
+        }
+        catch (ConnectionRunner.Failure ex)
+        {
+            LogFailed(config.Name, watch.ElapsedMilliseconds, ex.Message, statement.Text);
+            throw ex switch
+            {
+                { IsConnected: false } => new ExternalDatabaseException($"「{config.Name}」に接続できません。{ex.Message}"),
+                { IsTimeout: true } => new QueryTimeoutException(config.Name),
+                _ => new QueryFailedException(ex.Message),
+            };
+        }
+    }
+
+    private static async Task<ScreenResult> ReadAsync(
+        DbConnection connection, SqlDialect dialect, SqlStatement statement, int timeoutSeconds, bool withKeyInfo,
+        TimeZoneInfo timeZone, CancellationToken ct)
+    {
+        await using var transaction = await dialect.PrepareAsync(connection, timeZone, ct);
+        await using var command = dialect.CreateCommand(connection);
+        command.Transaction = transaction;
+        command.CommandText = statement.Text;
+        // こちらの打ち切りを先に働かせる
+        command.CommandTimeout = timeoutSeconds + 5;
+        dialect.PrepareForText(command);
+        foreach (var value in statement.Parameters)
+        {
+            command.Parameters.Add(dialect.CreateParameter(value, timeZone));
+        }
+
+        // 中止の指示を受け取らないドライバーでも、DB 側の処理を止める
+        await using var registration = ct.Register(() => Cancel(command));
+        await using var reader = await command.ExecuteReaderAsync(withKeyInfo ? CommandBehavior.KeyInfo : CommandBehavior.Default, ct);
+        var schema = withKeyInfo ? await reader.GetColumnSchemaAsync(ct) : null;
+        var columns = Enumerable.Range(0, reader.VisibleFieldCount)
+            .Select(i => new ScreenResultColumn(
+                reader.GetName(i), reader.GetDataTypeName(i), schema?[i].AllowDBNull ?? true, schema?[i].IsKey ?? false))
+            .ToArray();
+        var rows = new List<IReadOnlyList<string?>>();
+        while (await reader.ReadAsync(ct))
+        {
+            var values = new string?[columns.Length];
+            for (var i = 0; i < values.Length; i++)
+            {
+                values[i] = reader.IsDBNull(i) ? null : dialect.ReadText(reader, i, columns[i].DbType, timeZone);
+            }
+
+            rows.Add(values);
+        }
+
+        return new ScreenResult(columns, rows);
+    }
+
+    private static void Cancel(DbCommand command)
+    {
+        try
+        {
+            command.Cancel();
+        }
+        catch (Exception ex) when (ex is DbException or InvalidOperationException)
+        {
+            // すでに終わっている
+        }
+    }
+
+    // 値には個人情報が含まれることがあるため記録しない
+    [LoggerMessage(LogLevel.Information, "検索 {Connection} {Elapsed}ms {Rows}行\n{Sql}")]
+    private partial void LogExecuted(string connection, long elapsed, int rows, string sql);
+
+    [LoggerMessage(LogLevel.Information, "検索の取り消し {Connection} {Elapsed}ms\n{Sql}")]
+    private partial void LogCanceled(string connection, long elapsed, string sql);
+
+    [LoggerMessage(LogLevel.Warning, "検索の失敗 {Connection} {Elapsed}ms {Reason}\n{Sql}")]
+    private partial void LogFailed(string connection, long elapsed, string reason, string sql);
+}

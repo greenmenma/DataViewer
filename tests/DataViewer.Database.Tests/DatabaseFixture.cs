@@ -1,8 +1,10 @@
+using System.Data.Common;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
 using DataViewer.Infrastructure.External;
 using DotNet.Testcontainers.Containers;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DataViewer.Database.Tests;
 
@@ -22,6 +24,9 @@ public abstract class DatabaseFixture : IAsyncLifetime
     /// <summary>応答に 10 秒より長くかかる SQL。</summary>
     public abstract string SlowSql { get; }
 
+    /// <summary>実行中の SlowSql を数える SQL。権限がなくて調べられない DB では null。</summary>
+    public virtual string? RunningSql => null;
+
     /// <summary>関数を通して書き込む、見た目は参照だけの SQL。</summary>
     public virtual string? WriteThroughFunctionSql => null;
 
@@ -31,20 +36,44 @@ public abstract class DatabaseFixture : IAsyncLifetime
 
     protected virtual string TextPrefix => "";
 
-    protected abstract IContainer Build();
+    /// <summary>テストできない理由。できるなら null。</summary>
+    protected virtual string? Check()
+        => Environment.GetEnvironmentVariable("DOCKER_HOST") is null
+            ? "DOCKER_HOST が未設定のため、実物の DB でのテストは未実施です（README を参照）。"
+            : null;
 
-    protected abstract ConnectionConfig Describe(IContainer container);
+    /// <summary>null なら、すでに動いている DB を使う。</summary>
+    protected abstract IContainer? Build();
+
+    protected abstract ConnectionConfig Describe(IContainer? container);
+
+    /// <summary>前回の表が残っている DB で、作り直せるようにする。</summary>
+    protected virtual string[] CleanUpSql => [];
+
+    /// <summary>検索条件のテストで使う表を作る SQL。</summary>
+    protected abstract string FilterCasesTable { get; }
+
+    /// <summary>日時のリテラル。</summary>
+    protected virtual string Timestamp(string value) => $"TIMESTAMP '{value.Replace('T', ' ')}'";
+
+    protected virtual string Date(string value) => $"DATE '{value}'";
+
+    protected virtual string Boolean(bool value) => value ? "1" : "0";
 
     public async ValueTask InitializeAsync()
     {
-        if (Environment.GetEnvironmentVariable("DOCKER_HOST") is null)
+        Unavailable = Check();
+        if (Unavailable is not null)
         {
-            Unavailable = "DOCKER_HOST が未設定のため、実物の DB でのテストは未実施です（README を参照）。";
             return;
         }
 
         _container = Build();
-        await _container.StartAsync();
+        if (_container is not null)
+        {
+            await _container.StartAsync();
+        }
+
         var config = Describe(_container);
         Config = config with { Read = Account(config.Read!.UserName, Password) };
         await CreateTableAsync();
@@ -65,22 +94,53 @@ public abstract class DatabaseFixture : IAsyncLifetime
     public ExternalDatabase CreateDatabase()
         => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", Config, 0).ToDocument(1)])), _secrets);
 
-    private async Task CreateTableAsync()
+    public ScreenDatabase CreateScreenDatabase()
+        => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", Config, 0).ToDocument(1)])), _secrets,
+            NullLogger<ScreenDatabase>.Instance);
+
+    /// <summary>表を作るなど、結果を返さない SQL を実行する。</summary>
+    public async Task ExecuteAsync(params IEnumerable<string> statements)
     {
         await using var connection = SqlDialect.For(Config.Provider).CreateConnection(Config, Config.Read!.UserName, Password);
         await connection.OpenAsync();
-        foreach (var sql in new[]
+        foreach (var sql in statements)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.CommandTimeout = 120;
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private async Task CreateTableAsync()
+    {
+        foreach (var sql in CleanUpSql)
+        {
+            try
+            {
+                await ExecuteAsync(sql);
+            }
+            catch (DbException)
+            {
+                // まだない
+            }
+        }
+
+        await ExecuteAsync(new[]
         {
             $"CREATE TABLE APP_USERS (USER_ID {TextType}, USER_NAME {TextType}, DEPT {TextType})",
             $"INSERT INTO APP_USERS VALUES ('U1', {TextPrefix}'佐藤 健', {TextPrefix}'営業部')",
             $"INSERT INTO APP_USERS VALUES ('U2', {TextPrefix}'髙橋 蓮', NULL)",
             $"INSERT INTO APP_USERS VALUES ('U3', {TextPrefix}'田中 美咲', {TextPrefix}'営業部')",
-        }.Concat(ExtraSql))
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            await command.ExecuteNonQueryAsync();
-        }
+        }.Concat(ExtraSql).Append(FilterCasesTable).Concat(FilterCases.Rows.Select(ToInsert)));
+    }
+
+    private string ToInsert(FilterCaseRow x)
+    {
+        string Text(string? value) => value is null ? "NULL" : $"{TextPrefix}'{value}'";
+        return $"INSERT INTO FILTER_CASES VALUES ({x.Id}, {Text(x.Text)}, {Text(x.Code)}, {x.Number ?? "NULL"}, {x.Big ?? "NULL"}, "
+            + $"{(x.Time is null ? "NULL" : Date(x.Time[..10]))}, {(x.Time is null ? "NULL" : Timestamp(x.Time))}, "
+            + $"{(x.Flag is { } flag ? Boolean(flag) : "NULL")})";
     }
 
     private sealed class FixedStore(ConfigSnapshot snapshot) : IConfigStore

@@ -7,6 +7,9 @@ using Testcontainers.MsSql;
 using Testcontainers.Oracle;
 using Testcontainers.PostgreSql;
 
+// 3 種類の DB を同時に動かすとメモリが足りなくなるため、1 種類ずつ起動して片付ける
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
+
 namespace DataViewer.Database.Tests;
 
 public sealed class SqlServerFixture : DatabaseFixture
@@ -14,9 +17,19 @@ public sealed class SqlServerFixture : DatabaseFixture
     public override string SlowSql
         => "SELECT MAX(CHECKSUM(a.name, b.name, c.name)) FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c";
 
+    public override string? RunningSql
+        => "SELECT COUNT(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE t.text LIKE 'SELECT MAX(CHECKSUM%'";
+
     protected override string TextType => "NVARCHAR(100)";
 
     protected override string TextPrefix => "N";
+
+    protected override string FilterCasesTable
+        => "CREATE TABLE FILTER_CASES (ID decimal(9), T nvarchar(100), C CHAR(10), N decimal(12, 2), BIG decimal(38), D date, TS datetime2, B bit)";
+
+    protected override string Timestamp(string value) => $"'{value}'";
+
+    protected override string Date(string value) => $"'{value}'";
 
     protected override IContainer Build()
         => new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
@@ -24,57 +37,112 @@ public sealed class SqlServerFixture : DatabaseFixture
             .WithCreateParameterModifier(x => x.Platform = "linux/amd64")
             .Build();
 
-    protected override ConnectionConfig Describe(IContainer container)
-        => new("t", DatabaseProvider.SqlServer, container.Hostname, container.GetMappedPublicPort(1433), "master",
+    protected override ConnectionConfig Describe(IContainer? container)
+        => new("t", DatabaseProvider.SqlServer, container!.Hostname, container.GetMappedPublicPort(1433), "master",
             false, true, new("sa", null), null);
 }
 
-public sealed class OracleFixture : DatabaseFixture
+public class OracleFixture : DatabaseFixture
 {
     public override string SlowSql => "SELECT COUNT(*) FROM ALL_OBJECTS a, ALL_OBJECTS b, ALL_OBJECTS c";
 
-    protected override IContainer Build()
+    protected override string FilterCasesTable
+        => "CREATE TABLE FILTER_CASES (ID NUMBER(9), T VARCHAR2(100), C CHAR(10), N NUMBER(12, 2), BIG NUMBER(38), D DATE, TS TIMESTAMP(9), B NUMBER(1))";
+
+    protected override IContainer? Build()
         => new OracleBuilder("gvenzl/oracle-free:23-slim-faststart")
             .WithUsername("app")
             .WithPassword(Password)
             .Build();
 
-    protected override ConnectionConfig Describe(IContainer container)
-        => new("t", DatabaseProvider.Oracle, container.Hostname, container.GetMappedPublicPort(1521), "FREEPDB1",
+    protected override ConnectionConfig Describe(IContainer? container)
+        => new("t", DatabaseProvider.Oracle, container!.Hostname, container.GetMappedPublicPort(1521), "FREEPDB1",
             false, false, new("app", null), null);
+}
+
+/// <summary>
+/// 最も古い対象である 11g。Apple シリコンの Mac では、x86 を再現する別の環境が要るため、起動は手動で行う（README を参照）。
+/// </summary>
+public sealed class Oracle11Fixture : OracleFixture
+{
+    private static readonly string? Target = Environment.GetEnvironmentVariable("ORACLE11G");
+
+    protected override string[] CleanUpSql => ["DROP TABLE APP_USERS", "DROP TABLE FILTER_CASES", "DROP TABLE PAGING_CASES", "DROP TABLE LARGE_CASES"];
+
+    protected override string? Check()
+        => Target is null ? "ORACLE11G（例：localhost:15211/XE）が未設定のため、Oracle 11g でのテストは未実施です。" : null;
+
+    protected override IContainer? Build() => null;
+
+    protected override ConnectionConfig Describe(IContainer? container)
+    {
+        var parts = Target!.Split(':', '/');
+        return new("t", DatabaseProvider.Oracle, parts[0], int.Parse(parts[1]), parts[2], false, false, new("app", null), null);
+    }
 }
 
 public sealed class PostgreSqlFixture : DatabaseFixture
 {
     public override string SlowSql => "SELECT pg_sleep(30)";
 
+    public override string? RunningSql => "SELECT COUNT(*) FROM pg_stat_activity WHERE state = 'active' AND query LIKE 'SELECT pg_sleep%'";
+
     public override string? WriteThroughFunctionSql => "SELECT write_user()";
 
     protected override string[] ExtraSql =>
         ["CREATE FUNCTION write_user() RETURNS int LANGUAGE sql AS $$ INSERT INTO APP_USERS VALUES ('U9', 'x', 'x') RETURNING 1 $$"];
 
+    protected override string FilterCasesTable
+        => "CREATE TABLE FILTER_CASES (ID numeric(9), T varchar(100), C CHAR(10), N numeric(12, 2), BIG numeric(38), D date, TS timestamp, B boolean)";
+
+    protected override string Boolean(bool value) => value ? "TRUE" : "FALSE";
+
     protected override IContainer Build()
         => new PostgreSqlBuilder("postgres:17-alpine").WithUsername("app").WithPassword(Password).Build();
 
-    protected override ConnectionConfig Describe(IContainer container)
-        => new("t", DatabaseProvider.PostgreSql, container.Hostname, container.GetMappedPublicPort(5432), "postgres",
+    protected override ConnectionConfig Describe(IContainer? container)
+        => new("t", DatabaseProvider.PostgreSql, container!.Hostname, container.GetMappedPublicPort(5432), "postgres",
             false, false, new("app", null), null);
 }
 
-[Collection(ExternalDatabaseTests.OneAtATime)]
-public sealed class SqlServerTests(SqlServerFixture fixture) : ExternalDatabaseTests(fixture), IClassFixture<SqlServerFixture>;
+[CollectionDefinition(Name)]
+public sealed class SqlServerDatabase : ICollectionFixture<SqlServerFixture>
+{
+    public const string Name = "SqlServer";
+}
 
-[Collection(ExternalDatabaseTests.OneAtATime)]
-public sealed class OracleTests(OracleFixture fixture) : ExternalDatabaseTests(fixture), IClassFixture<OracleFixture>;
+[CollectionDefinition(Name)]
+public sealed class OracleDatabase : ICollectionFixture<OracleFixture>
+{
+    public const string Name = "Oracle";
+}
 
-[Collection(ExternalDatabaseTests.OneAtATime)]
-public sealed class PostgreSqlTests(PostgreSqlFixture fixture) : ExternalDatabaseTests(fixture), IClassFixture<PostgreSqlFixture>;
+[CollectionDefinition(Name)]
+public sealed class Oracle11Database : ICollectionFixture<Oracle11Fixture>
+{
+    public const string Name = "Oracle11";
+}
+
+[CollectionDefinition(Name)]
+public sealed class PostgreSqlDatabase : ICollectionFixture<PostgreSqlFixture>
+{
+    public const string Name = "PostgreSql";
+}
+
+[Collection(SqlServerDatabase.Name)]
+public sealed class SqlServerTests(SqlServerFixture fixture) : ExternalDatabaseTests(fixture);
+
+[Collection(OracleDatabase.Name)]
+public sealed class OracleTests(OracleFixture fixture) : ExternalDatabaseTests(fixture);
+
+[Collection(Oracle11Database.Name)]
+public sealed class Oracle11Tests(Oracle11Fixture fixture) : ExternalDatabaseTests(fixture);
+
+[Collection(PostgreSqlDatabase.Name)]
+public sealed class PostgreSqlTests(PostgreSqlFixture fixture) : ExternalDatabaseTests(fixture);
 
 public abstract class ExternalDatabaseTests
 {
-    /// <summary>3 種類の DB を同時に動かすとメモリが足りなくなるため、1 種類ずつ起動して片付ける。</summary>
-    public const string OneAtATime = "外部 DB";
-
     private readonly DatabaseFixture _fixture;
 
     protected ExternalDatabaseTests(DatabaseFixture fixture)
