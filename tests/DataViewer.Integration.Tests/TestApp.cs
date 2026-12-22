@@ -19,17 +19,33 @@ public sealed class TestApp(params (string Key, string? Value)[] settings) : Web
 
     /// <summary>指定した人でログイン済みにする。</summary>
     public static TestApp SignedInAs(
-        string userId, string administrator, Action<IServiceCollection>? services = null)
+        string userId,
+        string administrator,
+        Action<IServiceCollection>? services = null,
+        string? pathBase = null)
         => new(
             ("Authentication:Mode", "Development"),
             ("Authentication:DevelopmentUserId", userId),
-            ("Access:BootstrapAdministrators:0", administrator))
+            ("Access:BootstrapAdministrators:0", administrator),
+            // IIS のサブフォルダーに置いた状態を再現する
+            ("Hosting:PathBase", pathBase))
         {
             ReplaceServices = services,
         };
 
+    /// <summary>画面の配信を確かめるための、最小限のファイル。</summary>
+    private string CreateWebRoot()
+    {
+        var root = Path.Combine(_temp.Path, "wwwroot");
+        Directory.CreateDirectory(Path.Combine(root, "assets"));
+        File.WriteAllText(Path.Combine(root, "index.html"), """<html><head><base href="/"></head><body></body></html>""");
+        File.WriteAllText(Path.Combine(root, "assets", "index-abc.js"), "export {};");
+        return root;
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseWebRoot(CreateWebRoot());
         builder.UseSetting("Storage:DataDirectory", _temp.Path);
         foreach (var (key, value) in settings)
         {

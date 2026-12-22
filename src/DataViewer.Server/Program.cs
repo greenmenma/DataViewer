@@ -18,8 +18,15 @@ Csrf.Add(builder.Services);
 
 var app = builder.Build();
 
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+if (app.Environment.IsDevelopment() && app.Configuration["Hosting:PathBase"] is { Length: > 0 } pathBase)
+{
+    // IIS のサブフォルダーに置いた状態を、開発中に再現する
+    app.UsePathBase(pathBase);
+}
+
 app.Use((context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api"))
@@ -29,12 +36,15 @@ app.Use((context, next) =>
 
     return next(context);
 });
+app.UseSpaFiles();
+app.UseRouting();
 app.UseAuthentication();
 app.UseMiddleware<AccessGate>();
 app.UseAuthorization();
 app.UseCsrfCheck();
 
 app.MapApi();
+app.MapSpa();
 
 app.Run();
 

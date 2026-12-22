@@ -1,9 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DataViewer.Integration.Tests;
 
@@ -101,24 +98,12 @@ public class SystemSettingsApiTests
     [Fact]
     public async Task URLの大文字小文字が変わっても保存できる()
     {
-        using var app = TestApp.SignedInAs("U1001", administrator: "U1001",
-            s => s.AddSingleton<IStartupFilter>(new PathBaseFilter("/DataViewer")));
+        using var app = TestApp.SignedInAs("U1001", administrator: "U1001", pathBase: "/DataViewer");
         var client = app.CreateClient();
 
         var response = await client.PutWithTokenAsync(
             "/DataViewer" + Path, Body("変更後"), sessionPath: "/dataviewer/api/session");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    /// <summary>IIS のサブフォルダーに置いた状態を再現する。</summary>
-    private sealed class PathBaseFilter(string pathBase) : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
-            => app =>
-            {
-                app.UsePathBase(pathBase);
-                next(app);
-            };
     }
 }
