@@ -32,8 +32,8 @@ export function Layout({ screenName, crumbs, children }: LayoutProps) {
       </header>
       <nav className="crumbs" aria-label="現在の場所">
         <ol>
-          {crumbs.map(({ label, to }) => (
-            <li key={label}>{to ? <Link to={to}>{label}</Link> : <span aria-current="page">{label}</span>}</li>
+          {crumbs.map(({ label, to }, index) => (
+            <li key={index}>{to ? <Link to={to}>{label}</Link> : <span aria-current="page">{label}</span>}</li>
           ))}
         </ol>
       </nav>

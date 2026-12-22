@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { ApiError, apiGet, setCsrfToken } from '../api/client';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { ApiError, apiGet, onAccessChanged, SESSION_PATH, setCsrfToken } from '../api/client';
+import { Loading } from '../ui/Loading';
 import { StatusPage } from './StatusPage';
 
 export interface Session {
@@ -29,7 +30,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['session'],
     queryFn: async ({ signal }) => {
-      const session = await apiGet<Session>('api/session', signal);
+      const session = await apiGet<Session>(SESSION_PATH, signal);
       setCsrfToken(session.csrfToken);
       return session;
     },
@@ -37,6 +38,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     retry: false,
   });
 
+  useEffect(() => {
+    onAccessChanged(() => void refetch());
+    return () => onAccessChanged(() => {});
+  }, [refetch]);
+
+  if (error instanceof ApiError && error.status === 403) {
+    return <StatusPage kind="denied" />;
+  }
   if (data) {
     return <SessionContext value={data}>{children}</SessionContext>;
   }
@@ -46,9 +55,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (!(error instanceof ApiError)) {
     return <StatusPage kind="error" onRetry={() => void refetch()} />;
   }
-  if (error.status === 403) {
-    return <StatusPage kind="denied" />;
-  }
   return (
     <StatusPage
       kind={error.status === 0 ? 'offline' : 'error'}
@@ -56,21 +62,5 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // ログインが切れたときは、画面ごと開き直すとログインへ進む
       onRetry={() => (error.status === 401 ? window.location.reload() : void refetch())}
     />
-  );
-}
-
-const LOADING_DELAY_MS = 300;
-
-/** すぐ終わる読み込みでちらつかないよう、少し待ってから表示する。 */
-function Loading() {
-  const [isVisible, setIsVisible] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setIsVisible(true), LOADING_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <p className="loading" role="status">
-      {isVisible && '読み込み中…'}
-    </p>
   );
 }

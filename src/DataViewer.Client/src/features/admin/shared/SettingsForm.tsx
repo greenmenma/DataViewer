@@ -1,0 +1,61 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { FieldErrorsContext } from '../../../ui/Field';
+import type { VersionedForm } from './useVersionedForm';
+
+interface SettingsFormProps<T> {
+  form: VersionedForm<T>;
+  title: string;
+  /** 保存ボタンの左に置くボタン。 */
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+/** 設定画面の入力欄の枠。見出し、保存ボタン、誤りの表示をそろえる。 */
+export function SettingsForm<T>({ form, title, actions, children }: SettingsFormProps<T>) {
+  const ref = useRef<HTMLFormElement>(null);
+  const [orphans, setOrphans] = useState<string[]>([]);
+  const { errors, isSaving, isDirty, isNew, clearError } = form;
+
+  // 欄が見つからない誤りは、上にまとめて表示する
+  useLayoutEffect(() => {
+    const names = new Set([...ref.current!.querySelectorAll<HTMLElement>('[data-field]')].map((x) => x.dataset.field));
+    setOrphans(Object.entries(errors).filter(([name]) => !names.has(name)).map(([, message]) => message));
+  }, [errors]);
+
+  // 送信した後、最初の誤りへ移動する。入力中に誤りが減ったときは動かさない
+  const [submitCount, setSubmitCount] = useState(0);
+  useEffect(() => {
+    ref.current!.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [submitCount]);
+
+  return (
+    <form
+      ref={ref}
+      className="settings-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.submit().then(() => setSubmitCount((x) => x + 1));
+      }}
+    >
+      <header className="settings-head">
+        <h2>{title}</h2>
+        {isDirty && <span className="settings-dirty">未保存の変更があります</span>}
+        <div className="settings-actions">
+          {actions}
+          <button type="submit" className="btn btn-primary" disabled={isSaving || !(isDirty || isNew)}>
+            {isSaving ? '保存中…' : '保存'}
+          </button>
+        </div>
+      </header>
+      {orphans.length > 0 && (
+        <div className="notice notice-error" role="alert">
+          {orphans.map((message) => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
+      )}
+      <FieldErrorsContext value={{ errors, clear: clearError }}>{children}</FieldErrorsContext>
+    </form>
+  );
+}

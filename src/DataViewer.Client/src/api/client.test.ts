@@ -83,3 +83,36 @@ it('本文のない成功応答を受け取れる', async () => {
 
   await expect(apiSend('DELETE', 'api/x', {})).resolves.toBeUndefined();
 });
+
+it('入力の誤りを欄ごとに取り出す', async () => {
+  const errors = [{ field: 'name', message: '名前を入力してください。' }];
+  fetchMock.mockResolvedValue(Response.json({ code: 'validation_failed', errors }, { status: 400 }));
+
+  await expect(apiSend('PUT', 'api/x', {})).rejects.toMatchObject({ errors });
+});
+
+it('CSRF トークンが古いときは、取り直して一度だけやり直す', async () => {
+  const invalid = () => Response.json({ code: 'csrf_invalid' }, { status: 400 });
+  fetchMock
+    .mockResolvedValueOnce(invalid())
+    .mockResolvedValueOnce(Response.json({ csrfToken: 'token-2' }))
+    .mockResolvedValueOnce(Response.json({ version: 2 }));
+
+  await expect(apiSend('PUT', 'api/x', {})).resolves.toEqual({ version: 2 });
+  expect(lastRequest().headers.get('X-CSRF-TOKEN')).toBe('token-2');
+
+  fetchMock.mockImplementation((url) =>
+    Promise.resolve(String(url).endsWith('session') ? Response.json({ csrfToken: 'token-3' }) : invalid()),
+  );
+  await expect(apiSend('PUT', 'api/x', {})).rejects.toMatchObject({ code: 'csrf_invalid' });
+});
+
+it('ファイルはそのまま送る', async () => {
+  fetchMock.mockResolvedValue(Response.json({ id: 'i' }));
+  const form = new FormData();
+
+  await apiSend('POST', 'api/x', form);
+
+  expect(lastRequest().init?.body).toBe(form);
+  expect(lastRequest().headers.has('Content-Type')).toBe(false);
+});

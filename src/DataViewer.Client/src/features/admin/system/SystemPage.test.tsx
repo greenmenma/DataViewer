@@ -1,0 +1,153 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { closeApp, openApp, problem, session } from '../../../test/fakeApi';
+
+const PATH = '/api/admin/settings/system';
+
+afterEach(closeApp);
+
+/** 版番号を確かめる、実際と同じ動きのサーバー。 */
+function openSystem(put?: (body: { version: number }) => unknown) {
+  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential' }, version: 1 };
+  return {
+    ...openApp('/admin/system', {
+      'GET /api/session': () => ({ ...session, ...stored.value }),
+      [`GET ${PATH}`]: () => stored,
+      [`PUT ${PATH}`]:
+        put ??
+        ((body: typeof stored) => {
+          stored = { value: body.value, version: body.version + 1 };
+          return { version: stored.version };
+        }),
+    }),
+    changeByOther: () => (stored = { value: { ...stored.value, systemName: '別の管理者の名前' }, version: 2 }),
+  };
+}
+
+async function typeName(name: string) {
+  const input = await screen.findByLabelText('システム名');
+  await userEvent.clear(input);
+  await userEvent.type(input, name);
+  return input;
+}
+
+const save = () => userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+it('システム名を保存すると、ヘッダとタイトルがすぐ変わる', async () => {
+  openSystem();
+  await typeName('在庫ビューアー');
+  await save();
+
+  expect(await screen.findByRole('heading', { level: 1, name: '在庫ビューアー - システム' })).toBeVisible();
+  await waitFor(() => expect(document.title).toBe('システム|在庫ビューアー'));
+});
+
+it('保存に成功すると通知し、変更なしの状態に戻る', async () => {
+  openSystem();
+  await screen.findByLabelText('システム名');
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+
+  await typeName('新しい名前');
+  expect(screen.getByText('未保存の変更があります')).toBeVisible();
+  await save();
+
+  expect(await screen.findByText('保存しました')).toBeVisible();
+  expect(screen.queryByText('未保存の変更があります')).toBeNull();
+  expect(screen.getByLabelText('システム名')).toHaveValue('新しい名前');
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+});
+
+it('変更があるときに移動しようとすると確認する', async () => {
+  openSystem();
+  await typeName('途中');
+  await userEvent.click(screen.getByRole('link', { name: 'ホーム' }));
+
+  expect(await screen.findByRole('dialog', { name: '保存していない変更があります' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '編集を続ける' }));
+  expect(screen.getByLabelText('システム名')).toHaveValue('途中');
+
+  await userEvent.click(screen.getByRole('link', { name: 'ホーム' }));
+  await userEvent.click(await screen.findByRole('button', { name: '変更を破棄して移動' }));
+  await waitFor(() => expect(window.location.pathname).toBe('/'));
+});
+
+it('変更がなければ確認せずに移動する', async () => {
+  openSystem();
+  await screen.findByLabelText('システム名');
+  await userEvent.click(screen.getByRole('link', { name: 'ホーム' }));
+
+  await waitFor(() => expect(window.location.pathname).toBe('/'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('ほかの管理者が先に変更していたら、入力を残したまま知らせる', async () => {
+  const app = openSystem(() => problem(409, 'settings_conflict'));
+  await typeName('私の名前');
+  app.changeByOther();
+  await save();
+
+  expect(await screen.findByRole('dialog', { name: 'ほかの管理者が先に変更しました' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '入力を残して閉じる' }));
+  expect(screen.getByLabelText('システム名')).toHaveValue('私の名前');
+
+  await save();
+  await userEvent.click(await screen.findByRole('button', { name: '最新を読み込む' }));
+  await waitFor(() => expect(screen.getByLabelText('システム名')).toHaveValue('別の管理者の名前'));
+});
+
+it('サーバーの入力エラーを該当する欄に表示し、最初の欄へフォーカスする', async () => {
+  openSystem(() =>
+    problem(400, 'validation_failed', '', [
+      { field: 'confidentialText', message: '機密表示の文字を入力してください。' },
+      { field: 'version', message: '欄のない誤りです。' },
+    ]),
+  );
+  await typeName('x');
+  await save();
+
+  const input = await screen.findByLabelText('機密表示の文字');
+  await waitFor(() => expect(input).toHaveFocus());
+  expect(input).toBeInvalid();
+  expect(input).toHaveAccessibleDescription(/機密表示の文字を入力してください。/);
+  // 欄が見つからない誤りも、見落とさないように表示する
+  expect(screen.getByRole('alert')).toHaveTextContent('欄のない誤りです。');
+});
+
+it('ログインが切れても入力を残し、保存し直せる', async () => {
+  let isExpired = true;
+  openSystem((body) => (isExpired ? new Response(null, { status: 401 }) : { version: body.version + 1 }));
+  await typeName('残したい入力');
+  await save();
+
+  expect(await screen.findByRole('dialog', { name: 'ログインの有効期限が切れました' })).toBeVisible();
+  expect(screen.getByRole('link', { name: '別のタブでログインし直す' })).toHaveAttribute('target', '_blank');
+  isExpired = false;
+  await userEvent.click(screen.getByRole('button', { name: 'もう一度保存' }));
+
+  expect(await screen.findByText('保存しました')).toBeVisible();
+});
+
+it('管理者でない人には設定画面を表示しない', async () => {
+  const app = openApp('/admin/system', { 'GET /api/session': () => ({ ...session, isAdministrator: false }) });
+
+  expect(await screen.findByRole('heading', { name: 'この画面を表示する権限がありません' })).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: '設定' })).toBeNull();
+  expect(app.calls).toHaveLength(1);
+});
+
+it('利用許可から外れると、次の操作で利用できない画面になる', async () => {
+  const app = openSystem(() => problem(403, 'system_access_denied'));
+  await typeName('x');
+  app.routes['GET /api/session'] = () => problem(403, 'system_access_denied');
+  await save();
+
+  expect(await screen.findByRole('heading', { name: 'このシステムを利用できません' })).toBeVisible();
+});
+
+it('一度も保存していなくても、変えるまで保存ボタンを押せない', async () => {
+  openApp('/admin/system', {
+    [`GET ${PATH}`]: () => ({ value: { systemName: 'x', showConfidential: true, confidentialText: 'y' }, version: 0 }),
+  });
+  await screen.findByLabelText('システム名');
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+});

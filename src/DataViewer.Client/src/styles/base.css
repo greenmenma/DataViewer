@@ -16,16 +16,21 @@ h2,
 p,
 dl,
 dd,
+ul,
 ol {
   margin: 0;
   padding: 0;
 }
 
+ul,
 ol {
   list-style: none;
 }
 
-button {
+button,
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -40,10 +45,14 @@ a {
 }
 
 .btn {
+  display: inline-block;
   padding: 5px 14px;
-  border: 1px solid #6d8577;
+  border: 1px solid var(--edge);
   border-radius: 4px;
   background: var(--paper);
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -59,4 +68,115 @@ a {
 
 .btn-primary:hover {
   background: var(--green-strong);
+}
+
+.btn-danger {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--paper);
+}
+
+.btn-danger:hover {
+  background: #a00d25;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.input {
+  width: 260px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--paper);
+}
+
+.input-long {
+  width: 460px;
+}
+
+.input-short {
+  width: 100px;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+.input::placeholder {
+  color: var(--muted);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  padding: 3px 0;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+dialog {
+  width: 480px;
+  max-width: calc(100vw - 32px);
+  padding: 20px 24px;
+  border: 0;
+  border-top: 5px solid var(--deep);
+  border-radius: 4px;
+  color: var(--ink);
+  box-shadow: 0 14px 50px #0006;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: #16291f80;
+}
+
+dialog h1 {
+  margin-bottom: 8px;
+  font-size: 17px;
+  word-break: auto-phrase;
+}
+
+.dialog-body {
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 48px;
+  left: 50%;
+  z-index: 10;
+  translate: -50% 0;
+}
+
+.toast p {
+  padding: 9px 22px;
+  border-radius: 4px;
+  background: var(--deep);
+  color: var(--paper);
 }

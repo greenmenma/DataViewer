@@ -13,7 +13,9 @@
     "test": "vitest"
   },
   "dependencies": {
+    "@codemirror/lang-sql": "6.10.0",
     "@tanstack/react-query": "5.108.9",
+    "codemirror": "6.0.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router": "8.5.5"
