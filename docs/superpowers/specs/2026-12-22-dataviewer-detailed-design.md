@@ -39,9 +39,7 @@
 | テーブル | 主な列 | 用途 |
 |---|---|---|
 | `ConfigDocument` | `Type`, `Id` の複合 PK, `Json`, `Version` | 設定全般。種類は下の表のとおり |
-| `SearchScreen` | `Id` PK, `Name`, `ConnectionId` FK, `DefinitionJson`, `Version` | 検索画面の定義 |
 | `IconAsset` | `Id` PK, `Name`, `ContentType`, `Data` | 登録したアイコン（256KB まで） |
-| `ScreenRestriction` | `Id` PK, `ScreenId` FK, `GroupId` FK, `HiddenColumnsJson`, `ReadOnlyColumnsJson`, `RowFilterSql` | 列と行の制限 |
 | `UserView` | `Id` PK, `UserId`, `ScreenId`, `Kind`（条件、表示設定、今の表示設定）, `Name`, `Json`。`UserId, ScreenId, Kind, Name` UQ | 利用者が保存した条件と、一覧の表示設定 |
 | `ConfigHistory` | `Id` PK, `EntityType`, `EntityId`, `Version`, `Json`, `ChangedBy`, `ChangedAt` | 設定の履歴。秘密の値は含めない |
 | `DataChangeLog` | `Id` PK, `OperationId`, `UserId`, `ScreenId`, `RowKeyJson`, `Action`, `ChangesJson`, `Result`, `At` | 外部 DB への更新記録 |
@@ -53,11 +51,12 @@
 |---|---|
 | `AppSetting` | システムと認証の設定 |
 | `Connection` | 外部 DB 接続。パスワードは暗号化 |
+| `Screen` | 検索画面の定義と、グループごとの列と行の制限（3.1）。画面と制限の片方だけが古い版に戻らないよう、1 文書にまとめる |
 | `Menu` | メニュー 1 項目。親、並び順、名前、色、アイコン、URL |
 | `UserSource` | ユーザー属性の取得元。1 件だけ |
 | `Group` | グループと、所属の決め方 |
 | `AccessRules` | システムの利用許可・拒否。1 件だけ |
-| `Permissions` | 対象（`Menu:{id}`、`Menu:*`、`Screen:*`、`Admin:*`）ごとの権限 |
+| `Permissions` | 対象（`Menu:{id}`、`Menu:*`、`Screen:{id}`、`Screen:*`、`Admin:*`）ごとの権限 |
 
 - WAL モードを使い、書き込み待ちは 5 秒までとする。
 - `Version` が画面を開いたときと違う場合は、設定の保存を拒否し、他の管理者が変更したことを知らせる。
@@ -65,44 +64,46 @@
 
 ## 3. 設定の形式
 
-### 3.1 検索画面 `DefinitionJson`
+### 3.1 検索画面（`ConfigDocument` の `Screen`）
 
 ```json
 {
   "schemaVersion": 1,
+  "name": "受注一覧",
+  "path": "/sales/orders",
+  "connectionId": "01a29e21-…",
   "source": {
     "mode": "sql",
+    "schema": null, "table": null,
     "withClause": "",
     "sql": "SELECT o.ORDER_NO, o.CUSTOMER, o.ORDER_DATE, o.AMOUNT FROM ORDERS o",
-    "timeoutSeconds": 30
+    "timeoutSeconds": 30,
+    "keyColumns": ["ORDER_NO"]
   },
   "columns": [
     {
-      "name": "ORDER_DATE", "label": "受注日", "type": "date", "format": "yyyy/MM/dd",
+      "name": "ORDER_DATE", "label": "受注日", "type": "date", "dbType": "DATE", "format": "yyyy/MM/dd",
       "width": 110, "visible": true, "pinned": false,
       "filterable": true, "sortable": true, "filterExpression": null,
-      "editable": true, "validation": { "required": true },
       "options": null, "aggregate": null
     }
   ],
   "initialSort": [{ "column": "ORDER_NO", "direction": "desc" }],
-  "paging": { "mode": "infinite", "blockSize": 200, "pageSize": 100 },
-  "totals": { "enabled": true },
-  "edit": {
-    "enabled": true, "allowInsert": true, "allowDelete": false,
-    "mode": "auto", "table": null, "keyColumns": [], "versionColumn": null,
-    "insertSql": null, "updateSql": null, "deleteSql": null,
-    "logValues": true
-  },
-  "gantt": {
-    "enabled": false, "unit": "day",
-    "bars": [{ "start": "START_DATE", "end": "END_DATE", "label": "TASK", "color": "#2F7D5B", "colorRules": [] }],
-    "milestones": [{ "date": "DUE_DATE", "shape": "diamond", "color": "#B45F06" }]
-  }
+  "paging": { "mode": "infinite", "pageSize": 100 },
+  "showTotals": true,
+  "restrictions": [
+    { "groupId": "…", "hiddenColumns": ["AMOUNT"], "readOnlyColumns": [], "rowFilterSql": "DEPT_NAME = :department" }
+  ]
 }
 ```
 
-`type` は `text` / `number` / `date` / `datetime` / `boolean`。`mode` は `table` / `sql`、`edit.mode` は `auto` / `table` / `sql`、`paging.mode` は `infinite` / `page`。
+- `type` は `text` / `number` / `date` / `dateTime` / `boolean`。`mode` は `table` / `sql`、`paging.mode` は `infinite` / `page`。
+- `path` は検索画面の URL。メニューからは画面の ID でリンクするため、同じ画面を複数のメニューに置いても URL は 1 つになる。
+- `keyColumns` は行を一意にする列。編集しない画面でも、続きの行を取るときの行の抜けと重複を防ぐために使う。
+- `dbType` は試し実行と保存時の確認で得た DB の型。画面には返さない。
+- `options` は `{ "items": [{ "value": "1", "label": "東京" }], "sql": null }` の形。`sql` があれば、選択肢を DB から取る。
+- `readOnlyColumns` は段階 4 から効く。
+- 段階 4 で `edit`、段階 5 で `gantt` を加える。省略されても読めるよう、新しい項目には既定値を持たせる。
 
 ### 3.2 検索条件 `FilterJson`
 
@@ -126,7 +127,11 @@
 | 数値・日付 | `gte` `lte` `gt` `lt` `between` |
 | 日付のみ | `today` `thisWeek` `thisMonth` `lastDays` `nextDays` |
 
-上限は、深さ 5、条件 100 個、`in` の値 500 個。空のグループは無視する。週の始まりは月曜日とし、日付の計算はサーバーのタイムゾーン設定（既定 Asia/Tokyo）で行う。
+上限は、深さ 5、条件 100 個、`in` の値 500 個、値の合計 2,000 個。空のグループは無視する。週の始まりは月曜日とし、日付の計算は設定画面「システム」の「地域」（`SystemSettings.TimeZone`、既定 `Asia/Tokyo`）で行う。
+
+- 日時の比較は、入力の細かさに合わせた範囲とする。「10:30 と等しい」は 10:30:00 以上 10:31:00 未満。
+- 文字の「空」には空文字も含める（Oracle は空文字と NULL を区別しないため、3 種類の DB で結果を揃える）。
+- 大文字と小文字の区別は、接続先の DB の設定に従う。SQL Server（通常は区別しない）と Oracle・PostgreSQL（区別する）で結果が違うことを、設定画面に書く。
 
 ## 4. API
 
@@ -144,14 +149,16 @@
 | `GET /api/routes/resolve?path=` | URL に対応する画面、パンくず |
 | `GET /api/menus/{id}` | 閲覧できるメニュー項目だけを返す |
 | `GET /api/screens/{id}` | 画面定義。SQL と接続情報は含めない。使える権限を付ける |
-| `POST /api/screens/{id}/rows` | 条件、ソート、位置を渡して行を取得 |
+| `POST /api/screens/{id}/rows` | 条件、ソート、必要な列名、位置を渡して行を取得 |
 | `POST /api/screens/{id}/count` | 件数 |
 | `POST /api/screens/{id}/totals` | 合計 |
 | `POST /api/screens/{id}/changes` | 追加・変更・削除をまとめて保存 |
 | `POST /api/screens/{id}/export` | `xlsx` / `csv` を順次書き出し |
 | `POST /api/screens/{id}/print-jobs` | 印刷内容を作り `jobId` を返す。10 分で消え、作った本人だけが開ける |
 | `GET/POST/PUT/DELETE /api/screens/{id}/filters` | 保存した条件 |
-| `GET/POST/PUT/DELETE /api/screens/{id}/layouts` | 一覧の表示設定 |
+| `GET /api/screens/{id}/options/{column}` | 選択肢を DB から取る列の選択肢 |
+| `GET/POST/PUT/DELETE /api/screens/{id}/layouts` | 名前を付けた一覧の表示設定 |
+| `PUT/DELETE /api/screens/{id}/layouts/current` | 今の表示設定。開き直したときに使う |
 
 ### 4.2 管理者向け
 
@@ -160,7 +167,9 @@
 | メソッドと URL | 内容 |
 |---|---|
 | `POST /connections/test` | 入力中の内容で接続テスト。保存前でもできる |
-| `POST /screens/preview` | 保存前の定義で最大 50 行を試し実行し、列と更新方法の判定を返す |
+| `POST /screens/preview` | 保存前の定義で最大 50 行を試し実行し、列、型、キーの候補、警告を返す。行の制限は使わない |
+| `GET /connections/{id}/tables?search=` | 表とビューの一覧（200 件まで） |
+| `POST /screens`、`PUT /screens/{id}` | 保存の前に定義を 1 回実行して確かめる。SQL の誤りなら保存しない。接続できないか時間切れのときだけ 409 `definition_unchecked` を返し、確認の後に `?unchecked=true` で保存できる |
 | `POST /user-source/preview` | 入力中の内容で、指定ユーザーの属性を取得 |
 | `POST /groups/members/preview` | 入力中の内容で、所属者の確認（最大 200 人） |
 | `POST /permissions/evaluate` | 指定ユーザーの判定結果と理由 |
@@ -175,16 +184,22 @@
 ```json
 // 要求
 { "filter": { }, "sort": [{ "column": "ORDER_NO", "direction": "desc" }],
+  "columns": ["ORDER_NO", "CUSTOMER", "ORDER_DATE", "AMOUNT"],
   "offset": 400, "limit": 200, "after": null }
 // 応答
-{ "rows": [{ "key": ["1001"], "version": null, "values": ["1001", "田中商店", "2026-12-01", "5000"] }],
+{ "rows": [["1001", "田中商店", "2026-12-01", "5000"]],
   "offset": 400, "nextAfter": "…", "hasMore": true }
 ```
 
-- 値は列の並び順の配列で返し、転送量を減らす。
+- 値は、要求の `columns` の順の配列で返す。管理者が列を変えた直後に、値が別の列に表示されるのを防ぐ。見えない列や存在しない列を指定すると 400 を返す。
 - 数値は桁落ちを防ぐため文字列で返す。
-- 続きの行は `after`（最後の行のソート値を署名付きで符号化したもの）で取り、離れた位置へ移ったときだけ `offset` を使う。大きな `offset` は遅くなるため。
+- 1 回に取る行は 1,000 まで（画面は 500 ずつ）。1 行多く取って `hasMore` を決める。
+- 続きの行は `after`（最後の行のソート値と行を一意にする列の値を、本人・画面・条件に結び付けて暗号化したもの）で取り、離れた位置へ移ったときだけ `offset` を使う。大きな `offset` は遅くなるため。見せない列がキーのとき、その値が画面側から読めないよう、署名ではなく暗号化する。
+- 画面の型と DB の型が食い違う並べ替え列や、時差を持つ型では `nextAfter` を返さず、`offset` で続ける。
 - ソート列に NULL を含む場合の並びは、どの DB でも「NULL は最後」に統一する。
+- 応答の `Server-Timing: db;dur=…` に DB の時間を入れる。画面側の処理時間を分けて測るため。
+- 行の `key` と `version` は、使い始める段階 4 で加える。
+- 検索画面の問い合わせは、画面ごとの制限時間（既定 30 秒、1〜300 秒）で打ち切る。画面が要求を取り消したときは、DB 側の問い合わせも止める。
 
 ## 5. SQL の組み立て
 

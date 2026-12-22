@@ -2,7 +2,7 @@
 
 いろいろな DB を検索・編集・出力できる社内向けの Web アプリです。ASP.NET Core と React で作っています。
 
-今は段階 2「設定とメニュー、権限」までできています。管理者が、接続、メニュー、グループ、利用できる人、権限を画面だけで設定できます。データの検索は段階 3 で作ります。
+今は段階 3「検索と一覧」までできています。管理者が、接続、検索画面（SQL と列）、メニュー、グループ、利用できる人、権限、列と行の制限を画面だけで設定でき、利用者は条件を組み立てて 10 万行を超える表も止まらずに見られます。一覧での編集は段階 4、ガントは段階 5、印刷と出力は段階 6 で作ります。
 
 ## 設計書
 
@@ -54,12 +54,43 @@ SQL Server、Oracle、PostgreSQL の実物を使うテストは、`DOCKER_HOST` 
 DOCKER_HOST=unix:///var/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true dotnet test
 ```
 
+数が多いため、DB の種類ごとに分けて実行することもできます（`Oracle` は 23ai、`Oracle11` は 11g、ほかに `SqlServer`、`PostgreSql`）。
+
+```bash
+dotnet test tests/DataViewer.Database.Tests -- --filter-class "*.PostgreSql*"
+```
+
+### Oracle 11g でのテスト
+
+接続先で最も多い 11g R2 は、自動では起動しません。Apple シリコンの Mac では、x86 を再現する環境（colima の `--arch x86_64` など）で `gvenzl/oracle-xe:11-slim-faststart` を起動し、`ORACLE11G` に「ホスト:ポート/サービス名」を指定します。ユーザー `app` とパスワード `Test-Passw0rd-7` を使います。
+
+```bash
+docker run -d --name ora11 -p 15211:1521 -e ORACLE_PASSWORD=Test-Passw0rd-7 -e APP_USER=app -e APP_USER_PASSWORD=Test-Passw0rd-7 gvenzl/oracle-xe:11-slim-faststart
+ORACLE11G=localhost:15211/XE dotnet test tests/DataViewer.Database.Tests
+```
+
+### 画面のテスト
+
 ```bash
 npm test --prefix src/DataViewer.Client -- --run
 ```
 
+### 通しのテスト
+
 ```bash
 npm install --prefix tests/DataViewer.E2E && npm test --prefix tests/DataViewer.E2E
+```
+
+検索画面の通しのテストは、`DOCKER_HOST` を指定したときだけ動き、PostgreSQL のコンテナーに架空の受注 10 万行を作って使います。指定しなければスキップします。
+
+```bash
+DOCKER_HOST=unix:///var/run/docker.sock npm test --prefix tests/DataViewer.E2E
+```
+
+一覧グリッドの性能測定は、ほかのテストと分けて実行します。結果の基準は[段階 3 のプラン](docs/superpowers/plans/2026-12-22-stage3-search-and-grid.md)の「計測の記録」にあります。
+
+```bash
+npm run performance --prefix tests/DataViewer.E2E
 ```
 
 ## 発行

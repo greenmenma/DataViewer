@@ -97,6 +97,48 @@ dotnet publish src/DataViewer.Server -c Release /p:PublishProfile=IIS-WebDeploy 
 
 手順は同じです。段階 1 の設定と履歴は、最初の起動で新しい形に自動で移ります。更新した後は、設定ファイルで指定した管理者だけが利用できる状態なので、「設定」から接続、グループ、利用許可、メニュー、権限の順に登録します。
 
+### 段階 2 から段階 3 に更新する場合
+
+手順は同じです。DB には、保存した検索条件と表示設定の表が自動で加わります。段階 2 の設定はそのまま使えます。
+
+- 段階 2 で保存した、グループやユーザー情報の SQL が、段階 3 で厳しくした検査に通らないことがあります（例：`;` で区切った 2 つ目の文がある）。設定はそのまま読めますが、使うときに失敗し、理由が「権限の確認」に出ます。その SQL を直して保存し直してください。
+- 「設定」の「システム」に「地域」が加わりました。既定は `Asia/Tokyo` です。`:today` と、検索条件の「今日」「今週」などは、この地域の日付で計算します。
+- 検索画面を作ったら、「メニュー」でリンク先に「検索画面」を選び、「権限の割り当て」で検索画面ごとに閲覧を許可します。
+
+## 接続先の DB に、参照専用のアカウントを作る
+
+検索画面は、管理者が書いた SQL を、接続の「参照用」のアカウントで実行します。アプリでも更新の文を受け付けないよう検査していますが、DB の関数の中で行う更新までは防げません。**参照用には、必要な表を読む権限だけを持つアカウントを使ってください。** 更新に使うアカウントは、段階 4 から使います。
+
+SQL Server：
+
+```sql
+CREATE LOGIN dataviewer_read WITH PASSWORD = '（強いパスワード）';
+USE 販売管理;
+CREATE USER dataviewer_read FOR LOGIN dataviewer_read;
+ALTER ROLE db_datareader ADD MEMBER dataviewer_read;  -- 一部の表だけにするなら GRANT SELECT ON dbo.表名 TO dataviewer_read;
+```
+
+Oracle（11g R2 以降）：
+
+```sql
+CREATE USER dataviewer_read IDENTIFIED BY "（強いパスワード）";
+GRANT CREATE SESSION TO dataviewer_read;
+GRANT SELECT ON 所有者.表名 TO dataviewer_read;  -- 表ごとに付ける
+```
+
+Oracle では、SQL の表名に所有者を付けて `所有者.表名` と書くか、検索画面の「表かビューを選ぶ」で所有者を指定します。
+
+PostgreSQL：
+
+```sql
+CREATE ROLE dataviewer_read LOGIN PASSWORD '（強いパスワード）';
+GRANT CONNECT ON DATABASE sales TO dataviewer_read;
+GRANT USAGE ON SCHEMA public TO dataviewer_read;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataviewer_read;
+```
+
+アプリのサーバーから接続先の DB のポート（SQL Server 1433、Oracle 1521、PostgreSQL 5432 など）に接続できるようにしておきます。
+
 ### 暗号化の鍵
 
 外部 DB のパスワードは、データの置き場所の `keys` フォルダーにある鍵で暗号化しています。鍵はそのサーバーでだけ使えます。鍵を失うか、データを別のサーバーに移すと（フォルダーごとでも）、パスワードを読めなくなります。その場合は、「設定」の「接続」で各接続のパスワードを入力し直してください。同じサーバーに戻すためのバックアップは、必ずデータの置き場所のフォルダーごと取ります。
