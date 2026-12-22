@@ -46,6 +46,7 @@ public static partial class ScreensApi
         var group = api.MapGroup("/screens/{id}");
         group.AddEndpointFilter(TranslateErrorsAsync);
         UserViewsApi.Map(group);
+        ChangesApi.Map(group);
 
         group.MapGet("/", async (string id, HttpContext context, CancellationToken ct) =>
         {

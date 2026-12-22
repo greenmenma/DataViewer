@@ -105,6 +105,15 @@ public abstract class DatabaseFixture : IAsyncLifetime
         => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", Config, 0).ToDocument(1)])), _secrets,
             logger ?? NullLogger<ScreenDatabase>.Instance);
 
+    /// <param name="config">省略すれば、参照用と更新用に同じアカウントを使う接続。</param>
+    public ScreenWriter CreateScreenWriter(ConnectionConfig? config = null)
+        => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", config ?? Config, 0).ToDocument(1)])), _secrets,
+            NullLogger<ScreenWriter>.Instance);
+
+    public ScreenDatabase CreateScreenDatabase(ConnectionConfig config)
+        => new(new FixedStore(new ConfigSnapshot(1, [new SaveConfig(ConfigType.Connection, "c", config, 0).ToDocument(1)])), _secrets,
+            NullLogger<ScreenDatabase>.Instance);
+
     /// <summary>表を作るなど、結果を返さない SQL を実行する。</summary>
     public async Task ExecuteAsync(params IEnumerable<string> statements)
     {

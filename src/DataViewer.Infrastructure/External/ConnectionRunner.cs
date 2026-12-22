@@ -57,6 +57,12 @@ internal static class ConnectionRunner
             _ = work.ContinueWith(x => _ = x.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             ct.ThrowIfCancellationRequested();
+            if (ex is CommitUnknownException)
+            {
+                // 打ち切りや接続の失敗と違い、取り消したとは言えない
+                throw;
+            }
+
             if (token.IsCancellationRequested || ex is TimeoutException)
             {
                 var seconds = (isConnected || limit < OpenLimit ? limit : OpenLimit).TotalSeconds;

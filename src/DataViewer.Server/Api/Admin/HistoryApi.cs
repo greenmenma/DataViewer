@@ -3,6 +3,7 @@ using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Menus;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Screens;
 using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -99,6 +100,9 @@ public static class HistoryApi
             return Results.Ok(new { version = after.Documents.Single(x => x.Type == type && x.Id == entry.EntityId).Version });
         });
 
+        admin.MapGet("/data-changes", (DataChangeLogStore log, IConfigStore store, CancellationToken ct, int skip = 0)
+            => DataChangesAsync(log, store, skip, ct));
+
         admin.MapGet("/access-log", async (Func<AppDbContext> open, CancellationToken ct, int skip = 0) =>
         {
             await using var db = open();
@@ -110,6 +114,26 @@ public static class HistoryApi
                 HasMore = rows.Count > PageSize,
             };
         });
+    }
+
+    /// <summary>外部 DB への更新の記録。結果の分からないものは unknown として返す。</summary>
+    private static async Task<object> DataChangesAsync(DataChangeLogStore log, IConfigStore store, int skip, CancellationToken ct)
+    {
+        var (items, hasMore) = await log.ListAsync(skip, PageSize, ct);
+        var snapshot = await store.GetSnapshotAsync(ct);
+        return new
+        {
+            Items = items.Select(x => new
+            {
+                x.Id, x.OperationId, x.UserId, x.ScreenId,
+                ScreenName = snapshot.Find<ScreenConfig>(ConfigType.Screen, x.ScreenId)?.Value.Name ?? "（削除した画面）",
+                Action = x.Action.ToLowerInvariant(),
+                RowKey = Parse(x.RowKeyJson), Changes = Parse(x.ChangesJson),
+                Result = x.Result switch { DataChangeLogStore.Succeeded => "succeeded", DataChangeLogStore.Failed => "failed", _ => "unknown" },
+                x.At,
+            }),
+            HasMore = hasMore,
+        };
     }
 
     /// <summary>メニューや検索画面の削除と同時に消した権限。先に消していたものは含めない。</summary>

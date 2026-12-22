@@ -15,7 +15,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222140633_UserViews";
+    public override string LastMigrationId => "20261222214114_DataChangeLog";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -142,6 +142,57 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                         Id = 1,
                         Value = 1L
                     });
+            });
+
+        modelBuilder.Entity("DataViewer.Infrastructure.Storage.DataChangeLogEntity", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("At")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ChangesJson")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("OperationId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Result")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("RowKeyJson")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ScreenId")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("UserId")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("At");
+
+                b.HasIndex("OperationId");
+
+                b.ToTable("DataChangeLog");
             });
 
         modelBuilder.Entity("DataViewer.Infrastructure.Storage.IconAssetEntity", b =>

@@ -13,21 +13,24 @@ interface Page<T> {
 
 export function HistoryPage() {
   const [search] = useSearchParams();
-  const isAccess = search.get('tab') === 'access';
+  const tab = search.get('tab');
   return (
     <div className="settings-form">
       <header className="settings-head">
         <h2>履歴と記録</h2>
         <nav className="tabs" aria-label="記録の種類">
-          <Link to="/admin/history" aria-current={isAccess ? undefined : 'page'}>
+          <Link to="/admin/history" aria-current={tab === null ? 'page' : undefined}>
             設定の変更
           </Link>
-          <Link to="/admin/history?tab=access" aria-current={isAccess ? 'page' : undefined}>
+          <Link to="/admin/history?tab=data" aria-current={tab === 'data' ? 'page' : undefined}>
+            データの変更
+          </Link>
+          <Link to="/admin/history?tab=access" aria-current={tab === 'access' ? 'page' : undefined}>
             拒否したアクセス
           </Link>
         </nav>
       </header>
-      {isAccess ? <AccessLog /> : <Changes />}
+      {tab === 'access' ? <AccessLog /> : tab === 'data' ? <DataChanges /> : <Changes />}
     </div>
   );
 }
@@ -144,6 +147,79 @@ function AccessLog() {
                     <td>{x.userId}</td>
                     <td>{x.path}</td>
                     <td>{x.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )
+        }
+      </Loaded>
+      {more}
+    </>
+  );
+}
+
+interface DataChange {
+  id: string;
+  userId: string;
+  screenName: string;
+  action: 'insert' | 'update' | 'delete';
+  rowKey: Record<string, string | null>;
+  /** 値を残す画面では列ごとの元の値と新しい値、残さない画面では列名の一覧。 */
+  changes: Record<string, { old: string | null; new: string | null }> | string[];
+  result: 'succeeded' | 'failed' | 'unknown';
+  at: string;
+}
+
+const DATA_ACTIONS = { insert: '追加', update: '変更', delete: '削除' } as const;
+
+// 外部 DB とは同じトランザクションにできないため、記録だけ残って結果が分からないことがある
+const DATA_RESULTS = { succeeded: '保存', failed: '取り消し', unknown: '結果不明' } as const;
+
+function describeChanges(changes: DataChange['changes']) {
+  if (Array.isArray(changes)) {
+    return changes.join('、');
+  }
+  return Object.entries(changes)
+    .map(([name, x]) => `${name}：${x.old ?? '（空）'} → ${x.new ?? '（空）'}`)
+    .join('、');
+}
+
+function DataChanges() {
+  const { query, more } = usePages<DataChange>('data-changes');
+  return (
+    <>
+      <Loaded query={query}>
+        {(items) =>
+          items.length === 0 ? (
+            <p>データの変更はありません。</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>日時</th>
+                  <th>ユーザー ID</th>
+                  <th>検索画面</th>
+                  <th>操作</th>
+                  <th>行</th>
+                  <th>変えた列</th>
+                  <th>結果</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((x) => (
+                  <tr key={x.id}>
+                    <td>{formatTime(x.at)}</td>
+                    <td>{x.userId}</td>
+                    <td>{x.screenName}</td>
+                    <td>{DATA_ACTIONS[x.action]}</td>
+                    <td>
+                      {Object.entries(x.rowKey)
+                        .map(([name, value]) => `${name}=${value ?? ''}`)
+                        .join(', ')}
+                    </td>
+                    <td>{describeChanges(x.changes)}</td>
+                    <td>{DATA_RESULTS[x.result]}</td>
                   </tr>
                 ))}
               </tbody>

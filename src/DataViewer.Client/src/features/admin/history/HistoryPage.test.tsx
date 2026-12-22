@@ -68,3 +68,28 @@ it('拒否したアクセスを別のタブで見られる', async () => {
 
   expect(await screen.findByRole('row', { name: /U9001 \/ 利用許可がない/ })).toBeVisible();
 });
+
+it('データの変更を、結果の分からないものも含めて別のタブで見られる', async () => {
+  openApp('/admin/history?tab=data', {
+    'GET /api/admin/data-changes': () => ({
+      items: [
+        {
+          id: 'c1', operationId: 'o1', userId: 'U2001', screenId: 's1', screenName: '受注一覧', action: 'update',
+          rowKey: { ORDER_NO: '7' }, changes: { AMOUNT: { old: '100', new: '200' } }, result: 'unknown', at: '2026-12-23T01:00:00Z',
+        },
+        {
+          id: 'c2', operationId: 'o2', userId: 'U2001', screenId: 's1', screenName: '受注一覧', action: 'delete',
+          rowKey: { ORDER_NO: '8' }, changes: [], result: 'failed', at: '2026-12-23T00:00:00Z',
+        },
+      ],
+      hasMore: false,
+    }),
+  });
+
+  const rows = await screen.findAllByRole('row');
+  expect(screen.getByRole('link', { name: 'データの変更' })).toHaveAttribute('aria-current', 'page');
+  expect(within(rows[1]!).getAllByRole('cell').map((x) => x.textContent)).toEqual([
+    expect.any(String), 'U2001', '受注一覧', '変更', 'ORDER_NO=7', 'AMOUNT：100 → 200', '結果不明',
+  ]);
+  expect(within(rows[2]!).getAllByRole('cell').map((x) => x.textContent).slice(3)).toEqual(['削除', 'ORDER_NO=8', '', '取り消し']);
+});

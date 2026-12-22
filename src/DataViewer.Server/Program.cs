@@ -31,6 +31,8 @@ builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
 builder.Services.AddSingleton<IScreenDatabase, ScreenDatabase>();
 builder.Services.AddSingleton<ScreenCursor>();
 builder.Services.AddSingleton<RowKeyProtector>();
+builder.Services.AddSingleton<IScreenWriter, ScreenWriter>();
+builder.Services.AddSingleton<DataChangeLogStore>();
 builder.Services.AddSingleton<UserViewStore>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));

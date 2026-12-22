@@ -67,12 +67,19 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
     }
 
     /// <summary>その行が、検索の定義と行の制限の中にあるか。1 行目 1 列目に件数を返す。</summary>
-    public SqlStatement IsVisible(RowKey key)
-        => Count(Keys.Select((x, i) => (x, new SqlValue($"k{i}", ColumnOf(x).Type, key.Keys[i].Value, key.Keys[i].DbType))));
+    public SqlStatement IsVisible(RowKey key) => Count(KeyValues(key));
 
     /// <summary>追加した行が、検索の定義と行の制限の中にあるか。キーは入力した値で探す。</summary>
     public SqlStatement IsVisible(RowChange insert)
         => Count(Keys.Select((x, i) => (x, new SqlValue($"k{i}", ColumnOf(x).Type, NewValue(Get(insert.Values, x)), ColumnOf(x).DbType))));
+
+    /// <summary>保存した後の、見える列の値。行の制限の外に出ていれば行がない。</summary>
+    public SqlStatement ReadAfter(RowKey key)
+        => new ScreenQuery(view, new FilterGroup(FilterOp.And, []), today)
+            .RowWhere([.. view.Columns.Select(x => x.Name)], [.. KeyValues(key)]);
+
+    private IEnumerable<(string Column, SqlValue Value)> KeyValues(RowKey key)
+        => Keys.Select((x, i) => (x, new SqlValue($"k{i}", ColumnOf(x).Type, key.Keys[i].Value, key.Keys[i].DbType)));
 
     private SqlStatement Count(IEnumerable<(string Column, SqlValue Value)> keys)
         => new ScreenQuery(view, new FilterGroup(FilterOp.And, []), today).CountWhere([.. keys]);

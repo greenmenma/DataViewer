@@ -111,7 +111,13 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
     public SqlStatement Count() => Build("COUNT(*)", null, [], x => x);
 
     /// <summary>定義と行の制限の中で、列が指定した値の行を数える。編集した行が見られる範囲にあるかを確かめる。</summary>
-    public SqlStatement CountWhere(IReadOnlyList<(string Column, SqlValue Value)> equals)
+    public SqlStatement CountWhere(IReadOnlyList<(string Column, SqlValue Value)> equals) => Where("COUNT(*)", equals);
+
+    /// <summary>定義と行の制限の中で、列が指定した値の行の、指定した列を読む。保存した後の値を読み直す。</summary>
+    public SqlStatement RowWhere(IReadOnlyList<string> columns, IReadOnlyList<(string Column, SqlValue Value)> equals)
+        => Where(string.Join(", ", columns.Select(Column)), equals);
+
+    private SqlStatement Where(string select, IReadOnlyList<(string Column, SqlValue Value)> equals)
     {
         var parameters = new List<SqlValue>();
         var conditions = equals.Select(x =>
@@ -124,7 +130,7 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
             parameters.Add(x.Value);
             return $"{Column(x.Column)} = {_syntax.Parameter(x.Value.Name)}";
         });
-        return Build("COUNT(*)", string.Join(" AND ", conditions), parameters, x => x);
+        return Build(select, string.Join(" AND ", conditions), parameters, x => x);
     }
 
     /// <summary>列の値の一覧（重複なし）。行の条件と、この問い合わせの条件で絞る。選択肢を見られる行の値に限るために使う。</summary>

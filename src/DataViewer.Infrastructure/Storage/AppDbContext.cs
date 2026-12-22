@@ -16,6 +16,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<UserViewEntity> UserViews => Set<UserViewEntity>();
 
+    public DbSet<DataChangeLogEntity> DataChangeLogs => Set<DataChangeLogEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ConfigDocumentEntity>(e =>
@@ -65,6 +67,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(100);
             e.HasIndex(x => new { x.UserId, x.ScreenId, x.Kind, x.Name }).IsUnique();
+        });
+        modelBuilder.Entity<DataChangeLogEntity>(e =>
+        {
+            e.ToTable("DataChangeLog");
+            e.Property(x => x.UserId).HasMaxLength(256);
+            e.Property(x => x.ScreenId).HasMaxLength(100);
+            e.Property(x => x.Action).HasMaxLength(10);
+            e.Property(x => x.Result).HasMaxLength(10);
+            e.Property(x => x.At).HasMaxLength(40);
+            e.HasIndex(x => x.At);
+            e.HasIndex(x => x.OperationId);
         });
     }
 }
@@ -134,6 +147,34 @@ public sealed class AccessLogEntity
 
     /// <summary>API の理由コード。</summary>
     public required string Reason { get; set; }
+
+    /// <summary>UTC の ISO 8601 文字列。</summary>
+    public required string At { get; set; }
+}
+
+/// <summary>外部 DB への更新 1 行分の記録。更新の前に Pending で書き、結果で Succeeded か Failed にする。</summary>
+public sealed class DataChangeLogEntity
+{
+    public Guid Id { get; set; }
+
+    /// <summary>1 回の保存で共通の番号。</summary>
+    public Guid OperationId { get; set; }
+
+    public required string UserId { get; set; }
+
+    public required string ScreenId { get; set; }
+
+    /// <summary>キーの値。追加では入力した値。</summary>
+    public required string RowKeyJson { get; set; }
+
+    /// <summary>Insert、Update、Delete のどれか。</summary>
+    public required string Action { get; set; }
+
+    /// <summary>変えた列。画面の設定で値を残すときは、元の値と新しい値も含める。</summary>
+    public required string ChangesJson { get; set; }
+
+    /// <summary>Pending、Succeeded、Failed のどれか。</summary>
+    public required string Result { get; set; }
 
     /// <summary>UTC の ISO 8601 文字列。</summary>
     public required string At { get; set; }

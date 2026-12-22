@@ -27,6 +27,10 @@ public abstract class SqlDialect
     public virtual ValueTask<DbTransaction?> PrepareAsync(DbConnection connection, TimeZoneInfo timeZone, CancellationToken ct)
         => ValueTask.FromResult<DbTransaction?>(null);
 
+    /// <summary>更新のためのトランザクションを始める。地域や並び順は、問い合わせと同じにそろえる。</summary>
+    public virtual async ValueTask<DbTransaction> BeginWriteAsync(DbConnection connection, TimeZoneInfo timeZone, CancellationToken ct)
+        => await PrepareAsync(connection, timeZone, ct) ?? await connection.BeginTransactionAsync(ct);
+
     public virtual string ParameterMarker(string name) => "@" + name;
 
     /// <summary>結果を文字列として読むための準備。</summary>

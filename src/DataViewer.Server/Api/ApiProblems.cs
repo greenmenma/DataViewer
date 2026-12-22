@@ -27,6 +27,11 @@ public static class ApiProblems
         => Results.Problem(
             detail, statusCode: status, extensions: new Dictionary<string, object?> { ["code"] = code });
 
+    /// <summary>理由のほかに、画面で使う情報を添える。</summary>
+    public static IResult Create(int status, string code, string? detail, string name, object? value)
+        => Results.Problem(
+            detail, statusCode: status, extensions: new Dictionary<string, object?> { ["code"] = code, [name] = value });
+
     public static IResult NotFound()
         => Create(StatusCodes.Status404NotFound, NotFoundCode, "見つかりません。ほかの管理者が削除した可能性があります。");
 

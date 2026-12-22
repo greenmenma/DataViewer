@@ -67,11 +67,19 @@ public static class ChangeValidator
 
             if (changes.Updates.Contains(row))
             {
-                CheckValues(row, updatable, view, errors);
-                foreach (var name in row.Original.Keys.Where(x => !row.Values.ContainsKey(x)))
+                if (row.Values.Count == 0)
                 {
-                    errors.Add(new(row.ClientId, name, NotEditable));
+                    errors.Add(new(row.ClientId, null, "変更した列がありません。"));
                 }
+
+                CheckValues(row, updatable, view, errors);
+            }
+
+            // SQL で更新する画面では、変えていない列の値も SQL に渡すため、見えるすべての列の元の値を受け付ける
+            var isSql = view.Config.Edit.Mode == UpdateMode.Sql;
+            foreach (var name in row.Original.Keys.Where(x => isSql ? view.FindColumn(x) is null : !row.Values.ContainsKey(x)))
+            {
+                errors.Add(new(row.ClientId, name, NotEditable));
             }
         }
 

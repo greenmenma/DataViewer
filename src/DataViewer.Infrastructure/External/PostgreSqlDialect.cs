@@ -37,6 +37,18 @@ public sealed partial class PostgreSqlDialect : SqlDialect
         return transaction;
     }
 
+    // 問い合わせでは書き込みを拒むトランザクションを使うため、更新では別に始める
+    public override async ValueTask<DbTransaction> BeginWriteAsync(DbConnection connection, TimeZoneInfo timeZone, CancellationToken ct)
+    {
+        var transaction = await connection.BeginTransactionAsync(ct);
+        await using var command = CreateCommand(connection);
+        command.Transaction = transaction;
+        command.CommandText = "SET LOCAL DateStyle = 'ISO, YMD';"
+            + $" SET LOCAL TIME ZONE '{timeZone.Id.Replace("'", "", StringComparison.Ordinal)}'";
+        await command.ExecuteNonQueryAsync(ct);
+        return transaction;
+    }
+
     // 文字列のまま受け取り、29 桁以上の数値も誤差なく読む
     public override void PrepareForText(DbCommand command) => ((NpgsqlCommand)command).AllResultTypesAreUnknown = true;
 
@@ -45,7 +57,8 @@ public sealed partial class PostgreSqlDialect : SqlDialect
         var dbType = DbTypeName.BaseOf(value.DbType);
         if (value.Value is not { } text)
         {
-            return new NpgsqlParameter(value.Name, NpgsqlDbType.Text) { Value = DBNull.Value };
+            // 列の型が分かっていれば、型を決めずに渡して列に合わせさせる（数値の列に文字の NULL は入れられない）
+            return new NpgsqlParameter(value.Name, value.DbType is null ? NpgsqlDbType.Text : NpgsqlDbType.Unknown) { Value = DBNull.Value };
         }
 
         var (type, converted) = TypeOf(value) switch
