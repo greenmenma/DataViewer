@@ -1,0 +1,20 @@
+:root {
+  --ink: #16291f;
+  --deep: #17392b;
+  --green: #2f7d5b;
+  --green-strong: #25664a;
+  --band: #edf6ef;
+  --rule: #b9d3c2;
+  --paper: #fff;
+  --surface: #f5f8f6;
+  --desk: #e4ebe6;
+  --blue: #1f4e8c;
+  --blue-bg: #e3ecf8;
+  --red: #c8102e;
+  --amber: #fff0b8;
+  --muted: #51655a;
+
+  --app-min-width: 1024px;
+  --app-min-height: 600px;
+  --gutter: 16px;
+}

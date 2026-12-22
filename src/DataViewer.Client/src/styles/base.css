@@ -1,0 +1,62 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ink);
+  font: 13px/1.5 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ol {
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--blue);
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.btn {
+  padding: 5px 14px;
+  border: 1px solid #6d8577;
+  border-radius: 4px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--band);
+}
+
+.btn-primary {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--paper);
+}
+
+.btn-primary:hover {
+  background: var(--green-strong);
+}
