@@ -1,11 +1,20 @@
+using DataViewer.Core.Identity;
+using DataViewer.Server.Authentication;
 using DataViewer.Server.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-StorageStartup.Prepare(builder);
+var dataDirectory = StorageStartup.Prepare(builder);
+builder.Services.AddSingleton(InstanceId.FromDataDirectory(dataDirectory));
+AuthenticationStartup.Add(
+    builder, StorageStartup.ReadStored<AuthenticationSettings>(dataDirectory, AuthenticationSettings.Key));
 
 var app = builder.Build();
 
-app.MapGet("/api/health", () => new { status = "ok" });
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/api/health", () => new { status = "ok" }).AllowAnonymous();
+app.Map("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));
 
 app.Run();
 
