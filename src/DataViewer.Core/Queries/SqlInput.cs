@@ -4,14 +4,15 @@ namespace DataViewer.Core.Queries;
 public static class SqlInput
 {
     /// <param name="allowed">使えるパラメーターの名前。</param>
-    /// <param name="requiresParameter">パラメーターを 1 つ以上使う必要がある。</param>
+    /// <param name="requiredAny">このうち 1 つ以上を使う必要がある。空なら、使わなくてもよい。</param>
     /// <returns>誤りの説明。なければ null。</returns>
-    public static string? Validate(string? sql, IReadOnlyCollection<string> allowed, bool requiresParameter)
+    public static string? Validate(
+        string? sql, DatabaseProvider provider, IReadOnlyCollection<string> allowed, IReadOnlyCollection<string> requiredAny)
     {
         SqlTemplate template;
         try
         {
-            template = SqlTemplate.Parse(sql ?? "");
+            template = SqlTemplate.Parse(sql ?? "", provider);
         }
         catch (SqlTemplateException ex)
         {
@@ -24,8 +25,8 @@ public static class SqlInput
             return $"「:{unknown}」は使えません。使えるのは {usable} です。";
         }
 
-        return requiresParameter && template.ParameterNames.Count == 0
-            ? $"利用者を絞り込む条件がありません。{usable} のどれかを使ってください。"
+        return requiredAny.Count > 0 && !requiredAny.Any(template.ParameterNames.Contains)
+            ? $"利用者を絞り込む条件がありません。{string.Join("、", requiredAny.Select(x => ":" + x))} {(requiredAny.Count > 1 ? "のどれか" : "")}を使ってください。"
             : null;
     }
 }

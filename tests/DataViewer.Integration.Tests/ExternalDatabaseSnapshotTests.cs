@@ -16,7 +16,7 @@ public sealed class ExternalDatabaseSnapshotTests
             new ConnectionConfig("新", DatabaseProvider.Oracle, "h", null, "d", false, false, new("r", null), null), 0)]);
 
         async Task<string> FailAsync(IExternalDatabase x) => (await Assert.ThrowsAsync<ExternalDatabaseException>(() =>
-            x.QueryAsync("c", SqlTemplate.Parse("SELECT 1 FROM DUAL"), new Dictionary<string, object?>(), 1, ct))).Message;
+            x.QueryAsync("c", "SELECT 1 FROM DUAL", new Dictionary<string, object?>(), 1, ct))).Message;
 
         Assert.Contains("見つかりません", await FailAsync(database));
         // 接続先は見つかり、パスワードがないことで止まる

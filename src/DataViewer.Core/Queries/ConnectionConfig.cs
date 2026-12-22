@@ -1,3 +1,5 @@
+using DataViewer.Core.Configuration;
+
 namespace DataViewer.Core.Queries;
 
 public enum DatabaseProvider
@@ -39,4 +41,11 @@ public sealed record ConnectionConfig(
             && Host.Equals(other.Host, StringComparison.OrdinalIgnoreCase)
             && EffectivePort == other.EffectivePort
             && Database.Equals(other.Database, StringComparison.Ordinal);
+}
+
+public static class ConnectionLookup
+{
+    /// <summary>接続先の DB の種類。接続がなければ SQL Server とみなす（接続がないこと自体は別に検査する）。</summary>
+    public static DatabaseProvider ProviderOf(this ConfigSnapshot snapshot, string? connectionId)
+        => snapshot.Find<ConnectionConfig>(ConfigType.Connection, connectionId ?? "")?.Value.Provider ?? DatabaseProvider.SqlServer;
 }

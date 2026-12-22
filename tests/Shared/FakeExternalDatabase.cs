@@ -22,9 +22,11 @@ public sealed class FakeExternalDatabase : IExternalDatabase
     public IExternalDatabase With(ConfigSnapshot snapshot) => new View(this, snapshot);
 
     public Task<QueryResult> QueryAsync(
-        string connectionId, SqlTemplate sql, IReadOnlyDictionary<string, object?> parameters, int maxRows, CancellationToken ct)
+        string connectionId, string sql, IReadOnlyDictionary<string, object?> parameters, int maxRows, CancellationToken ct)
     {
-        var text = sql.Render(x => ":" + x);
+        var template = SqlTemplate.Parse(sql, DatabaseProvider.SqlServer);
+        template.EnsureParameters(parameters);
+        var text = template.Render(x => ":" + x);
         Queries.Enqueue((connectionId, text, parameters));
         return OnQuery(text, parameters, ct);
     }
@@ -40,7 +42,7 @@ public sealed class FakeExternalDatabase : IExternalDatabase
         public IExternalDatabase With(ConfigSnapshot other) => database.With(other);
 
         public Task<QueryResult> QueryAsync(
-            string connectionId, SqlTemplate sql, IReadOnlyDictionary<string, object?> parameters, int maxRows, CancellationToken ct)
+            string connectionId, string sql, IReadOnlyDictionary<string, object?> parameters, int maxRows, CancellationToken ct)
             => snapshot.Find<ConnectionConfig>(ConfigType.Connection, connectionId) is { } x
                 && database.UnreachableHosts.Contains(x.Value.Host)
                     ? throw new ExternalDatabaseException("接続できません。")

@@ -49,7 +49,7 @@ public sealed class UserProfileLoader(IExternalDatabase database, TimeProvider t
         {
             var result = await database.QueryAsync(
                 item.ConnectionId,
-                SqlTemplate.Parse(item.Sql),
+                item.Sql,
                 new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
                     [UserAttributes.UserId] = userId,

@@ -19,4 +19,15 @@ public sealed class PostgreSqlDialect : SqlDialect
             Timeout = TimeoutSeconds,
             ApplicationName = ApplicationName,
         }.ConnectionString);
+
+    // SELECT から呼んだ関数でも書き込めるため、DB 側でも拒む
+    public override async ValueTask<DbTransaction?> BeginReadOnlyAsync(DbConnection connection, CancellationToken ct)
+    {
+        var transaction = await connection.BeginTransactionAsync(ct);
+        await using var command = CreateCommand(connection);
+        command.Transaction = transaction;
+        command.CommandText = "SET TRANSACTION READ ONLY";
+        await command.ExecuteNonQueryAsync(ct);
+        return transaction;
+    }
 }

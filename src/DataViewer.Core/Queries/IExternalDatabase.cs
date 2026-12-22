@@ -14,9 +14,10 @@ public interface IExternalDatabase
 
     /// <summary>参照用のアカウントで問い合わせる。10 秒で打ち切る。</summary>
     /// <exception cref="ExternalDatabaseException">接続や問い合わせに失敗した。</exception>
+    /// <exception cref="SqlTemplateException">SQL が検査に通らない。</exception>
     Task<QueryResult> QueryAsync(
         string connectionId,
-        SqlTemplate sql,
+        string sql,
         IReadOnlyDictionary<string, object?> parameters,
         int maxRows,
         CancellationToken ct);

@@ -111,22 +111,19 @@ public sealed class GroupResolver(IExternalDatabase database, TimeProvider time)
         {
             try
             {
-                var template = SqlTemplate.Parse(sql);
-                if (!profile.IsComplete && (template.ParameterNames.Contains(UserAttributes.DisplayName)
-                    || template.ParameterNames.Contains(UserAttributes.Department)))
-                {
-                    return (Membership.Unknown, "ユーザー情報を取得できません");
-                }
-
                 await slots.WaitAsync(ct);
                 try
                 {
-                    return judge(await database.QueryAsync(connectionId, template, Parameters(profile), maxRows, ct));
+                    return judge(await database.QueryAsync(connectionId, sql, Parameters(profile), maxRows, ct));
                 }
                 finally
                 {
                     slots.Release();
                 }
+            }
+            catch (MissingParameterException) when (!profile.IsComplete)
+            {
+                return (Membership.Unknown, "ユーザー情報を取得できません");
             }
             catch (Exception ex) when (ex is ExternalDatabaseException or SqlTemplateException)
             {
@@ -140,13 +137,20 @@ public sealed class GroupResolver(IExternalDatabase database, TimeProvider time)
     }
 
     private Dictionary<string, object?> Parameters(UserProfile profile)
-        => new(StringComparer.OrdinalIgnoreCase)
+    {
+        var parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             [UserAttributes.UserId] = profile.UserId,
-            [UserAttributes.DisplayName] = profile.DisplayName,
-            [UserAttributes.Department] = profile.Department,
             [UserAttributes.Today] = time.GetLocalNow().Date,
         };
+        if (profile.IsComplete)
+        {
+            parameters[UserAttributes.DisplayName] = profile.DisplayName;
+            parameters[UserAttributes.Department] = profile.Department;
+        }
+
+        return parameters;
+    }
 
     private static (Membership, string) Result(bool isMember, string reason)
         => isMember ? (Membership.Member, reason) : (Membership.NotMember, "どの条件にも当てはまらない");

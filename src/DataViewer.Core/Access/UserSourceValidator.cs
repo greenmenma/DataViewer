@@ -7,12 +7,12 @@ namespace DataViewer.Core.Access;
 /// <summary>ユーザー情報の取得元の入力内容と、ほかの設定との関係を確かめる。</summary>
 public sealed class UserSourceValidator : IConfigValidator
 {
-    public static IEnumerable<ConfigError> ValidateInput(UserSourceConfig config)
+    public static IEnumerable<ConfigError> ValidateInput(UserSourceConfig config, ConfigSnapshot snapshot)
     {
         for (var i = 0; i < config.Items.Count; i++)
         {
             var item = config.Items[i];
-            if (SqlInput.Validate(item.Sql, [UserAttributes.UserId, UserAttributes.Today], requiresParameter: true) is { } message)
+            if (SqlInput.Validate(item.Sql, snapshot.ProviderOf(item.ConnectionId), [UserAttributes.UserId, UserAttributes.Today], [UserAttributes.UserId]) is { } message)
             {
                 yield return new($"items[{i}].sql", message);
             }

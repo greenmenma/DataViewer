@@ -212,6 +212,54 @@ public sealed class PermissionAdminApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 利用者で絞り込まないSQLは保存できない()
+    {
+        await StartAsync();
+        var source = new { items = new[] { new { connectionId = "c", sql = "SELECT N FROM T WHERE D = :today", mapping = new { N = "displayName" } } } };
+        var group = Group("営業", new { kind = "sqlPerUser", connectionId = "c", sql = "SELECT 1 FROM T WHERE D = :today" });
+
+        foreach (var (response, field) in new[]
+        {
+            (await PutAsync("/user-source", source, 0), "items[0].sql"),
+            (await PostAsync("/groups", new { value = group }), "rules[0].sql"),
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(field, (await response.ReadJsonAsync()).GetProperty("errors")[0].GetProperty("field").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task SQLは接続先のDBの種類に合わせて検査する()
+    {
+        await StartAsync();
+        // 配列の添字は、PostgreSQL では引用ではない
+        var group = Group("営業", new { kind = "sqlList", connectionId = "c", sql = "SELECT x['a]'] ; DELETE FROM T --']" });
+
+        await SaveAsync(new SaveConfig(ConfigType.Connection, "c",
+            new ConnectionConfig("人事", DatabaseProvider.PostgreSql, "h", null, "d", false, false, new("r", "暗号"), null), 1));
+
+        await AssertProblemAsync(HttpStatusCode.BadRequest, "validation_failed", await PostAsync("/groups", new { value = group }));
+    }
+
+    [Fact]
+    public async Task ドメインだけのユーザーIDは入力エラーになる()
+    {
+        await StartAsync();
+        const string onlyDomain = @"EXAMPLE\";
+
+        foreach (var response in new[]
+        {
+            await PostAsync("/permissions/evaluate", new { userId = onlyDomain }),
+            await PostAsync("/groups", new { value = Group("営業", Users("U1", onlyDomain)) }),
+            await PutAsync("/access-rules", new { rules = new[] { Rule("user", onlyDomain) } }, 1),
+        })
+        {
+            await AssertProblemAsync(HttpStatusCode.BadRequest, "validation_failed", response);
+        }
+    }
+
+    [Fact]
     public async Task ユーザー情報を保存前に試せる()
     {
         await StartAsync();

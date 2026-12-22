@@ -117,6 +117,21 @@ public sealed class GroupResolverTests
     }
 
     [Fact]
+    public async Task ユーザー情報がなければ所属名を使うSQLは不明になる()
+    {
+        var group = Group(new SqlPerUserRule("c", "SELECT 1 FROM MANAGERS WHERE D = :department AND I = :userId"));
+
+        var result = await ResolveAsync(new Dictionary<string, GroupConfig> { ["g"] = group }, isComplete: false);
+
+        Assert.Equal(Membership.Unknown, result["g"]);
+        Assert.Empty(_database.Queries);
+    }
+
+    [Fact]
+    public async Task 検査に通らない保存済みのSQLは不明になる()
+        => Assert.Equal(Membership.Unknown, await ResolveAsync(new SqlListRule("c", "SELECT 1 SHUTDOWN")));
+
+    [Fact]
     public async Task 循環していても止まらない()
     {
         var result = await ResolveAsync(new Dictionary<string, GroupConfig>
@@ -155,11 +170,13 @@ public sealed class GroupResolverTests
     public void 規則の入力を検査する()
     {
         static string[] Fields(params GroupRule[] rules)
-            => [.. GroupValidator.ValidateInput(new GroupConfig("A", "", rules), ["department"]).Select(x => x.Field)];
+            => [.. GroupValidator.ValidateInput(new GroupConfig("A", "", rules), ["department"], ConfigSnapshot.Empty).Select(x => x.Field)];
 
         Assert.Empty(Fields(new SqlPerUserRule("c", "SELECT 1 FROM T WHERE D = :department"), Listed));
         // パラメーターがないと、1 行でもあれば全員が所属になる
         Assert.Equal(["rules[0].sql"], Fields(new SqlPerUserRule("c", "SELECT 1 FROM T")));
+        // 今日の日付だけでは、誰でも同じ結果になる
+        Assert.Equal(["rules[0].sql"], Fields(new SqlPerUserRule("c", "SELECT 1 FROM T WHERE D = :today")));
         Assert.Equal(["rules[1].sql"], Fields(Listed, new SqlListRule("c", "DELETE FROM T")));
         Assert.Equal(["rules[0].sql"], Fields(new SqlListRule("c", "SELECT :other")));
         Assert.Equal(["rules[0].condition"], Fields(new AttributeRule(new FilterGroup(FilterOp.And, []))));

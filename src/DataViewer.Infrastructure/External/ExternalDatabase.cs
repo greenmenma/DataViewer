@@ -16,23 +16,23 @@ public sealed class ExternalDatabase(IConfigStore store, ConnectionSecrets secre
 
     public async Task<QueryResult> QueryAsync(
         string connectionId,
-        SqlTemplate sql,
+        string sql,
         IReadOnlyDictionary<string, object?> parameters,
         int maxRows,
         CancellationToken ct)
     {
         var config = (_snapshot ?? await store.GetSnapshotAsync(ct)).Find<ConnectionConfig>(ConfigType.Connection, connectionId)?.Value
             ?? throw new ExternalDatabaseException("接続の設定が見つかりません。");
-        if (sql.ParameterNames.FirstOrDefault(x => !parameters.ContainsKey(x)) is { } unknown)
-        {
-            throw new ExternalDatabaseException($"「:{unknown}」は使えないパラメーターです。");
-        }
+        var template = SqlTemplate.Parse(sql, config.Provider);
+        template.EnsureParameters(parameters);
 
         return await RunAsync(config, config.Read, async (connection, dialect, token) =>
         {
+            await using var transaction = await dialect.BeginReadOnlyAsync(connection, token);
             await using var command = dialect.CreateCommand(connection);
-            command.CommandText = sql.Render(dialect.ParameterMarker);
-            foreach (var name in sql.ParameterNames)
+            command.Transaction = transaction;
+            command.CommandText = template.Render(dialect.ParameterMarker);
+            foreach (var name in template.ParameterNames)
             {
                 var parameter = command.CreateParameter();
                 parameter.ParameterName = name;

@@ -67,7 +67,7 @@ public static class GroupsApi
     private static void Check(GroupConfig value, ConfigSnapshot snapshot)
     {
         var source = snapshot.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value ?? UserSourceConfig.Empty;
-        var errors = GroupValidator.ValidateInput(value, UserAttributes.NamesOf(source)).ToList();
+        var errors = GroupValidator.ValidateInput(value, UserAttributes.NamesOf(source), snapshot).ToList();
         if (errors.Count > 0)
         {
             throw new ConfigValidationException(errors);
@@ -136,11 +136,11 @@ public static class GroupsApi
                         try
                         {
                             var result = await database.QueryAsync(
-                                list.ConnectionId, SqlTemplate.Parse(list.Sql), SampleParameters(), MaxMembers + 1, ct);
+                                list.ConnectionId, list.Sql, SampleParameters(), MaxMembers + 1, ct);
                             members.UnionWith(result.Rows.Select(x => UserProfileLoader.ToText(x[0])).OfType<string>()
                                 .Where(x => x.Length > 0));
                         }
-                        catch (ExternalDatabaseException ex)
+                        catch (Exception ex) when (ex is ExternalDatabaseException or SqlTemplateException)
                         {
                             notes.Add($"SQL（一覧）を実行できません。{ex.Message}");
                         }

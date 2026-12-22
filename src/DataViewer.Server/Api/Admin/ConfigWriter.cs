@@ -44,8 +44,18 @@ public sealed class ConfigWriter(
     }
 
     /// <summary>入力されたユーザー ID を、ログイン時と同じ規則で変換する。</summary>
+    /// <exception cref="ConfigValidationException">「DOMAIN\」のように、ユーザー ID の部分がない。</exception>
     public string NormalizeUserId(string? userId)
-        => string.IsNullOrWhiteSpace(userId) ? "" : UserIdNormalizer.Normalize(userId.Trim(), authentication.UserIdRule);
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(userId) ? "" : UserIdNormalizer.Normalize(userId.Trim(), authentication.UserIdRule);
+        }
+        catch (ArgumentException)
+        {
+            throw new ConfigValidationException([new("userId", $"「{userId}」には、ユーザー ID の部分がありません。")]);
+        }
+    }
 
     public Subject Normalize(Subject subject)
         => subject is { Type: SubjectType.User } ? subject with { Id = NormalizeUserId(subject.Id) } : subject;

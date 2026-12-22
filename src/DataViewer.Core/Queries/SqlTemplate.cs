@@ -3,7 +3,13 @@ using System.Text;
 namespace DataViewer.Core.Queries;
 
 /// <summary>管理者が書いた SQL を受け付けられない理由。文言は画面にそのまま出す。</summary>
-public sealed class SqlTemplateException(string message) : Exception(message);
+public class SqlTemplateException(string message) : Exception(message);
+
+/// <summary>値を渡していないパラメーターを使っている。</summary>
+public sealed class MissingParameterException(string name) : SqlTemplateException($"「:{name}」は使えないパラメーターです。")
+{
+    public string Name { get; } = name;
+}
 
 /// <summary>
 /// 管理者が書いた SELECT 文。<c>:userId</c> の形のパラメーターを、DB ごとの書き方に変換する。
@@ -15,6 +21,14 @@ public sealed class SqlTemplate
     private static readonly HashSet<string> WriteKeywords = new(StringComparer.OrdinalIgnoreCase)
     {
         "INSERT", "UPDATE", "DELETE", "MERGE", "INTO", "EXEC", "EXECUTE", "TRUNCATE", "DROP", "ALTER", "CREATE", "GRANT",
+        "REVOKE", "CALL", "LOCK",
+    };
+
+    // SQL Server は、「;」がなくても次の文を始められる。どれも予約語なので、列名には引用符が要る
+    private static readonly HashSet<string> SqlServerKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "SHUTDOWN", "BACKUP", "RESTORE", "DBCC", "KILL", "RECONFIGURE", "DENY", "USE", "SET", "DECLARE", "WAITFOR",
+        "PRINT", "RAISERROR", "WRITETEXT", "UPDATETEXT",
     };
 
     private readonly List<(string Text, bool IsParameter)> _parts;
@@ -30,7 +44,7 @@ public sealed class SqlTemplate
     public IReadOnlySet<string> ParameterNames { get; }
 
     /// <exception cref="SqlTemplateException">SELECT 1 文ではない。</exception>
-    public static SqlTemplate Parse(string sql)
+    public static SqlTemplate Parse(string sql, DatabaseProvider provider)
     {
         // 文字列やコメントの中を空白に置き換えたもの。位置は元の SQL と一致する
         var masked = new StringBuilder(sql.Length);
@@ -38,7 +52,7 @@ public sealed class SqlTemplate
         var i = 0;
         while (i < sql.Length)
         {
-            var end = SkipQuoted(sql, i);
+            var end = SkipQuoted(sql, i, provider);
             if (end > i)
             {
                 masked.Append(' ', end - i);
@@ -74,7 +88,7 @@ public sealed class SqlTemplate
             length = sql.Length;
         }
 
-        Validate(code[..length]);
+        Validate(code[..length], sql, provider);
 
         var parts = new List<(string, bool)>();
         var position = sql.Length - sql.AsSpan().TrimStart().Length;
@@ -93,7 +107,17 @@ public sealed class SqlTemplate
     public string Render(Func<string, string> parameterMarker)
         => string.Concat(_parts.Select(x => x.IsParameter ? parameterMarker(x.Text) : x.Text));
 
-    private static void Validate(string code)
+    /// <exception cref="MissingParameterException">値のないパラメーターを使っている。</exception>
+    public void EnsureParameters(IReadOnlyDictionary<string, object?> parameters)
+    {
+        if (ParameterNames.FirstOrDefault(x => !parameters.ContainsKey(x)) is { } unknown)
+        {
+            throw new MissingParameterException(unknown);
+        }
+    }
+
+    /// <param name="code">文字列とコメントを空白にしたもの。</param>
+    private static void Validate(string code, string sql, DatabaseProvider provider)
     {
         if (code.Contains(';'))
         {
@@ -101,8 +125,16 @@ public sealed class SqlTemplate
         }
 
         var isFirst = true;
+        var afterNumber = -1;
         for (var i = 0; i < code.Length;)
         {
+            if (char.IsAsciiDigit(code[i]))
+            {
+                // 「1.DELETE」の「.」は小数点で、列名の区切りではない
+                i = afterNumber = NumberEnd(code, i);
+                continue;
+            }
+
             if (!IsNameStart(code[i]))
             {
                 i++;
@@ -118,7 +150,8 @@ public sealed class SqlTemplate
             }
 
             isFirst = false;
-            if (WriteKeywords.Contains(word) && (i == 0 || code[i - 1] != '.'))
+            var isColumn = i > 0 && code[i - 1] == '.' && i != afterNumber && i > 1 && (IsNamePart(sql[i - 2]) || sql[i - 2] is ']' or '"');
+            if (!isColumn && (WriteKeywords.Contains(word) || provider == DatabaseProvider.SqlServer && SqlServerKeywords.Contains(word)))
             {
                 throw new SqlTemplateException(
                     $"参照だけの SQL にしてください。「{word}」は使えません。列名の場合は引用符で囲んでください。");
@@ -134,29 +167,53 @@ public sealed class SqlTemplate
     }
 
     /// <summary>文字列、引用符付きの名前、コメントが始まる位置なら、その終わりを返す。違えば start を返す。</summary>
-    private static int SkipQuoted(string sql, int start)
+    private static int SkipQuoted(string sql, int start, DatabaseProvider provider)
     {
         var next = start + 1 < sql.Length ? sql[start + 1] : '\0';
         switch (sql[start])
         {
             case '\'':
-                return OracleQuoteEnd(sql, start)
-                    ?? QuoteEnd(sql, start, '\'', allowBackslash: PrecedingWord(sql, start) is "e" or "E");
+                return (provider == DatabaseProvider.Oracle ? OracleQuoteEnd(sql, start) : null)
+                    ?? QuoteEnd(sql, start, '\'',
+                        allowBackslash: provider == DatabaseProvider.PostgreSql && PrecedingWord(sql, start) is "e" or "E");
             case '"':
                 return QuoteEnd(sql, start, '"');
-            case '[':
+            case '[' when provider == DatabaseProvider.SqlServer:
                 return QuoteEnd(sql, start, ']');
             case '-' when next == '-':
                 var lineEnd = sql.IndexOf('\n', start);
                 return lineEnd < 0 ? sql.Length : lineEnd;
             case '/' when next == '*':
-                var commentEnd = sql.IndexOf("*/", start + 2, StringComparison.Ordinal);
-                return commentEnd < 0 ? throw NotClosed("/*") : commentEnd + 2;
-            case '$' when start == 0 || !IsNamePart(sql[start - 1]):
+                return CommentEnd(sql, start, canNest: provider != DatabaseProvider.Oracle);
+            case '$' when provider == DatabaseProvider.PostgreSql && (start == 0 || !IsNamePart(sql[start - 1])):
                 return DollarQuoteEnd(sql, start);
             default:
                 return start;
         }
+    }
+
+    private static int CommentEnd(string sql, int start, bool canNest)
+    {
+        var depth = 1;
+        for (var i = start + 2; i + 1 < sql.Length; i++)
+        {
+            if (sql[i] == '*' && sql[i + 1] == '/')
+            {
+                if (--depth == 0)
+                {
+                    return i + 2;
+                }
+
+                i++;
+            }
+            else if (canNest && sql[i] == '/' && sql[i + 1] == '*')
+            {
+                depth++;
+                i++;
+            }
+        }
+
+        throw NotClosed("/*");
     }
 
     private static int QuoteEnd(string sql, int start, char close, bool allowBackslash = false)
@@ -229,6 +286,34 @@ public sealed class SqlTemplate
     private static bool IsNameStart(char c) => char.IsLetter(c) || c == '_';
 
     private static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c is '_' or '$' or '#';
+
+    /// <summary>「12」「1.5」「1e-3」の終わりを返す。</summary>
+    private static int NumberEnd(string code, int start)
+    {
+        var i = SkipDigits(start);
+        if (i < code.Length && code[i] == '.')
+        {
+            i = SkipDigits(i + 1);
+        }
+
+        if (i < code.Length && code[i] is 'e' or 'E')
+        {
+            var digits = i + 1 < code.Length && code[i + 1] is '+' or '-' ? i + 2 : i + 1;
+            i = SkipDigits(digits) is var end && end > digits ? end : i;
+        }
+
+        return i;
+
+        int SkipDigits(int x)
+        {
+            while (x < code.Length && char.IsAsciiDigit(code[x]))
+            {
+                x++;
+            }
+
+            return x;
+        }
+    }
 
     private static int NameEnd(string sql, int start)
     {

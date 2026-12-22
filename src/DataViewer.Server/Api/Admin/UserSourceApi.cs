@@ -19,18 +19,19 @@ public static class UserSourceApi
         });
 
         group.MapPut("/", async (
-            VersionedInput<UserSourceConfig> body, ConfigWriter writer, CancellationToken ct, bool confirmed = false) =>
+            VersionedInput<UserSourceConfig> body, IConfigStore store, ConfigWriter writer, CancellationToken ct, bool confirmed = false) =>
         {
-            Check(body.Value);
+            Check(body.Value, await store.GetSnapshotAsync(ct));
             var after = await writer.ApplyAsync(
                 [new SaveConfig(ConfigType.UserSource, UserSourceConfig.Id, body.Value, body.Version)], confirmed, ct);
             return new { version = after.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)!.Version };
         });
 
         group.MapPost("/preview", async (
-            UserSourcePreviewInput body, ConfigWriter writer, IExternalDatabase database, TimeProvider time, CancellationToken ct) =>
+            UserSourcePreviewInput body, IConfigStore store, ConfigWriter writer, IExternalDatabase database, TimeProvider time,
+            CancellationToken ct) =>
         {
-            Check(body.Config);
+            Check(body.Config, await store.GetSnapshotAsync(ct));
             var userId = writer.NormalizeUserId(body.UserId);
             if (userId.Length == 0)
             {
@@ -50,9 +51,9 @@ public static class UserSourceApi
         });
     }
 
-    private static void Check(UserSourceConfig config)
+    private static void Check(UserSourceConfig config, ConfigSnapshot snapshot)
     {
-        var errors = UserSourceValidator.ValidateInput(config).ToList();
+        var errors = UserSourceValidator.ValidateInput(config, snapshot).ToList();
         if (errors.Count > 0)
         {
             throw new ConfigValidationException(errors);

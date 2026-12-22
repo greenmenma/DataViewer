@@ -22,6 +22,11 @@ public abstract class DatabaseFixture : IAsyncLifetime
     /// <summary>応答に 10 秒より長くかかる SQL。</summary>
     public abstract string SlowSql { get; }
 
+    /// <summary>関数を通して書き込む、見た目は参照だけの SQL。</summary>
+    public virtual string? WriteThroughFunctionSql => null;
+
+    protected virtual string[] ExtraSql => [];
+
     protected virtual string TextType => "VARCHAR(100)";
 
     protected virtual string TextPrefix => "";
@@ -70,7 +75,7 @@ public abstract class DatabaseFixture : IAsyncLifetime
             $"INSERT INTO APP_USERS VALUES ('U1', {TextPrefix}'佐藤 健', {TextPrefix}'営業部')",
             $"INSERT INTO APP_USERS VALUES ('U2', {TextPrefix}'髙橋 蓮', NULL)",
             $"INSERT INTO APP_USERS VALUES ('U3', {TextPrefix}'田中 美咲', {TextPrefix}'営業部')",
-        })
+        }.Concat(ExtraSql))
         {
             await using var command = connection.CreateCommand();
             command.CommandText = sql;

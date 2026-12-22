@@ -202,11 +202,11 @@ ORDER BY ソート列, 主キー
 
 ### 5.2 DB ごとの違い
 
-| 項目 | SQL Server | Oracle（12c 以降） | PostgreSQL |
+| 項目 | SQL Server | Oracle（11g R2 以降） | PostgreSQL |
 |---|---|---|---|
 | 識別子 | `[name]` | `"NAME"` | `"name"` |
 | パラメーター | `@p0` | `:p0`（名前で対応付け） | `@p0` |
-| ページ分け | `OFFSET … FETCH NEXT` | `OFFSET … FETCH NEXT` | `LIMIT … OFFSET` |
+| ページ分け | `OFFSET … FETCH NEXT` | `ROWNUM`（並べ替えた結果を内側に置く） | `LIMIT … OFFSET` |
 | LIKE で無効にする文字 | `% _ [` | `% _` | `% _` |
 | 空文字 | 空文字のまま | NULL と同じ | 空文字のまま |
 | NULL も含めた比較 | `EXISTS (SELECT a INTERSECT SELECT b)` | `DECODE(a, b, 1, 0) = 1` | `IS NOT DISTINCT FROM` |
@@ -438,4 +438,3 @@ src/
 | 本番の Windows Server と IIS の版 | IIS への初回発行の前 | 配置手順 |
 | ソース管理の置き場所（GitHub など） | 段階 2 の開始前 | 自動テストの仕組み |
 | App Service での .NET 11 の対応状況 | 段階 7 の開始前 | 未対応なら実行環境を同梱して発行する |
-| 接続先 Oracle の版 | 段階 3 の開始前 | 12c より前なら、ページ分けの書き方を変える |

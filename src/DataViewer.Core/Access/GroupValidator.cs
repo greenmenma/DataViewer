@@ -10,8 +10,11 @@ public sealed class GroupValidator : IConfigValidator
     private static readonly string[] SqlParameters =
         [UserAttributes.UserId, UserAttributes.DisplayName, UserAttributes.Department, UserAttributes.Today];
 
+    // 今日の日付だけでは、誰でも同じ結果になる
+    private static readonly string[] PersonalParameters = [.. SqlParameters.Where(x => x != UserAttributes.Today)];
+
     /// <param name="attributes">条件に使える属性の名前。</param>
-    public static IEnumerable<ConfigError> ValidateInput(GroupConfig group, IReadOnlyList<string> attributes)
+    public static IEnumerable<ConfigError> ValidateInput(GroupConfig group, IReadOnlyList<string> attributes, ConfigSnapshot snapshot)
     {
         if (group.Name.Length is 0 or > 100)
         {
@@ -22,8 +25,8 @@ public sealed class GroupValidator : IConfigValidator
         {
             var error = group.Rules[i] switch
             {
-                SqlPerUserRule x when SqlInput.Validate(x.Sql, SqlParameters, requiresParameter: true) is { } m => ("sql", m),
-                SqlListRule x when SqlInput.Validate(x.Sql, SqlParameters, requiresParameter: false) is { } m => ("sql", m),
+                SqlPerUserRule x when SqlInput.Validate(x.Sql, snapshot.ProviderOf(x.ConnectionId), SqlParameters, PersonalParameters) is { } m => ("sql", m),
+                SqlListRule x when SqlInput.Validate(x.Sql, snapshot.ProviderOf(x.ConnectionId), SqlParameters, []) is { } m => ("sql", m),
                 AttributeRule x when x.Condition is null || x.Condition.IsEmpty => ("condition", "条件を 1 つ以上追加してください。"),
                 AttributeRule x when FilterValidator.ValidateText(x.Condition, attributes) is { Count: > 0 } m => ("condition", m[0]),
                 UserListRule { UserIds.Count: 0 } => ("userIds", "ユーザー ID を入力してください。"),

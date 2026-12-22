@@ -18,7 +18,7 @@
 - 上限：条件の深さ 5、条件 100 個、`in` の値 500 個、値の合計 2,000 個。1 回に取る行は 500 まで。無限スクロールの表示は 300,000 行まで。
 - 否定の条件には、値が空（NULL）の行も含める。並び順は、どの DB でも「NULL は最後」とする。
 - 週は月曜日から始まる。日付の計算は、設定画面「システム」に加える「日付の基準にする地域」（`SystemSettings.TimeZone`、既定 `Asia/Tokyo`）で行う。段階 2 で作った `:today` も同じ基準に揃える。
-- 接続先の Oracle は 12c 以降とする。それより前なら、ページ分けの書き方（`SqlSyntax.Page`）を変える。
+- 接続先の Oracle は 11g R2 以降とする（利用者の指示。最も多い接続先になる見込み）。どの版でも同じ SQL を使い、12c 以降だけの書き方（`OFFSET … FETCH` など）は使わない。テストは 11g と 23ai の両方の実物で行う。
 - 検索画面の問い合わせは、画面ごとの制限時間（既定 30 秒、1〜300 秒）で打ち切る。段階 2 で作った問い合わせの 10 秒は変えない。
 - SQL はログに記録し、パラメーターの値は記録しない。接続情報と SQL を、管理者以外への応答に含めない。
 - 性能の目標：10 万行の表で、最初の 200 行までのアプリ側の処理（DB の実行時間を除く）が 1 秒以内。スクロール中に操作が止まらない。
@@ -98,7 +98,7 @@ public static string? Validate(string? sql, DatabaseProvider provider, IReadOnly
 - 引用とコメントは DB ごとに読み分ける。`[ ]` の引用は SQL Server だけ、`q'…'` は Oracle だけ、`$$` と `e'…\'…'` は PostgreSQL だけ。入れ子のコメントは SQL Server と PostgreSQL だけ。
 - 禁止語に全 DB で `REVOKE`、`CALL`、`LOCK` を加える。SQL Server では `SHUTDOWN`、`BACKUP`、`RESTORE`、`DBCC`、`KILL`、`RECONFIGURE`、`DENY`、`USE`、`SET`、`DECLARE`、`WAITFOR`、`PRINT`、`RAISERROR`、`WRITETEXT`、`UPDATETEXT` も禁止する。
 - 「`.` の直後なら列名」とみなすのは、`.` の前が名前か閉じた引用符のときだけにする。
-- PostgreSQL と Oracle の問い合わせは、トランザクションの最初に `SET TRANSACTION READ ONLY` を実行する。SQL Server には同じ機能がないため、参照専用アカウントで守る。
+- PostgreSQL の問い合わせは、読み取り専用のトランザクションで実行する。SQL Server と Oracle では、`SELECT` から呼んだ関数は表を更新できないため不要。どの DB でも参照専用アカウントを使うことは変わらない。
 - ユーザー情報の SQL は `:userId` を必須とする。1 人ずつ判定するグループの SQL は、`:today` 以外を 1 つ以上必須とする。
 - ユーザー ID の変換後が空になる入力（`DOMAIN\` など）は、500 ではなく 400 `validation_failed` とする。
 
@@ -121,7 +121,7 @@ public void 正しい SQL は受け付ける(DatabaseProvider provider, string s
 [Fact] public async Task ユーザー情報の SQL にユーザーIDがなければ保存しない()     // :today だけ → 400、field は items[0].sql
 [Fact] public async Task 一人ずつの SQL が今日だけなら保存しない()
 [Fact] public async Task ドメインだけのユーザーIDは入力エラーになる()             // "DOMAIN\\" → 400
-[Fact] public async Task 検査をすり抜けても書き込めない()   // 実物。PostgreSQL は書き込みを行う関数、Oracle は表を更新する関数を呼ぶ → 失敗し、行は変わらない
+[Fact] public async Task 検査をすり抜けても書き込めない()   // 実物の PostgreSQL。書き込みを行う関数を呼ぶ → 失敗し、行は変わらない
 ```
 
 - [ ] **手順 2：** 失敗を確認し、実装する。段階 2 のテストも含めて `dotnet test` が全件成功。
@@ -273,7 +273,7 @@ public sealed record SqlStatement(string Text, IReadOnlyList<SqlValue> Parameter
 public abstract class SqlSyntax {
   public static SqlSyntax For(DatabaseProvider provider);
   public abstract string Quote(string identifier);           // 中の引用符は 2 つ重ねる
-  public abstract string Page(string offsetMarker, string limitMarker);
+  public abstract string Page(string orderedSql, string offsetMarker, string limitMarker);   // 並べ替え済みの SQL を包む。Oracle は ROWNUM を使う
   public abstract string OrderBy(string expression, SortDirection direction, bool nullable);   // NULL は最後
   public abstract string EscapeLike(string value);           // ESCAPE '\' と組で使う
 }

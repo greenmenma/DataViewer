@@ -48,6 +48,11 @@ public sealed class PostgreSqlFixture : DatabaseFixture
 {
     public override string SlowSql => "SELECT pg_sleep(30)";
 
+    public override string? WriteThroughFunctionSql => "SELECT write_user()";
+
+    protected override string[] ExtraSql =>
+        ["CREATE FUNCTION write_user() RETURNS int LANGUAGE sql AS $$ INSERT INTO APP_USERS VALUES ('U9', 'x', 'x') RETURNING 1 $$"];
+
     protected override IContainer Build()
         => new PostgreSqlBuilder("postgres:17-alpine").WithUsername("app").WithPassword(Password).Build();
 
@@ -82,7 +87,7 @@ public abstract class ExternalDatabaseTests
 
     private Task<QueryResult> QueryAsync(string sql, int maxRows = 100, string userId = "U1")
         => _fixture.CreateDatabase().QueryAsync(
-            "c", SqlTemplate.Parse(sql), new Dictionary<string, object?> { ["userId"] = userId, ["department"] = null }, maxRows, Ct);
+            "c", sql, new Dictionary<string, object?> { ["userId"] = userId, ["department"] = null }, maxRows, Ct);
 
     [Fact]
     public Task 接続テストに成功する() => _fixture.CreateDatabase().TestAsync(_fixture.Config, Ct);
@@ -118,6 +123,20 @@ public abstract class ExternalDatabaseTests
 
         Assert.StartsWith("参照用のアカウントで接続できません。", ex.Message);
         Assert.DoesNotContain(wrong, ex.ToString());
+    }
+
+    [Fact]
+    public async Task 検査をすり抜けても書き込めない()
+    {
+        if (_fixture.WriteThroughFunctionSql is not { } sql)
+        {
+            return; // SQL Server と Oracle の関数は、SELECT の中では表を更新できない
+        }
+
+        var ex = await Assert.ThrowsAsync<ExternalDatabaseException>(() => QueryAsync(sql));
+
+        Assert.Contains("read-only", ex.Message);
+        Assert.Equal(3, (await QueryAsync("SELECT USER_ID FROM APP_USERS")).Rows.Count);
     }
 
     [Fact]

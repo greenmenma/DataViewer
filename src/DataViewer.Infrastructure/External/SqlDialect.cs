@@ -22,6 +22,10 @@ public abstract class SqlDialect
         return command;
     }
 
+    /// <summary>書き込みを拒むトランザクションを始める。できない DB では null を返す。</summary>
+    public virtual ValueTask<DbTransaction?> BeginReadOnlyAsync(DbConnection connection, CancellationToken ct)
+        => ValueTask.FromResult<DbTransaction?>(null);
+
     public virtual string ParameterMarker(string name) => "@" + name;
 
     public static SqlDialect For(DatabaseProvider provider) => provider switch
