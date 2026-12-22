@@ -705,7 +705,7 @@ legend.field-label {
 }
 
 .column-table select.input {
-  width: 112px;
+  width: 132px;
 }
 
 .column-table .input-short {
@@ -728,6 +728,26 @@ legend.field-label {
 
 .column-actions .btn {
   padding-inline: 7px;
+}
+
+/* 1024 幅でも、上下の移動と「詳細」まで横に送らずに見えるようにする */
+@media (width <= 1200px) {
+  .column-table th,
+  .column-table td {
+    padding-inline: 5px;
+  }
+
+  .column-table .input:not(select, .input-short) {
+    width: 116px;
+  }
+
+  .column-name {
+    max-width: 104px;
+  }
+
+  .column-actions .btn {
+    padding-inline: 4px;
+  }
 }
 
 .column-details > td {
