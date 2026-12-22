@@ -1,0 +1,70 @@
+.menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 20px;
+}
+
+.menu-button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 232px;
+  height: 74px;
+  padding: 0 16px;
+  border-radius: 14px;
+  text-decoration: none;
+}
+
+a.menu-button:hover {
+  filter: brightness(1.12);
+}
+
+.menu-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+svg.menu-icon,
+.menu-external {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.menu-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-text b,
+.menu-text small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.menu-text b {
+  font-size: 14.5px;
+  line-height: 1.22;
+}
+
+.menu-text small {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.menu-external {
+  flex: none;
+  align-self: flex-start;
+  width: 14px;
+  height: 14px;
+  margin: 10px -4px 0 0;
+}

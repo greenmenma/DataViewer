@@ -249,3 +249,112 @@
 [data-field]:has([aria-invalid='true']) .cm-editor {
   border-color: var(--red);
 }
+
+.notice-warn {
+  border-color: var(--amber-strong);
+  background: var(--amber);
+}
+
+/* メニューの設定 */
+.item-moves {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.item-moves .btn {
+  padding: 5px 0;
+}
+
+.item-list li.drop-before {
+  box-shadow: 0 -2px 0 var(--blue);
+}
+
+.item-list li.drop-after {
+  box-shadow: 0 2px 0 var(--blue);
+}
+
+.item-list li.drop-inside {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+
+.menu-sample {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 18px;
+  padding: 16px;
+  background: var(--surface);
+}
+
+.menu-sample .notice {
+  max-width: 340px;
+  margin: 0;
+}
+
+.input-color {
+  width: 64px;
+  height: 30px;
+  padding: 2px;
+}
+
+fieldset.field {
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.icon-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.icon-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.icon-choice:hover {
+  background: var(--band);
+}
+
+.icon-choice:has(:checked) {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--paper);
+}
+
+.icon-choice:has(:focus-visible),
+.file-button:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.icon-choice input,
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.icon-choice .menu-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.file-button {
+  position: relative;
+  overflow: hidden;
+}

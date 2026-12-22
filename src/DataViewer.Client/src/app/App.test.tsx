@@ -2,18 +2,8 @@ import { onlineManager } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
+import { session } from '../test/fakeApi';
 import type { Session } from './SessionProvider';
-
-const session: Session = {
-  userId: 'U1001',
-  displayName: '青木 花子',
-  department: '営業一課',
-  systemName: 'データビュアー',
-  showConfidential: true,
-  confidentialText: 'Confidential',
-  isAdministrator: true,
-  csrfToken: 'token-1',
-};
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -27,7 +17,17 @@ function open(url: string, base = '/') {
 }
 
 function respondWith(overrides: Partial<Session> = {}) {
-  fetchMock.mockImplementation(() => Promise.resolve(Response.json({ ...session, ...overrides })));
+  fetchMock.mockImplementation((url) => {
+    const { pathname } = new URL(String(url));
+    if (pathname.endsWith('/api/session')) {
+      return Promise.resolve(Response.json({ ...session, ...overrides }));
+    }
+    return Promise.resolve(
+      pathname.endsWith('/api/menus/root')
+        ? Response.json({ items: [] })
+        : Response.json({ code: 'page_not_found' }, { status: 404 }),
+    );
+  });
 }
 
 beforeEach(() => {

@@ -3,11 +3,13 @@ import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Layout } from '../../app/Layout';
 import '../../styles/admin.css';
 import { ConnectionsPage } from './connections/ConnectionsPage';
+import { MenusPage } from './menus/MenusPage';
 import { SystemPage } from './system/SystemPage';
 
 const SECTIONS: { path: string; name: string; element: ReactElement; hasItems?: boolean }[] = [
   { path: 'system', name: 'システム', element: <SystemPage /> },
   { path: 'connections', name: '接続', element: <ConnectionsPage />, hasItems: true },
+  { path: 'menus', name: 'メニュー', element: <MenusPage />, hasItems: true },
 ];
 
 /** 設定画面。左に項目の一覧、右に内容を置く。 */

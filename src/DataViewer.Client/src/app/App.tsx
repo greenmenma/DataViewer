@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider, type QueryClientConfig } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
+import { RegisteredPage } from '../features/menu/MenuPage';
 import { FeedbackProvider } from '../ui/Feedback';
 import { Loading } from '../ui/Loading';
 import { getBasePath } from './basePath';
-import { HomePage } from './HomePage';
-import { Layout } from './Layout';
+import { MessagePage } from './MessagePage';
 import { SessionProvider, useSession } from './SessionProvider';
-import { StatusPage, type StatusKind } from './StatusPage';
+import { StatusPage } from './StatusPage';
 
 // 社内のサーバーが相手なので、ブラウザーのオフライン判定を待たずに呼び出す
 const QUERY_OPTIONS: QueryClientConfig = {
@@ -26,10 +26,11 @@ const createRouter = () =>
             <Outlet />
           </FeedbackProvider>
         ),
+        // 画面の処理が失敗しても、何も表示されない状態にしない
+        errorElement: <StatusPage kind="error" onRetry={() => window.location.reload()} />,
         children: [
-          { path: '/', element: <HomePage /> },
           { path: '/admin/*', element: <AdminArea /> },
-          { path: '*', element: <MessagePage kind="notFound" name="ページが見つかりません" /> },
+          { path: '*', element: <RegisteredPage /> },
         ],
       },
     ],
@@ -57,13 +58,5 @@ function AdminArea() {
     <Suspense fallback={<Loading />}>
       <AdminLayout />
     </Suspense>
-  );
-}
-
-function MessagePage({ kind, name }: { kind: StatusKind; name: string }) {
-  return (
-    <Layout screenName={name} crumbs={[{ label: 'ホーム', to: '/' }, { label: name }]}>
-      <StatusPage kind={kind} embedded />
-    </Layout>
   );
 }
