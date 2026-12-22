@@ -68,7 +68,7 @@ function Set-ApplicationPool {
 }
 
 function Set-Application {
-    # 既存のアプリケーションの確認は、何かを変える前に Get-ExistingApplication で済ませている
+    # 別のアプリケーションとの重なりは、何かを変える前に確認している
     if ($existing) { return }
 
     $physicalPath = Join-Path ([Environment]::ExpandEnvironmentVariables($site.physicalPath)) $SubPath
@@ -84,11 +84,14 @@ function Set-DataDirectory {
     New-Item -ItemType Directory -Path $dataDirectory -Force | Out-Null
     # ProgramData の権限を引き継ぐと一般ユーザーも読めるため、引き継ぎを切る
     # S-1-5-18 は SYSTEM、S-1-5-32-544 は Administrators（日本語版でも名前に左右されない）
-    & icacls.exe $dataDirectory /inheritance:r /grant:r `
-        '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "IIS AppPool\${poolName}:(OI)(CI)M" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "データの置き場所に権限を付けられません：$dataDirectory"
+    # プールを作った直後は、専用の ID をまだ使えないことがあるため、少し待ってやり直す
+    foreach ($attempt in 1..5) {
+        & icacls.exe $dataDirectory /inheritance:r /grant:r `
+            '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "IIS AppPool\${poolName}:(OI)(CI)M" | Out-Null
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep -Seconds 2
     }
+    throw "データの置き場所に権限を付けられません：$dataDirectory。少し待って、もう一度実行してください。"
 }
 
 function Set-AuthenticationMode {
@@ -112,6 +115,15 @@ if (-not $site) {
 $existing = Get-WebApplication -Site $SiteName | Where-Object { $_.Path -eq "/$SubPath" }
 if ($existing -and $existing.applicationPool -ne $poolName) {
     throw "「$SiteName/$SubPath」は、別のアプリケーション（プール：$($existing.applicationPool)）が使っています。-SubPath で別の名前を指定してください。何も変更していません。"
+}
+
+# 1 つのプールで 2 つのアプリケーションは動かせず、データの置き場所も重なる
+$sharing = Get-WebApplication | Where-Object {
+    $_.applicationPool -eq $poolName -and
+    -not ($_.Path -eq "/$SubPath" -and $_.ItemXPath.Contains("@name='$SiteName'"))
+}
+if ($sharing) {
+    throw "プール「$poolName」は、ほかのサイトのアプリケーションが使っています。-SubPath で別の名前を指定してください。何も変更していません。"
 }
 
 Set-ApplicationPool

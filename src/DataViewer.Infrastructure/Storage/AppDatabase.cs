@@ -18,12 +18,35 @@ public static class AppDatabase
         }.ConnectionString);
 
     /// <summary>DB を作成し、最新の構造に更新する。</summary>
-    public static void Migrate(string dataDirectory)
+    /// <param name="lockTimeout">更新が終わるのを待つ上限。省略時は 60 秒。</param>
+    public static void Migrate(string dataDirectory, TimeSpan? lockTimeout = null)
     {
         using var db = Open(dataDirectory);
-        db.Database.Migrate();
+        // 更新中に強制終了されると「更新中」の印が残り、次の更新は印が消えるまで待ち続ける。
+        // 更新がないときは印を見に行かず、あるときも待つ時間に上限を設ける
+        if (db.Database.GetPendingMigrations().Any())
+        {
+            MigrateWithTimeout(db, dataDirectory, lockTimeout ?? TimeSpan.FromSeconds(60));
+        }
+
         // 読み取りと書き込みを同時に行えるようにする。この指定は DB ファイルに残る
         db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+    }
+
+    private static void MigrateWithTimeout(AppDbContext db, string dataDirectory, TimeSpan timeout)
+    {
+        using var cancellation = new CancellationTokenSource(timeout);
+        try
+        {
+            db.Database.MigrateAsync(cancellation.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException ex)
+        {
+            throw new InvalidOperationException(
+                $"DB の更新が終わりません：{Path.Combine(dataDirectory, FileName)}。前回の更新が途中で止まった可能性があります。"
+                + "アプリを止めて DB をバックアップし、表 __EFMigrationsLock の行を削除してから起動してください。",
+                ex);
+        }
     }
 
     public static AppDbContext Open(string dataDirectory)

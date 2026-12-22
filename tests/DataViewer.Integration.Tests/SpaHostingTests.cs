@@ -109,6 +109,24 @@ public class SpaHostingTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/", Ct)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("/dataviewer/sales/orders?x=1", "/DataViewer/sales/orders?x=1")]
+    [InlineData("/DATAVIEWER", "/DataViewer/")]
+    public async Task EntraIdでは登録した大文字小文字のURLへ移す(string path, string expected)
+    {
+        using var app = new TestApp(
+            ("Authentication:Mode", "EntraId"),
+            ("Authentication:EntraId:TenantId", "00000000-0000-0000-0000-000000000000"),
+            ("Authentication:EntraId:ClientId", "00000000-0000-0000-0000-000000000001"),
+            ("Hosting:PathBase", "/DataViewer"));
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        var response = await client.GetAsync(path, Ct);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(expected, response.Headers.Location?.OriginalString);
+    }
+
     private sealed class AnonymousHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)

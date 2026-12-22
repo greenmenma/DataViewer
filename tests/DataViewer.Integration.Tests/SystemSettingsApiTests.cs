@@ -73,6 +73,17 @@ public class SystemSettingsApiTests
     }
 
     [Theory]
+    [InlineData(true, HttpStatusCode.BadRequest)]
+    [InlineData(false, HttpStatusCode.OK)]
+    public async Task 機密表示の文字は表示するときだけ必須(bool showConfidential, HttpStatusCode expected)
+    {
+        using var app = CreateApp();
+        var body = new { value = new { systemName = "名前", showConfidential, confidentialText = " " }, version = 0 };
+
+        Assert.Equal(expected, (await app.CreateClient().PutWithTokenAsync(Path, body)).StatusCode);
+    }
+
+    [Theory]
     [InlineData("{}")]
     [InlineData("""{ "value": { "systemName": null }, "version": 0 }""")]
     [InlineData("""{ "value": { "systemName": "名前", "confidentialText": null }, "version": 0 }""")]

@@ -8,7 +8,7 @@ using DataViewer.Server.Hosting;
 var builder = WebApplication.CreateBuilder(args);
 var dataDirectory = StorageStartup.Prepare(builder);
 builder.Services.AddSingleton(InstanceId.FromDataDirectory(dataDirectory));
-AuthenticationStartup.Add(
+var authentication = AuthenticationStartup.Add(
     builder, StorageStartup.ReadStored<AuthenticationSettings>(dataDirectory, AuthenticationSettings.Key));
 builder.Services.AddSingleton<IAccessEvaluator, BootstrapAdminAccessEvaluator>();
 builder.Services.AddProblemDetails();
@@ -25,6 +25,11 @@ if (app.Environment.IsDevelopment() && app.Configuration["Hosting:PathBase"] is 
 {
     // IIS のサブフォルダーに置いた状態を、開発中に再現する
     app.UsePathBase(pathBase);
+}
+
+if (authentication.Mode == AuthenticationMode.EntraId)
+{
+    app.UseCanonicalPathBase();
 }
 
 app.Use((context, next) =>

@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
@@ -104,6 +105,17 @@ it('つながらないときは再試行できる', async () => {
   await userEvent.click(retry);
 
   expect(await screen.findByRole('heading', { name: 'データビュアー - メニュー' })).toBeVisible();
+});
+
+it('ブラウザーがオフラインと判断していても、つながらないと表示する', async () => {
+  onlineManager.setOnline(false);
+  try {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    open('/');
+    expect(await screen.findByRole('heading', { name: 'サーバーに接続できません' })).toBeVisible();
+  } finally {
+    onlineManager.setOnline(true);
+  }
 });
 
 it('サーバーのエラーでは問い合わせ番号を表示する', async () => {

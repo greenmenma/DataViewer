@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, type QueryClientConfig } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { getBasePath } from './basePath';
@@ -7,8 +7,11 @@ import { Layout } from './Layout';
 import { SessionProvider } from './SessionProvider';
 import { StatusPage } from './StatusPage';
 
+// 社内のサーバーが相手なので、ブラウザーのオフライン判定を待たずに呼び出す
+const QUERY_OPTIONS: QueryClientConfig = { defaultOptions: { queries: { networkMode: 'always' } } };
+
 export function App() {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(() => new QueryClient(QUERY_OPTIONS));
   return (
     <QueryClientProvider client={queryClient}>
       <SessionProvider>

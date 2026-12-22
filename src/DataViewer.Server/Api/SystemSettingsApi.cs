@@ -51,6 +51,7 @@ public static class SystemSettingsApi
                 => $"システム名は 1〜{SystemNameMaxLength} 文字で入力してください。",
             { ConfidentialText: null or { Length: > ConfidentialTextMaxLength } }
                 => $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。",
+            { ShowConfidential: true, ConfidentialText.Length: 0 } => "機密表示の文字を入力してください。",
             _ when version < 0 => "版番号が正しくありません。画面を開き直してください。",
             _ => null,
         };
