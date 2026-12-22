@@ -105,9 +105,19 @@ dotnet publish src/DataViewer.Server -c Release /p:PublishProfile=IIS-WebDeploy 
 - 「設定」の「システム」に「地域」が加わりました。既定は `Asia/Tokyo` です。`:today` と、検索条件の「今日」「今週」などは、この地域の日付で計算します。
 - 検索画面を作ったら、「メニュー」でリンク先に「検索画面」を選び、「権限の割り当て」で検索画面ごとに閲覧を許可します。
 
+### 段階 3 から段階 4 に更新する場合
+
+手順は同じです。DB には、外部 DB への変更の記録の表が自動で加わります。段階 3 の設定はそのまま使え、どの検索画面も、編集を許可するまでは今までどおり参照だけです。
+
+- 編集に使う**更新用のアカウント**を、接続先の DB に作ります（下の「更新用のアカウントを作る」）。「設定」の「接続」で「更新には別のアカウントを使う」を選び、そのアカウントを入力します。選ばなければ参照用のアカウントで更新するため、参照用に読む権限しかなければ保存に失敗します。
+- 編集させたい検索画面の「編集」タブで「一覧での編集を許可する」を選び、「判定する」で更新できることを確かめてから保存します。保存のたびに、実物の DB を調べて更新方法を決め直します。
+- 「権限の割り当て」で、その検索画面の「編集」「行の追加」「行の削除」を許可します。
+- 段階 3 で「列と行の制限」に設定した「編集させない列」が、この段階から効きます。
+- 「設定」の「履歴と記録」の「データの変更」で、だれが、いつ、どの行を変えたかを確かめられます。
+
 ## 接続先の DB に、参照専用のアカウントを作る
 
-検索画面は、管理者が書いた SQL を、接続の「参照用」のアカウントで実行します。アプリでも更新の文を受け付けないよう検査していますが、DB の関数の中で行う更新までは防げません。**参照用には、必要な表を読む権限だけを持つアカウントを使ってください。** 更新に使うアカウントは、段階 4 から使います。
+検索画面は、管理者が書いた SQL を、接続の「参照用」のアカウントで実行します。アプリでも更新の文を受け付けないよう検査していますが、DB の関数の中で行う更新までは防げません。**参照用には、必要な表を読む権限だけを持つアカウントを使ってください。** 更新には、別に作る「更新用」のアカウントを使います（下の「更新用のアカウントを作る」）。
 
 SQL Server：
 
@@ -138,6 +148,42 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataviewer_read;
 ```
 
 アプリのサーバーから接続先の DB のポート（SQL Server 1433、Oracle 1521、PostgreSQL 5432 など）に接続できるようにしておきます。
+
+## 更新用のアカウントを作る
+
+一覧での編集の保存は、接続の「更新用」のアカウントで行います。**編集を許可する表だけに、読む・追加・変更・削除の権限を付けてください。** 読む権限は、保存の前後で行を確かめるために使います。追加や削除を許可しない画面なら、その権限は付けなくてかまいません。
+
+SQL Server：
+
+```sql
+CREATE LOGIN dataviewer_write WITH PASSWORD = '（強いパスワード）';
+USE 販売管理;
+CREATE USER dataviewer_write FOR LOGIN dataviewer_write;
+GRANT SELECT, INSERT, UPDATE, DELETE ON dbo.表名 TO dataviewer_write;  -- 表ごとに付ける
+```
+
+Oracle（11g R2 以降）：
+
+```sql
+CREATE USER dataviewer_write IDENTIFIED BY "（強いパスワード）";
+GRANT CREATE SESSION TO dataviewer_write;
+GRANT SELECT, INSERT, UPDATE, DELETE ON 所有者.表名 TO dataviewer_write;  -- 表ごとに付ける
+```
+
+Oracle では、更新先の表に所有者を付けずに書くと、更新用のアカウントの既定の場所を探します。検索画面の SQL か「編集」タブの更新先の表に、`所有者.表名` の形で所有者を付けてください。
+
+PostgreSQL：
+
+```sql
+CREATE ROLE dataviewer_write LOGIN PASSWORD '（強いパスワード）';
+GRANT CONNECT ON DATABASE sales TO dataviewer_write;
+GRANT USAGE ON SCHEMA public TO dataviewer_write;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.表名 TO dataviewer_write;  -- 表ごとに付ける
+```
+
+PostgreSQL で、`serial` の列がある表に行を追加させる場合は、その列の順序にも `GRANT USAGE ON SEQUENCE 順序名 TO dataviewer_write;` が必要です（`GENERATED … AS IDENTITY` の列なら不要です）。
+
+競合の確認に「版の列」（SQL Server の `rowversion`、トリガーで更新する更新日時など）を使う場合は、その列を DB が自動で変えるようにしておきます。アプリはこの列に値を書きません。
 
 ### 暗号化の鍵
 
