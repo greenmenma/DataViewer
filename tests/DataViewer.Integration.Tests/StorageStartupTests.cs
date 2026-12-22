@@ -1,3 +1,4 @@
+using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
 using DataViewer.Server.Hosting;
@@ -31,7 +32,7 @@ public sealed class StorageStartupTests : IDisposable
     public async Task 保存済みの設定を起動前に読める()
     {
         AppDatabase.Migrate(_temp.Path);
-        var store = new EfSettingsStore(() => AppDatabase.Open(_temp.Path), TimeProvider.System);
+        var store = new SettingsStore(new EfConfigStore(() => AppDatabase.Open(_temp.Path), TimeProvider.System, []));
         await store.SaveAsync(SystemSettings.Key, new SystemSettings("保存済み"), 0, "U1", TestContext.Current.CancellationToken);
 
         Assert.Equal("保存済み", StorageStartup.ReadStored<SystemSettings>(_temp.Path, SystemSettings.Key)?.SystemName);

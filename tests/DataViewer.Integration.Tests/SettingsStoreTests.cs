@@ -1,3 +1,4 @@
+using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -7,12 +8,12 @@ namespace DataViewer.Integration.Tests;
 public sealed class SettingsStoreTests : IDisposable
 {
     private readonly TempDirectory _temp = new();
-    private readonly EfSettingsStore _store;
+    private readonly SettingsStore _store;
 
     public SettingsStoreTests()
     {
         AppDatabase.Migrate(_temp.Path);
-        _store = new EfSettingsStore(() => AppDatabase.Open(_temp.Path), TimeProvider.System);
+        _store = new SettingsStore(new EfConfigStore(() => AppDatabase.Open(_temp.Path), TimeProvider.System, []));
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

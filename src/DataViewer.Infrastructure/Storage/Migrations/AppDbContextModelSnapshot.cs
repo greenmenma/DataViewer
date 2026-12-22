@@ -15,29 +15,33 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222075824_Initial";
+    public override string LastMigrationId => "20261222091113_ConfigDocuments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
-        modelBuilder.Entity("DataViewer.Infrastructure.Storage.AppSettingEntity", b =>
+        modelBuilder.Entity("DataViewer.Infrastructure.Storage.ConfigDocumentEntity", b =>
             {
-                b.Property<string>("Key")
+                b.Property<string>("Type")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Id")
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
-                b.Property<string>("ValueJson")
+                b.Property<string>("Json")
                     .IsRequired()
                     .HasColumnType("TEXT");
 
                 b.Property<int>("Version")
                     .HasColumnType("INTEGER");
 
-                b.HasKey("Key");
+                b.HasKey("Type", "Id");
 
-                b.ToTable("AppSetting");
+                b.ToTable("ConfigDocument");
             });
 
         modelBuilder.Entity("DataViewer.Infrastructure.Storage.ConfigHistoryEntity", b =>
@@ -45,6 +49,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT");
+
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(10)
+                    .HasColumnType("TEXT")
+                    .HasDefaultValue("Save");
 
                 b.Property<string>("ChangedAt")
                     .IsRequired()
@@ -78,6 +89,26 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("ConfigHistory");
+            });
+
+        modelBuilder.Entity("DataViewer.Infrastructure.Storage.ConfigRevisionEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Value")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.ToTable("ConfigRevision");
+
+                b.HasData(
+                    new
+                    {
+                        Id = 1,
+                        Value = 1L
+                    });
             });
 #pragma warning restore 612, 618
     }

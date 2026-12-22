@@ -1,3 +1,4 @@
+using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
 using Microsoft.AspNetCore.DataProtection;
@@ -25,8 +26,11 @@ public static class StorageStartup
 
         AppDatabase.Migrate(directory);
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton<ISettingsStore>(
-            s => new EfSettingsStore(() => AppDatabase.Open(directory), s.GetRequiredService<TimeProvider>()));
+        builder.Services.AddSingleton<IConfigStore>(s => new EfConfigStore(
+            () => AppDatabase.Open(directory),
+            s.GetRequiredService<TimeProvider>(),
+            s.GetServices<IConfigValidator>()));
+        builder.Services.AddSingleton<ISettingsStore, SettingsStore>();
 
         var protection = builder.Services.AddDataProtection()
             .SetApplicationName("DataViewer")
@@ -52,7 +56,7 @@ public static class StorageStartup
 
     /// <summary>アプリの組み立て前に、保存済みの設定を読む。</summary>
     public static T? ReadStored<T>(string dataDirectory, string key) where T : class
-        => new EfSettingsStore(() => AppDatabase.Open(dataDirectory), TimeProvider.System)
+        => new SettingsStore(new EfConfigStore(() => AppDatabase.Open(dataDirectory), TimeProvider.System, []))
             .GetAsync<T>(key, CancellationToken.None).GetAwaiter().GetResult()?.Value;
 
     private static void EnsureWritable(string directory)

@@ -4,7 +4,10 @@ public sealed record StoredSetting<T>(T Value, int Version);
 
 /// <summary>画面を開いた後に、ほかの管理者が同じ設定を変更していた。</summary>
 public sealed class SettingsConflictException(string key)
-    : Exception($"設定「{key}」は、ほかの管理者が先に変更しています。");
+    : Exception("この設定は、ほかの管理者が先に変更しています。最新の内容を読み込んでください。")
+{
+    public string Key { get; } = key;
+}
 
 public interface ISettingsStore
 {

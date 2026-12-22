@@ -4,17 +4,26 @@ namespace DataViewer.Infrastructure.Storage;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
-    public DbSet<AppSettingEntity> AppSettings => Set<AppSettingEntity>();
+    public DbSet<ConfigDocumentEntity> ConfigDocuments => Set<ConfigDocumentEntity>();
+
+    public DbSet<ConfigRevisionEntity> ConfigRevisions => Set<ConfigRevisionEntity>();
 
     public DbSet<ConfigHistoryEntity> ConfigHistories => Set<ConfigHistoryEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<AppSettingEntity>(e =>
+        modelBuilder.Entity<ConfigDocumentEntity>(e =>
         {
-            e.ToTable("AppSetting");
-            e.HasKey(x => x.Key);
-            e.Property(x => x.Key).HasMaxLength(100);
+            e.ToTable("ConfigDocument");
+            e.HasKey(x => new { x.Type, x.Id });
+            e.Property(x => x.Type).HasMaxLength(50);
+            e.Property(x => x.Id).HasMaxLength(100);
+        });
+        modelBuilder.Entity<ConfigRevisionEntity>(e =>
+        {
+            e.ToTable("ConfigRevision");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasData(new ConfigRevisionEntity { Id = 1, Value = 1 });
         });
         modelBuilder.Entity<ConfigHistoryEntity>(e =>
         {
@@ -22,19 +31,31 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => x.Id);
             e.Property(x => x.EntityType).HasMaxLength(50);
             e.Property(x => x.EntityId).HasMaxLength(100);
+            e.Property(x => x.Action).HasMaxLength(10).HasDefaultValue("Save");
             e.Property(x => x.ChangedBy).HasMaxLength(256);
             e.HasIndex(x => new { x.EntityType, x.EntityId, x.Version }).IsUnique();
         });
     }
 }
 
-public sealed class AppSettingEntity
+/// <summary>設定 1 件。種類によらず、内容は JSON で持つ。</summary>
+public sealed class ConfigDocumentEntity
 {
-    public required string Key { get; set; }
+    public required string Type { get; set; }
 
-    public required string ValueJson { get; set; }
+    public required string Id { get; set; }
+
+    public required string Json { get; set; }
 
     public int Version { get; set; }
+}
+
+/// <summary>設定全体の更新番号。1 行だけ持つ。</summary>
+public sealed class ConfigRevisionEntity
+{
+    public int Id { get; set; }
+
+    public long Value { get; set; }
 }
 
 public sealed class ConfigHistoryEntity
@@ -47,6 +68,10 @@ public sealed class ConfigHistoryEntity
 
     public int Version { get; set; }
 
+    /// <summary>Save または Delete。</summary>
+    public required string Action { get; set; }
+
+    /// <summary>保存した内容。削除なら、削除する前の内容。</summary>
     public required string Json { get; set; }
 
     public required string ChangedBy { get; set; }
