@@ -96,4 +96,18 @@ public sealed class ExportValuesTests
         Assert.Equal("-5", ExportValues.CsvTextOf(Column(ColumnType.Number), "-5", true));
         Assert.Equal("=SUM(A1)", ExportValues.CsvTextOf(Column(ColumnType.Text), "=SUM(A1)", false));
     }
+
+    [Fact]
+    public void 数式対策は文字の型以外で読めない値と先頭のタブと復帰にも効く()
+    {
+        Assert.Equal("'\t=1", ExportValues.CsvTextOf(Column(ColumnType.Text), "\t=1", true));
+        Assert.Equal("'\r=1", ExportValues.CsvTextOf(Column(ColumnType.Text), "\r=1", true));
+        // 画面の型が数値でも、DB の値が数値として読めなければ対策する。数値の負の数は対象外のまま
+        Assert.Equal("'=1+2", ExportValues.CsvTextOf(Column(ColumnType.Number), "=1+2", true));
+        Assert.Equal("-5.5", ExportValues.CsvTextOf(Column(ColumnType.Number), "-5.5", true));
+        Assert.Equal("'=x", ExportValues.CsvTextOf(Column(ColumnType.Date), "=x", true));
+        Assert.Equal("'=x", ExportValues.CsvTextOf(Column(ColumnType.DateTime), "=x", true));
+        Assert.Equal("'=x", ExportValues.CsvTextOf(Column(ColumnType.Boolean), "=x", true));
+        Assert.Equal("=x", ExportValues.CsvTextOf(Column(ColumnType.Boolean), "=x", false));
+    }
 }

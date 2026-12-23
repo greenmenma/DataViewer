@@ -5,6 +5,7 @@ using DataViewer.Core.Configuration;
 using DataViewer.Core.Queries;
 using DataViewer.Core.Screens;
 using DataViewer.Core.Settings;
+using DataViewer.Server.Api;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -142,6 +143,19 @@ public sealed class PrintJobsApiTests : IDisposable
         var options = job.GetProperty("columns")[1].GetProperty("options").EnumerateArray()
             .Select(x => (x.GetProperty("value").GetString(), x.GetProperty("label").GetString())).ToList();
         Assert.Equal([("1", "東京")], options);
+    }
+
+    [Fact]
+    public void 預かる印刷の内容は本人ごとに新しい3件までにする()
+    {
+        var store = new DataViewer.Server.Exporting.PrintJobStore(_time);
+        PrintJob Job(string name) => new(name, "データビュアー", null, "条件なし", "", "", [], [], [], PaperSize.A4, PaperOrientation.Landscape, true, null);
+        var ids = Enumerable.Range(1, 4).Select(i => store.Add("U1", Job($"画面{i}"))).ToList();
+        var other = store.Add("U2", Job("ほかの人"));
+
+        Assert.Null(store.Find("U1", ids[0]));
+        Assert.Equal(["画面2", "画面3", "画面4"], ids.Skip(1).Select(x => store.Find("U1", x)?.ScreenName));
+        Assert.Equal("ほかの人", store.Find("U2", other)?.ScreenName);
     }
 
     [Fact]

@@ -73,7 +73,7 @@ public static partial class ExportValues
     }
 
     /// <summary>CSV に書く文字。選択肢は表示名、日付は yyyy/MM/dd、日時は yyyy/MM/dd HH:mm:ss、真偽は「はい」「いいえ」。</summary>
-    /// <param name="formulaGuard">文字の値が = + - @ で始まるとき、先頭に ' を付ける。</param>
+    /// <param name="formulaGuard">値が = + - @ タブ 復帰 で始まるとき、先頭に ' を付ける（数値として読める値は除く）。</param>
     public static string CsvTextOf(ExportColumn column, string? value, bool formulaGuard)
     {
         if (value is null)
@@ -88,11 +88,13 @@ public static partial class ExportValues
 
         return column.Type switch
         {
-            ColumnType.Date => DateText(value, "yyyy/MM/dd"),
-            ColumnType.DateTime => DateText(value, "yyyy/MM/dd HH:mm:ss"),
-            ColumnType.Boolean => BooleanText(value),
-            ColumnType.Text => Guard(value, formulaGuard),
-            _ => value,
+            // 数値として読める値は対象外（負の数に ' を付けない）。読めない値は文字と同じに扱う
+            ColumnType.Number when decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _) => value,
+            // 日付・真偽として読めた値は数字か「はい」「いいえ」で始まるため、Guard を通しても変わらない
+            ColumnType.Date => Guard(DateText(value, "yyyy/MM/dd"), formulaGuard),
+            ColumnType.DateTime => Guard(DateText(value, "yyyy/MM/dd HH:mm:ss"), formulaGuard),
+            ColumnType.Boolean => Guard(BooleanText(value), formulaGuard),
+            _ => Guard(value, formulaGuard),
         };
     }
 
@@ -109,7 +111,7 @@ public static partial class ExportValues
         => ParseDate(value) is { } parsed ? parsed.ToString(format, CultureInfo.InvariantCulture) : value;
 
     private static string Guard(string text, bool formulaGuard)
-        => formulaGuard && text.Length > 0 && text[0] is '=' or '+' or '-' or '@' ? "'" + text : text;
+        => formulaGuard && text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + text : text;
 
     private static DateTime? ParseDate(string value)
     {

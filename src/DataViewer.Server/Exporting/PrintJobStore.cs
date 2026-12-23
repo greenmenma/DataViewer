@@ -9,14 +9,27 @@ public sealed class PrintJobStore(TimeProvider time)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
+    /// <summary>本人ごとに預かる数。1 件で数十 MB になりうるため、新しいものだけを残す。</summary>
+    public const int MaxPerUser = 3;
+
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+
+    private long _sequence;
 
     /// <returns>開くときに使う番号（推測できない値）。</returns>
     public string Add(string userId, PrintJob job)
     {
         Sweep();
         var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-        _entries[id] = new(userId, job, time.GetUtcNow() + Lifetime);
+        _entries[id] = new(userId, job, time.GetUtcNow() + Lifetime, Interlocked.Increment(ref _sequence));
+        var old = _entries.Where(x => string.Equals(x.Value.UserId, userId, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.Value.Sequence)
+            .Skip(MaxPerUser);
+        foreach (var (oldId, _) in old)
+        {
+            _entries.TryRemove(oldId, out _);
+        }
+
         return id;
     }
 
@@ -40,5 +53,5 @@ public sealed class PrintJobStore(TimeProvider time)
         }
     }
 
-    private sealed record Entry(string UserId, PrintJob Job, DateTimeOffset Expires);
+    private sealed record Entry(string UserId, PrintJob Job, DateTimeOffset Expires, long Sequence);
 }

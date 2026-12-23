@@ -24,6 +24,9 @@ public sealed class XlsxExportWriter : IExportWriter
     /// <summary>書式のない数値の列で、整数に使う表示形式（General だと 12 桁以上が指数表記になる）。</summary>
     private const string IntegerFormat = "0";
 
+    /// <summary>書式のない小数の表示形式。General だと桁の多い値や小さい値が指数表記で見えるため。</summary>
+    private const string DecimalFormat = "0.0##############";
+
     private readonly ZipArchive _zip;
     private readonly IReadOnlyList<ExportColumn> _columns;
     private readonly int _maxRows;
@@ -47,6 +50,7 @@ public sealed class XlsxExportWriter : IExportWriter
         if (columns.Any(x => x.Type == ColumnType.Number && string.IsNullOrEmpty(x.Format)))
         {
             StyleOf(IntegerFormat);
+            StyleOf(DecimalFormat);
         }
     }
 
@@ -173,9 +177,9 @@ public sealed class XlsxExportWriter : IExportWriter
         switch (column.Type)
         {
             case ColumnType.Number when ExportValues.FitsExcelNumber(value):
-                var style = string.IsNullOrEmpty(column.Format) && !value.Contains('.', StringComparison.Ordinal)
-                    ? _styles[IntegerFormat]
-                    : _columnStyles[index];
+                var style = !string.IsNullOrEmpty(column.Format) ? _columnStyles[index]
+                    : value.Contains('.', StringComparison.Ordinal) || value.Contains('E', StringComparison.OrdinalIgnoreCase) ? _styles[DecimalFormat]
+                    : _styles[IntegerFormat];
                 await WriteNumberCellAsync(sheet, reference, value, style);
                 break;
             case ColumnType.Date or ColumnType.DateTime when ExportValues.SerialOf(value) is { } serial:
@@ -351,7 +355,12 @@ public sealed class XlsxExportWriter : IExportWriter
     private static string SheetNameOf(string name)
     {
         var cleaned = new string([.. name.Select(c => "[]:*?/\\".Contains(c, StringComparison.Ordinal) || char.IsControl(c) ? '_' : c)]).Trim('\'');
-        cleaned = cleaned.Length > 31 ? cleaned[..31] : cleaned;
+        if (cleaned.Length > 31)
+        {
+            // サロゲートペアの途中で切らない
+            cleaned = cleaned[..(char.IsHighSurrogate(cleaned[30]) ? 30 : 31)];
+        }
+
         return string.IsNullOrWhiteSpace(cleaned) ? "Sheet1" : cleaned;
     }
 

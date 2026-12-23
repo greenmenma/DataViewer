@@ -14,9 +14,48 @@ public sealed class ExportStore(string directory, TimeProvider time)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
+    /// <summary>本人ごとに同時に出力できる数。1 件が外部 DB の接続を最長 10 分使うため。</summary>
+    public const int MaxRunningPerUser = 2;
+
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, int> _running = new(StringComparer.OrdinalIgnoreCase);
+
     public string Directory { get; } = directory;
+
+    /// <summary>出力を始めてよければ数に入れる。終わったら必ず End を呼ぶ。</summary>
+    public bool TryBegin(string userId)
+    {
+        lock (_running)
+        {
+            var count = _running.GetValueOrDefault(userId);
+            if (count >= MaxRunningPerUser)
+            {
+                return false;
+            }
+
+            _running[userId] = count + 1;
+            return true;
+        }
+    }
+
+    public void End(string userId)
+    {
+        lock (_running)
+        {
+            if (_running.TryGetValue(userId, out var count))
+            {
+                if (count <= 1)
+                {
+                    _running.Remove(userId);
+                }
+                else
+                {
+                    _running[userId] = count - 1;
+                }
+            }
+        }
+    }
 
     /// <summary>新しい一時ファイルの場所。</summary>
     public string NewPath()

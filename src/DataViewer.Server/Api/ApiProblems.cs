@@ -11,6 +11,7 @@ public static class ApiProblems
     public const string CursorInvalid = "cursor_invalid";
     public const string DefinitionUnchecked = "definition_unchecked";
     public const string ExportLimit = "export_limit";
+    public const string ExportBusy = "export_busy";
     public const string ExternalUnavailable = "external_unavailable";
     public const string InUseCode = "in_use";
     public const string NameExists = "name_exists";

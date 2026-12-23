@@ -48,17 +48,32 @@ public static partial class ExportsApi
             var exportColumns = await OutputRequest.ExportColumnsAsync(opened, columns, options, logger, ct);
             var system = (await settings.GetAsync<SystemSettings>(SystemSettings.Key, ct))?.Value ?? new SystemSettings();
             var userId = context.GetUserAccess().Profile.UserId;
+            if (!store.TryBegin(userId))
+            {
+                throw new ScreenRequestException(StatusCodes.Status429TooManyRequests, ApiProblems.ExportBusy,
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture, $"出力は同時に {ExportStore.MaxRunningPerUser} 件までです。今の出力が終わってから、もう一度出力してください。"));
+            }
+
             var watch = Stopwatch.StartNew();
-            var path = store.NewPath();
+            string? path = null;
             long rows;
             try
             {
+                path = store.NewPath();
                 rows = await WriteAsync(path, body, exportColumns, system, opened, query.All(columns, sort), database, ct);
             }
             catch
             {
-                ExportStore.Delete(path);
+                if (path is not null)
+                {
+                    ExportStore.Delete(path);
+                }
+
                 throw;
+            }
+            finally
+            {
+                store.End(userId);
             }
 
             var now = TimeZoneInfo.ConvertTime(time.GetUtcNow(), system.FindTimeZone());

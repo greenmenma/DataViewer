@@ -102,6 +102,43 @@ public sealed class XlsxExportWriterTests
     }
 
     [Fact]
+    public async Task 書式のない小数は指数表記にならない表示形式にする()
+    {
+        using var stream = await WriteAsync(
+            ["", "1", "12345678901.5", "", "", "", ""], ["", "1", "0.000001", "", "", "", ""]);
+        using var document = SpreadsheetDocument.Open(stream, false);
+        var part = document.WorkbookPart!;
+        var rows = part.WorksheetParts.Single().Worksheet!.GetFirstChild<SheetData>()!.Elements<Row>().ToList();
+        var formats = part.WorkbookStylesPart!.Stylesheet!;
+        string? FormatOf(Cell cell)
+        {
+            var xf = formats.CellFormats!.Elements<CellFormat>().ElementAt((int)(cell.StyleIndex?.Value ?? 0));
+            var id = xf.NumberFormatId?.Value ?? 0;
+            return id == 0 ? "General" : formats.NumberingFormats?.Elements<NumberingFormat>().Single(x => x.NumberFormatId! == id).FormatCode!.Value;
+        }
+
+        foreach (var row in rows.Skip(1))
+        {
+            var cell = row.Elements<Cell>().Single(x => x.CellReference!.Value!.StartsWith('C'));
+            Assert.Equal("0.0##############", FormatOf(cell));
+        }
+    }
+
+    [Fact]
+    public async Task シート名を31文字で切るとき文字の途中で切らない()
+    {
+        var output = new MemoryStream();
+        await using (var writer = new XlsxExportWriter(output, Columns, new string('あ', 30) + "😀", XlsxExportWriter.MaxRows))
+        {
+            await writer.CompleteAsync(Ct);
+        }
+
+        output.Position = 0;
+        using var document = SpreadsheetDocument.Open(output, false);
+        Assert.Equal(new string('あ', 30), document.WorkbookPart!.Workbook!.Sheets!.Elements<Sheet>().Single().Name!.Value);
+    }
+
+    [Fact]
     public async Task 長すぎる文字はセルの上限で切る()
     {
         using var stream = await WriteAsync([new string('あ', 40_000), null, null, null, null, null, null]);

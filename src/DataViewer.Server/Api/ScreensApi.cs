@@ -287,8 +287,15 @@ public static partial class ScreensApi
         {
             var number = Activity.Current?.TraceId.ToHexString()[..8] ?? http.TraceIdentifier;
             LogQueryFailed(Logger(http), number, ex.Message);
+            // 出力と印刷も同じ扱いにまとめているため、文言だけ操作に合わせる
+            var action = http.Request.Path.Value switch
+            {
+                { } path when path.EndsWith("/exports", StringComparison.Ordinal) => "出力",
+                { } path when path.EndsWith("/print-jobs", StringComparison.Ordinal) => "印刷の準備",
+                _ => "検索",
+            };
             return ApiProblems.Create(StatusCodes.Status500InternalServerError, ApiProblems.QueryFailed,
-                $"検索できませんでした。管理者に問い合わせ番号 {number} を伝えてください。");
+                $"{action}できませんでした。管理者に問い合わせ番号 {number} を伝えてください。");
         }
     }
 

@@ -245,6 +245,51 @@ public sealed class ExportsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task SQLが失敗したら出力に合う文言で理由を返す()
+    {
+        await SetUpAsync();
+        _database.OnStream = (_, _, _) => throw new QueryFailedException("ORA-00942");
+
+        var response = await PostAsync(_app.CreateClient(), Body());
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("出力できませんでした。管理者に問い合わせ番号", text);
+        Assert.DoesNotContain("検索できませんでした", text);
+    }
+
+    [Fact]
+    public async Task 同じ人が同時に出力できるのは2件までで終われば次を出力できる()
+    {
+        await SetUpAsync();
+        var running = 0;
+        var release = new TaskCompletionSource();
+        _database.OnStream = async (_, onRow, ct) =>
+        {
+            Interlocked.Increment(ref running);
+            await release.Task.WaitAsync(ct);
+            await onRow(["a", "1", "1"], ct);
+            return [];
+        };
+        var client = _app.CreateClient();
+        var first = PostAsync(client, Body());
+        var second = PostAsync(client, Body());
+        for (var i = 0; i < 100 && Volatile.Read(ref running) < 2; i++)
+        {
+            await Task.Delay(20, Ct);
+        }
+
+        var third = await PostAsync(client, Body());
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Contains("出力は同時に 2 件までです。今の出力が終わってから、もう一度出力してください。", await third.Content.ReadAsStringAsync(Ct));
+        release.SetResult();
+        Assert.Equal(HttpStatusCode.OK, (await first).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await second).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(client, Body())).StatusCode);
+    }
+
+    [Fact]
     public async Task 要求が切れたらDBの読み出しも取り消す()
     {
         await SetUpAsync();
