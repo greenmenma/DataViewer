@@ -361,6 +361,15 @@ public sealed partial class ScreenValidator : IConfigValidator
             {
                 yield return new(field, message);
             }
+            else if (SqlTemplate.Parse(sql, provider, part).ParameterNames
+                .FirstOrDefault(x => columns.Contains(x, StringComparer.OrdinalIgnoreCase)
+                    && UserAttributes.SqlParameters.Contains(x, StringComparer.OrdinalIgnoreCase)) is { } both)
+            {
+                // 列の値と本人の情報のどちらを渡すかが分からず、取り違えると別の行を変えてしまう
+                yield return new(field,
+                    $"「:{both}」は、列の名前と本人の情報（:{UserAttributes.SqlParameters.First(x => x.Equals(both, StringComparison.OrdinalIgnoreCase))}）の両方に当たるため使えません。"
+                    + $"列の元の値は「:old_{both}」で受け取るか、一覧の SQL で列に別の名前を付けてください。");
+            }
         }
 
         if (edit.VersionColumn is { } version && !columns.Contains(version))

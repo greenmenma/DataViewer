@@ -153,4 +153,34 @@ public sealed class ChangeCompilerTests
         Assert.Equal("p0=9:int, p1=NULL:nvarchar", Values(insert));
         Assert.Equal("DELETE FROM T WHERE ID = @p0\n", compiler.Delete(Change([]), Key).Text);
     }
+
+    [Fact]
+    public void 追加のSQLにも利用者の情報を渡す()
+    {
+        var edit = new ScreenEdit(Enabled: true, Mode: UpdateMode.Sql, UpdateSql: "UPDATE T SET NAME = :NAME WHERE ID = :old_ID",
+            InsertSql: "INSERT INTO T (ID, BY_USER) VALUES (:ID, :userId)");
+
+        var insert = Compiler(DatabaseProvider.SqlServer, edit, Plan with { Table = null })
+            .Insert(new("n1", null, new Dictionary<string, string?> { ["ID"] = "9" }, new Dictionary<string, string?>()));
+
+        Assert.Equal("p0=9:int, p1=U1:", Values(insert));
+    }
+
+    [Fact]
+    public void 列と同じ名前の本人の情報があっても列の値を使う()
+    {
+        // 前から保存されている設定でも、本人の行を消さないようにする
+        ScreenColumn[] columns = [new("USERID", "利用者", ColumnType.Text, "nvarchar"), new("NAME", "名前", ColumnType.Text, "nvarchar")];
+        var edit = new ScreenEdit(Enabled: true, Mode: UpdateMode.Sql, UpdateSql: "UPDATE USERS SET NAME = :NAME WHERE USERID = :USERID",
+            DeleteSql: "DELETE FROM USERS WHERE USERID = :USERID");
+        var view = new ScreenView("s1", new ScreenConfig("利用者", "/users", "c", new(SourceMode.Sql, Sql: "SELECT * FROM USERS", KeyColumns: ["USERID"]), columns)
+        {
+            Edit = edit,
+        }, DatabaseProvider.SqlServer, columns, [], new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["userId"] = "ME" });
+        var compiler = new ChangeCompiler(view, Plan with { Table = null }, Today);
+        var key = new RowKey([new("OTHER", "nvarchar")], null);
+
+        Assert.Equal("p0=OTHER:nvarchar", Values(compiler.Delete(Change([]), key)));
+        Assert.Equal("p0=新しい:nvarchar, p1=OTHER:nvarchar", Values(compiler.Update(Change(new() { ["NAME"] = "新しい" }), key)));
+    }
 }

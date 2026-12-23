@@ -21,7 +21,8 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
     {
         if (Edit.Mode == UpdateMode.Sql)
         {
-            return Custom(Edit.InsertSql!, SqlPart.Insert, name => IsOld(name, out _) ? null : Value(name, Get(change.Values, name)));
+            return Custom(Edit.InsertSql!, SqlPart.Insert,
+                name => IsOld(name, out _) ? null : UserValueOf(name) ?? Value(name, Get(change.Values, name)));
         }
 
         var parameters = new List<SqlValue>();
@@ -189,15 +190,26 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
         return new(text + "\n", parameters);
     }
 
+    /// <summary>本人の情報（:userId など）。同じ名前の列があれば列を使う（キーの列なら、本人の値で別の行を変えてしまうため）。</summary>
+    private SqlValue? UserValueOf(string name)
+    {
+        if (FindColumn(name) is not null || !view.UserParameters.TryGetValue(name, out var user))
+        {
+            return null;
+        }
+
+        return user switch
+        {
+            DateTime x => new(name, ColumnType.DateTime, x.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture), null),
+            var x => new(name, ColumnType.Text, x?.ToString(), null),
+        };
+    }
+
     private SqlValue? SqlValueOf(string name, RowChange change, RowKey key, bool isUpdate)
     {
-        if (view.UserParameters.TryGetValue(name, out var user))
+        if (UserValueOf(name) is { } user)
         {
-            return user switch
-            {
-                DateTime x => new(name, ColumnType.DateTime, x.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture), null),
-                var x => new(name, ColumnType.Text, x?.ToString(), null),
-            };
+            return user;
         }
 
         var isOld = IsOld(name, out var column);

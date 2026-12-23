@@ -285,6 +285,35 @@ public sealed class ScreenValidatorTests
         }
     }
 
+    [Theory]
+    [InlineData("DELETE FROM USERS WHERE USERID = :USERID", "edit.deleteSql")]
+    [InlineData("DELETE FROM USERS WHERE USERID = :old_USERID AND BY_USER = :userid", "edit.deleteSql")]
+    [InlineData("DELETE FROM USERS WHERE USERID = :old_USERID", null)]
+    public void 列の名前と本人の情報の名前が重なるパラメーターは更新用SQLで使えない(string sql, string? field)
+    {
+        var userId = new ScreenColumn("USERID", "利用者", ColumnType.Text);
+        var screen = Screen with
+        {
+            Source = Screen.Source with { KeyColumns = ["USERID"] },
+            Columns = [userId, Name],
+            Edit = new(Enabled: true, AllowDelete: true, Mode: DataViewer.Core.Editing.UpdateMode.Sql,
+                UpdateSql: "UPDATE USERS SET NAME = :NAME WHERE USERID = :old_USERID", DeleteSql: sql),
+        };
+
+        var errors = ScreenValidator.ValidateInput(screen, Snapshot()).ToList();
+
+        if (field is null)
+        {
+            Assert.Empty(errors);
+        }
+        else
+        {
+            var error = Assert.Single(errors);
+            Assert.Equal(field, error.Field);
+            Assert.Contains("本人の情報", error.Message);
+        }
+    }
+
     [Fact]
     public void 入力の検査は列の型に合う値だけを受け付ける()
     {
