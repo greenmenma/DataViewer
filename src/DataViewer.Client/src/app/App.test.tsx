@@ -91,6 +91,17 @@ it('利用できない画面に本人のユーザー ID を出す', async () => 
   expect(await screen.findByText('あなたのユーザー ID：U9999')).toBeVisible();
 });
 
+it('ログインの情報からユーザー ID を取り出せないときは、その理由と問い合わせ番号を出す', async () => {
+  fetchMock.mockResolvedValue(
+    Response.json({ code: 'user_id_missing', traceId: 'ab12cd34', detail: 'ログインの情報からユーザー ID を取り出せません。' }, { status: 403 }),
+  );
+  open('/');
+
+  expect(await screen.findByRole('heading', { name: 'ユーザー ID を確かめられません' })).toBeVisible();
+  expect(screen.getByText('ab12cd34')).toBeVisible();
+  expect(screen.queryByText(/許可を依頼してください/)).toBeNull();
+});
+
 it('403 のときは利用できない画面だけを表示する', async () => {
   fetchMock.mockResolvedValue(Response.json({ code: 'system_access_denied' }, { status: 403 }));
   open('/sales/orders');

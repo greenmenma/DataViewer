@@ -32,6 +32,24 @@ public class AccessGateTests
         Assert.Equal("U9999", (await response.ReadJsonAsync()).GetProperty("userId").GetString());
     }
 
+    [Fact]
+    public async Task ログインの情報からユーザーIDを取り出せない人には理由を返す()
+    {
+        // Entra ID のトークンに ID に使う項目がない構成などで起きる
+        using var app = new TestApp(
+            ("Authentication:Mode", "Development"),
+            ("Authentication:DevelopmentUserId", "@example.co.jp"),
+            ("Authentication:UserIdRule:StripUpnSuffix", "true"),
+            ("Access:BootstrapAdministrators:0", "U1001"));
+
+        var response = await app.CreateClient().GetAsync("/api/session", Ct);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var body = await response.ReadJsonAsync();
+        Assert.Equal("user_id_missing", body.GetProperty("code").GetString());
+        Assert.Contains("ユーザー ID を取り出せません", body.GetProperty("detail").GetString());
+    }
+
     [Theory]
     [InlineData("/api/session")]
     [InlineData("/api/admin/settings/system")]

@@ -1,12 +1,17 @@
 import { useEffect } from 'react';
 
-export type StatusKind = 'denied' | 'forbidden' | 'notFound' | 'error' | 'offline';
+export type StatusKind = 'denied' | 'noUserId' | 'forbidden' | 'notFound' | 'error' | 'offline';
 
 const MESSAGES: Record<StatusKind, { title: string; heading: string; body: string }> = {
   denied: {
     title: '利用できません',
     heading: 'このシステムを利用できません',
     body: '利用するには、システム管理者に許可を依頼してください。',
+  },
+  noUserId: {
+    title: '利用できません',
+    heading: 'ユーザー ID を確かめられません',
+    body: 'ログインの情報からユーザー ID を取り出せませんでした。システム管理者に、問い合わせ番号を伝えて、認証の設定を確かめるよう依頼してください。',
   },
   forbidden: {
     title: '権限がありません',

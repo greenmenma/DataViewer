@@ -6,6 +6,8 @@ namespace DataViewer.Server.Api;
 public static class ApiProblems
 {
     public const string AccessDenied = "system_access_denied";
+    /// <summary>ログインの情報からユーザー ID を取り出せない（ID に使う項目がない、変換すると空になる）。</summary>
+    public const string UserIdMissing = "user_id_missing";
     public const string AdminRequired = "admin_required";
     public const string CsrfInvalid = "csrf_invalid";
     public const string CursorInvalid = "cursor_invalid";

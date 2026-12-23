@@ -4,9 +4,9 @@ using DataViewer.Server.Authentication;
 namespace DataViewer.Server.Access;
 
 /// <summary>システムや設定画面の利用を許可されていない人からの API 呼び出しを、処理の手前で断る。</summary>
-public sealed class AccessGate(RequestDelegate next, AccessLogger logger)
+public sealed partial class AccessGate(RequestDelegate next, AccessLogger logger)
 {
-    public async Task InvokeAsync(HttpContext context, ICurrentUser user, IUserAccessService service)
+    public async Task InvokeAsync(HttpContext context, ICurrentUser user, IUserAccessService service, ILogger<AccessGate> log)
     {
         // 未ログインは後段の認可が 401 にする。画面のファイルには利用者の情報を含めないため対象外
         if (context.User.Identity?.IsAuthenticated != true
@@ -17,7 +17,21 @@ public sealed class AccessGate(RequestDelegate next, AccessLogger logger)
             return;
         }
 
-        var userId = user.UserId;
+        string userId;
+        try
+        {
+            userId = user.UserId;
+        }
+        catch (ArgumentException)
+        {
+            // 500 にせず、管理者が認証の設定（ID に使う項目、変換の決まり）を見直せるよう理由を返す
+            LogUserIdMissing(log, context.User.Identity?.Name ?? "", context.Request.Path);
+            await ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.UserIdMissing,
+                "ログインの情報からユーザー ID を取り出せません。システム管理者に、認証の設定（ID に使う項目と変換の決まり）を確かめるよう依頼してください。")
+                .ExecuteAsync(context);
+            return;
+        }
+
         var access = await service.GetAsync(userId, context.RequestAborted);
         if (!access.System.IsAllowed)
         {
@@ -37,4 +51,7 @@ public sealed class AccessGate(RequestDelegate next, AccessLogger logger)
         context.Features.Set(access);
         await next(context);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ログインの情報からユーザー ID を取り出せません。ログイン名：{Name}、{Path}")]
+    private static partial void LogUserIdMissing(ILogger logger, string name, string path);
 }

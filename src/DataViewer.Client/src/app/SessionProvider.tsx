@@ -45,6 +45,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => onAccessChanged(() => {});
   }, [refetch]);
 
+  if (error instanceof ApiError && error.status === 403 && error.code === 'user_id_missing') {
+    return <StatusPage kind="noUserId" traceId={error.traceId} />;
+  }
   if (error instanceof ApiError && error.status === 403) {
     const userId = error.details['userId'];
     return <StatusPage kind="denied" userId={typeof userId === 'string' ? userId : undefined} />;
