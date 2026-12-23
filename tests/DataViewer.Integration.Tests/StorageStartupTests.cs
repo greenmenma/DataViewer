@@ -71,4 +71,16 @@ public sealed class StorageStartupTests : IDisposable
 
         Assert.Contains("ConnectionStrings:AppDatabase", ex.Message);
     }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("366")]
+    public void バックアップの世代が範囲外なら起動しない(string generations)
+    {
+        var builder = WebApplication.CreateBuilder([$"--Storage:DataDirectory={_temp.Path}", $"--Backup:Generations={generations}"]);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => StorageStartup.Prepare(builder));
+
+        Assert.Contains("Backup:Generations", ex.Message);
+    }
 }

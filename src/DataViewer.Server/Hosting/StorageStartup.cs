@@ -42,6 +42,15 @@ public static class StorageStartup
         AppDatabase.Migrate(target);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(target);
+        var backup = builder.Configuration.GetSection(BackupOptions.Section).Get<BackupOptions>() ?? new();
+        if (backup.Generations is < 1 or > BackupOptions.MaxGenerations)
+        {
+            throw new InvalidOperationException(
+                $"Backup:Generations には 1〜{BackupOptions.MaxGenerations} を指定してください：{backup.Generations}");
+        }
+
+        builder.Services.AddSingleton(backup);
+        builder.Services.AddHostedService<BackupScheduler>();
         builder.Services.AddSingleton<Func<AppDbContext>>(() => AppDatabase.Open(target));
         builder.Services.AddSingleton<IConfigStore>(s => new EfConfigStore(
             s.GetRequiredService<Func<AppDbContext>>(),
