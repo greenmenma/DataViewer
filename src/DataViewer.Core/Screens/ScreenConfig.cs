@@ -58,7 +58,8 @@ public sealed record ScreenConfig(
     bool ShowTotals = false,
     IReadOnlyList<ScreenRestriction> Restrictions = null!,
     int SchemaVersion = 1,
-    ScreenEdit Edit = null!)
+    ScreenEdit Edit = null!,
+    GanttConfig Gantt = null!)
 {
     public string Name { get; init; } = Name ?? "";
 
@@ -77,6 +78,8 @@ public sealed record ScreenConfig(
     public IReadOnlyList<ScreenRestriction> Restrictions { get; init; } = Restrictions.WithoutNulls();
 
     public ScreenEdit Edit { get; init; } = Edit ?? new();
+
+    public GanttConfig Gantt { get; init; } = Gantt ?? new();
 }
 
 /// <param name="WithClause">WITH 句。先頭の WITH は含めない。</param>

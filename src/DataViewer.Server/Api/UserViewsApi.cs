@@ -8,7 +8,8 @@ using DataViewer.Server.Access;
 namespace DataViewer.Server.Api;
 
 /// <param name="Columns">並びが表示順。</param>
-public sealed record GridLayoutData(IReadOnlyList<LayoutColumn> Columns, IReadOnlyList<SortKey> Sort)
+/// <param name="Gantt">ガントの幅と表示単位と表示。ガントのない画面では null。</param>
+public sealed record GridLayoutData(IReadOnlyList<LayoutColumn> Columns, IReadOnlyList<SortKey> Sort, GanttLayout? Gantt = null)
 {
     public IReadOnlyList<LayoutColumn> Columns { get; init; } = Columns.WithoutNulls();
 
@@ -16,6 +17,9 @@ public sealed record GridLayoutData(IReadOnlyList<LayoutColumn> Columns, IReadOn
 }
 
 public sealed record LayoutColumn(string Name, bool Visible, int Width);
+
+/// <param name="Width">ガントの幅（px）。</param>
+public sealed record GanttLayout(int Width, GanttUnit Unit, bool Visible);
 
 public sealed record FilterInput(string? Name, FilterNode? Filter);
 
@@ -28,6 +32,8 @@ public static class UserViewsApi
     private const int MaxItems = 100;
     private const int MinWidth = 40;
     private const int MaxWidth = 1_000;
+    private const int MinGanttWidth = 240;
+    private const int MaxGanttWidth = 4_000;
 
     /// <param name="screens">検索画面 1 つの API のまとまり。</param>
     public static void Map(IEndpointRouteBuilder screens)
@@ -129,7 +135,8 @@ public static class UserViewsApi
             [.. layout.Columns.Where(x => screen.View.FindColumn(x.Name) is not null).DistinctBy(x => x.Name)
                 .Select(x => x with { Width = Math.Clamp(x.Width, MinWidth, MaxWidth) })],
             [.. layout.Sort.Where(x => screen.View.FindColumn(x.Column) is { Sortable: true }).DistinctBy(x => x.Column)
-                .Take(ScreenValidator.MaxSortKeys)]), ConfigJson.Options);
+                .Take(ScreenValidator.MaxSortKeys)],
+            layout.Gantt is { } gantt ? gantt with { Width = Math.Clamp(gantt.Width, MinGanttWidth, MaxGanttWidth) } : null), ConfigJson.Options);
 
     private static string CheckName(string? name)
         => name?.Trim() is { Length: > 0 and <= MaxNameLength } trimmed

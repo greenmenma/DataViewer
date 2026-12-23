@@ -33,9 +33,33 @@ public sealed record ScreenColumnResponse(
     string Name, string Label, ColumnType Type, string? Format, int Width, bool Visible, bool Pinned, bool Filterable,
     bool Sortable, Aggregate? Aggregate, object? Options);
 
+/// <param name="Today">「設定」の地域の今日。ガントの今日の線に使う。</param>
 public sealed record ScreenResponse(
     string Id, string Name, IReadOnlyList<ScreenColumnResponse> Columns, IReadOnlyList<SortKey> InitialSort,
-    ScreenPaging Paging, bool ShowTotals, bool HasKey, IReadOnlyList<Right> Rights, EditInfo? Edit);
+    ScreenPaging Paging, bool ShowTotals, bool HasKey, IReadOnlyList<Right> Rights, EditInfo? Edit, GanttInfo? Gantt, string Today);
+
+/// <summary>本人に見える列だけを使うガントの設定。</summary>
+public sealed record GanttInfo(GanttUnit Unit, IReadOnlyList<GanttBar> Bars, IReadOnlyList<GanttMilestone> Milestones)
+{
+    /// <summary>見せない列を使う線とマイルストーンは除き、ラベルと色の決まりも外す（値を推測させないため）。</summary>
+    /// <returns>ガントがないか、見えるものがなければ null。</returns>
+    public static GanttInfo? For(ScreenView view)
+    {
+        var gantt = view.Config.Gantt;
+        bool Visible(string? name) => name is not null && view.FindColumn(name) is not null;
+        IReadOnlyList<GanttColorRule> Rules(IReadOnlyList<GanttColorRule> rules) => [.. rules.Where(x => Visible(x.Column))];
+        var bars = gantt.Bars.Where(x => Visible(x.Start) && Visible(x.End))
+            .Select(x => x with { Label = Visible(x.Label) ? x.Label : null, ColorRules = Rules(x.ColorRules) })
+            .ToList();
+        var milestones = gantt.Milestones.Where(x => Visible(x.Date)).Select(x => x with { ColorRules = Rules(x.ColorRules) }).ToList();
+        return gantt.Enabled && bars.Count + milestones.Count > 0 ? new(gantt.Unit, bars, milestones) : null;
+    }
+
+    /// <summary>表示期間の最小を取る列と、最大を取る列。</summary>
+    public (IReadOnlyList<string> Starts, IReadOnlyList<string> Ends) RangeColumns()
+        => ([.. Bars.Select(x => x.Start).Concat(Milestones.Select(x => x.Date)).Distinct()],
+            [.. Bars.Select(x => x.End).Concat(Milestones.Select(x => x.Date)).Distinct()]);
+}
 
 /// <summary>検索画面の内容と検索結果。管理者が書いた SQL と接続の情報は返さない。</summary>
 public static partial class ScreensApi
@@ -65,7 +89,9 @@ public static partial class ScreensApi
                 config.ShowTotals,
                 config.Source.KeyColumns.Count > 0,
                 [.. Enum.GetValues<Right>().Where(x => access.Can(new Resource(ResourceType.Screen, id), x).IsAllowed)],
-                EditAccess.For(view, access)?.Info);
+                EditAccess.For(view, access)?.Info,
+                GanttInfo.For(view),
+                screen.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
         });
 
         group.MapPost("/rows", async (

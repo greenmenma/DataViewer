@@ -31,7 +31,8 @@ public sealed partial class ScreenValidator : IConfigValidator
         foreach (var error in SourceErrors(screen.Source, columns, provider)
             .Concat(ColumnErrors(screen, provider))
             .Concat(RestrictionErrors(screen.Restrictions, columns, provider))
-            .Concat(EditErrors(screen, columns, provider)))
+            .Concat(EditErrors(screen, columns, provider))
+            .Concat(GanttErrors(screen)))
         {
             yield return error;
         }
@@ -212,6 +213,98 @@ public sealed partial class ScreenValidator : IConfigValidator
                 && SqlInput.ValidatePart(item.RowFilterSql, provider, SqlPart.Condition, UserAttributes.SqlParameters) is { } message)
             {
                 yield return new($"restrictions[{i}].rowFilterSql", message);
+            }
+        }
+    }
+
+    private static IEnumerable<ConfigError> GanttErrors(ScreenConfig screen)
+    {
+        var gantt = screen.Gantt;
+        var types = screen.Columns.GroupBy(x => x.Name, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.First().Type, StringComparer.Ordinal);
+        bool IsDate(string name) => types.TryGetValue(name, out var type) && type is ColumnType.Date or ColumnType.DateTime;
+        const string NotDate = "日付か日時の列を選んでください。";
+        const string NoColor = "色を選んでください。";
+
+        if (gantt.Enabled && gantt.Bars.Count == 0 && gantt.Milestones.Count == 0)
+        {
+            yield return new("gantt.enabled", "線かマイルストーンを 1 つ以上設定してください。");
+        }
+
+        if (gantt.Bars.Count > GanttConfig.MaxItems)
+        {
+            yield return new("gantt.bars", $"線は {GanttConfig.MaxItems} 個までです。");
+        }
+
+        if (gantt.Milestones.Count > GanttConfig.MaxItems)
+        {
+            yield return new("gantt.milestones", $"マイルストーンは {GanttConfig.MaxItems} 個までです。");
+        }
+
+        IEnumerable<ConfigError> Common(string field, string color, IReadOnlyList<GanttColorRule> rules)
+        {
+            if (!GanttConfig.Colors.Contains(color))
+            {
+                yield return new($"{field}.color", NoColor);
+            }
+
+            if (rules.Count > GanttConfig.MaxRules)
+            {
+                yield return new($"{field}.colorRules", $"色の決まりは {GanttConfig.MaxRules} 個までです。");
+            }
+
+            foreach (var (rule, i) in rules.Select((x, i) => (x, i)))
+            {
+                if (!types.ContainsKey(rule.Column))
+                {
+                    yield return new($"{field}.colorRules[{i}].column", "列を選んでください。");
+                }
+
+                if (!GanttConfig.Colors.Contains(rule.Color))
+                {
+                    yield return new($"{field}.colorRules[{i}].color", NoColor);
+                }
+            }
+        }
+
+        foreach (var (bar, i) in gantt.Bars.Select((x, i) => (x, i)))
+        {
+            var field = $"gantt.bars[{i}]";
+            if (!IsDate(bar.Start))
+            {
+                yield return new($"{field}.start", NotDate);
+            }
+
+            if (!IsDate(bar.End))
+            {
+                yield return new($"{field}.end", NotDate);
+            }
+            else if (bar.End == bar.Start)
+            {
+                yield return new($"{field}.end", "開始と終了には別の列を選んでください。");
+            }
+
+            if (bar.Label is { } label && !types.ContainsKey(label))
+            {
+                yield return new($"{field}.label", "列を選んでください。");
+            }
+
+            foreach (var error in Common(field, bar.Color, bar.ColorRules))
+            {
+                yield return error;
+            }
+        }
+
+        foreach (var (milestone, i) in gantt.Milestones.Select((x, i) => (x, i)))
+        {
+            var field = $"gantt.milestones[{i}]";
+            if (!IsDate(milestone.Date))
+            {
+                yield return new($"{field}.date", NotDate);
+            }
+
+            foreach (var error in Common(field, milestone.Color, milestone.ColorRules))
+            {
+                yield return error;
             }
         }
     }
