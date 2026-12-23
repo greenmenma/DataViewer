@@ -134,3 +134,9 @@ it('決め方を追加したら増えた欄にフォーカスを移す', async (
 
   await waitFor(() => expect(document.activeElement).toBe(rule(2).getByLabelText('ユーザー ID', { exact: true })));
 });
+
+it('グループがないときは追加の方法を案内する', async () => {
+  open('', { [`GET ${PATH}`]: () => [] });
+
+  expect(await screen.findByText('「グループを追加」から、所属や役職などでユーザーをまとめると、権限をまとめて設定できます。')).toBeVisible();
+});

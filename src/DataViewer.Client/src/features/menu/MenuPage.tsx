@@ -107,15 +107,23 @@ function Menus({ items, isRoot }: { items: MenuItem[]; isRoot: boolean }) {
         <section className="empty">
           <h2>表示できるメニューがありません</h2>
           {showsSettings ? (
-            <p>
-              <Link to="/admin/menus/new">メニューを登録する</Link>と、ここに並びます。
-            </p>
+            <>
+              <p>
+                <Link to="/admin/menus/new">メニューを登録する</Link>と、ここに並びます。
+              </p>
+              <p>
+                <Link className="btn" to="/admin/system">
+                  設定を開く
+                </Link>
+              </p>
+            </>
           ) : (
             <p>必要なメニューがある場合は、システム管理者に依頼してください。</p>
           )}
         </section>
       )}
-      {(items.length > 0 || showsSettings) && (
+      {/* メニューがないときの設定への入り口は、案内の枠の中に置く */}
+      {items.length > 0 && (
         <ul className="menus">
           {items.map(({ id, ...item }) => (
             <li key={id}>

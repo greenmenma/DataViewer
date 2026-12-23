@@ -229,3 +229,10 @@ it('タブを矢印キーで移動できる', async () => {
   await userEvent.keyboard('{End}');
   expect(await tab('編集')).toHaveAttribute('aria-selected', 'true');
 });
+
+it('検索画面がないときは先に接続が要ることも案内する', async () => {
+  open({ [`GET ${PATH}`]: () => [] }, orders, '/admin/screens');
+
+  expect(await screen.findByText('検索画面がまだありません')).toBeVisible();
+  expect(screen.getByText('先に「接続」を追加してから、「検索画面を追加」で表やビューを選ぶか SQL を書くと、条件で探せる一覧の画面ができます。')).toBeVisible();
+});

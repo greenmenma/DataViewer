@@ -75,6 +75,9 @@ it('メニューがないときは、次にすることを案内する', async (
 
   expect(await screen.findByRole('heading', { name: '表示できるメニューがありません' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'メニューを登録する' })).toHaveAttribute('href', '/admin/menus/new');
+  // 案内の枠の中に設定への入り口を置き、ボタンの列は出さない
+  expect(screen.getByRole('link', { name: '設定を開く' })).toHaveAttribute('href', '/admin/system');
+  expect(document.querySelector('ul.menus')).toBeNull();
 });
 
 it('登録した画像をアイコンに使う', async () => {
