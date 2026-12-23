@@ -35,7 +35,7 @@ public static class UpdatePlanner
         }
 
         var (target, map) = config.Edit.Mode == UpdateMode.Table
-            ? (config.Edit.Table, MapByName(config, table))
+            ? (config.Edit.Table, MapByName(config, described, config.Edit.Table, table))
             : MapBySource(config, described, reasons);
         if (target is null)
         {
@@ -97,15 +97,28 @@ public static class UpdatePlanner
         return (target, map);
     }
 
-    private static Dictionary<string, string> MapByName(ScreenConfig config, TableInfo? table)
+    private static Dictionary<string, string> MapByName(
+        ScreenConfig config, IReadOnlyList<ScreenResultColumn> described, TargetTable? target, TableInfo? table)
     {
-        if (table is null)
+        if (table is null || target is null)
         {
             return [];
         }
 
+        // 結合した別の表から来た同じ名前の列（得意先の NAME と受注の NAME など）は、更新先の列として扱わない。
+        // 元の表が分からない列と、更新先の表がどの列の元にもないとき（ビューから読むなど）は、名前で対応付ける
+        bool IsTarget(ScreenResultColumn column)
+            => column.BaseTable!.Equals(target.Name, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrEmpty(column.BaseSchema) || string.IsNullOrEmpty(target.Schema)
+                    || column.BaseSchema.Equals(target.Schema, StringComparison.OrdinalIgnoreCase));
+        var known = described.Where(x => !string.IsNullOrEmpty(x.BaseTable)).ToList();
+        var canTell = known.Any(IsTarget);
+        bool IsOtherTable(string name)
+            => canTell && known.FirstOrDefault(x => x.Name == name) is { } column && !IsTarget(column);
+
         // 大文字と小文字の扱いが DB ごとに違うため、名前は区別せずに対応付け、表の側の書き方を使う
         return config.Columns
+            .Where(x => !IsOtherTable(x.Name))
             .Select(x => (x.Name, Column: table.Columns.FirstOrDefault(c => c.Equals(x.Name, StringComparison.OrdinalIgnoreCase))))
             .Where(x => x.Column is not null)
             .ToDictionary(x => x.Name, x => x.Column!, StringComparer.Ordinal);

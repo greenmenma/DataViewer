@@ -129,6 +129,34 @@ public sealed class UpdatePlannerTests
     }
 
     [Fact]
+    public void 表を指定しても別の表から来た同じ名前の列は対応付けない()
+    {
+        // SELECT o.ORDER_NO, c.NOTE FROM ORDERS o JOIN CUSTOMERS c ... で、更新先を ORDERS にしたとき
+        var config = Config(UpdateMode.Table, Orders, keys: ["ORDER_NO"], columns: ["ORDER_NO", "NOTE", "AMOUNT"]);
+        ScreenResultColumn[] described = [Described("ORDER_NO"), Described("NOTE", table: "CUSTOMERS"), Described("AMOUNT", table: null)];
+
+        var plan = UpdatePlanner.Plan(config, described, OrdersInfo);
+
+        Assert.True(plan.CanEdit, string.Join(" ", plan.Reasons));
+        Assert.DoesNotContain("NOTE", plan.ColumnMap.Keys);
+        // 元の表が分からない列は、名前で対応付ける
+        Assert.Equal("AMOUNT", plan.ColumnMap["AMOUNT"]);
+    }
+
+    [Fact]
+    public void ビューから読んで元の表を指定したときは名前で対応付ける()
+    {
+        // 元の表としてビューの名前が返り、更新先の表がどの列の元にもないときは、見分けられないため外さない
+        var config = Config(UpdateMode.Table, Orders, keys: ["ORDER_NO"], columns: ["ORDER_NO", "CUSTOMER"]);
+        ScreenResultColumn[] described = [Described("ORDER_NO", table: "V_ORDERS"), Described("CUSTOMER", table: "V_ORDERS")];
+
+        var plan = UpdatePlanner.Plan(config, described, OrdersInfo);
+
+        Assert.True(plan.CanEdit, string.Join(" ", plan.Reasons));
+        Assert.Equal(["CUSTOMER", "ORDER_NO"], plan.ColumnMap.Keys.Order());
+    }
+
+    [Fact]
     public void 指定した表が見つからなければ理由を示す()
     {
         var plan = UpdatePlanner.Plan(Config(UpdateMode.Table, Orders), [], null);
