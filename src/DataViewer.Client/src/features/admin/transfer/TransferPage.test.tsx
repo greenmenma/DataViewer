@@ -230,3 +230,40 @@ it('20MB を超えるファイルは送る前に断る', async () => {
   expect(await screen.findByText('ファイルが大きすぎます。20MB までのファイルを選んでください。')).toBeVisible();
   expect(app.of(PREVIEW)).toHaveLength(0);
 });
+
+it('確認の最中にファイルを選び直しても、確認したファイルでない方は反映しない', async () => {
+  let release = () => {};
+  const app = openTransfer({
+    [PREVIEW]: () => new Promise((resolve) => { release = () => resolve(preview()); }),
+  });
+  const input = await screen.findByLabelText('ファイル');
+  await userEvent.upload(input, new File(['{"a":1}'], 'a.json', { type: 'application/json' }));
+  await userEvent.click(screen.getByRole('button', { name: '確認する' }));
+
+  // 確認の最中は、ファイルと形式を変えられない
+  expect(input).toBeDisabled();
+  expect(screen.getByLabelText('形式')).toBeDisabled();
+
+  release();
+  await userEvent.click(await screen.findByRole('button', { name: '反映する' }));
+  await userEvent.click(await screen.findByRole('button', { name: '置き換える' }));
+
+  expect(await screen.findByText(/取り込みました/)).toBeVisible();
+  expect(((app.of(APPLY)[0]!.body as FormData).get('file') as File).name).toBe('a.json');
+});
+
+it('確認した後にファイルを選び直したら、前の確認の結果で反映させない', async () => {
+  let release = () => {};
+  openTransfer({
+    [PREVIEW]: () => new Promise((resolve) => { release = () => resolve(preview()); }),
+  });
+  const input = await screen.findByLabelText('ファイル');
+  await userEvent.upload(input, new File(['{"a":1}'], 'a.json', { type: 'application/json' }));
+  await userEvent.click(screen.getByRole('button', { name: '確認する' }));
+  release();
+  expect(await screen.findByRole('button', { name: '反映する' })).toBeEnabled();
+
+  await userEvent.upload(input, new File(['{"b":1}'], 'b.json', { type: 'application/json' }));
+
+  expect(screen.queryByRole('button', { name: '反映する' })).toBeNull();
+});

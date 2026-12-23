@@ -106,7 +106,9 @@ function ImportSection() {
   const queryClient = useQueryClient();
   const [format, setFormat] = useState<string>('json');
   const [file, setFile] = useState<File>();
-  const [preview, setPreview] = useState<ImportPreview>();
+  // 確認したファイルと形式を結果と一緒に持ち、反映ではそれを送る（確認していないファイルを反映しない）
+  const [checked, setChecked] = useState<{ preview: ImportPreview; file: File; format: string }>();
+  const preview = checked?.preview;
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
   const [isBusy, setIsBusy] = useState(false);
@@ -114,10 +116,10 @@ function ImportSection() {
   const doneRef = useFocusWhenShown<HTMLParagraphElement>(done);
   const accept = IMPORT_FORMATS.find((x) => x.value === format)?.accept;
 
-  const formOf = (extra: Record<string, string> = {}) => {
+  const formOf = (target: { file: File; format: string }, extra: Record<string, string> = {}) => {
     const form = new FormData();
-    form.append('format', format);
-    form.append('file', file!);
+    form.append('format', target.format);
+    form.append('file', target.file);
     for (const [key, value] of Object.entries(extra)) {
       form.append(key, value);
     }
@@ -137,17 +139,19 @@ function ImportSection() {
     }
   };
 
-  const check = () =>
+  const check = (target: { file: File; format: string }) =>
     run(async () => {
       // サーバーやIIS の上限で理由の分からない誤りにならないよう、送る前に断る
-      if (file!.size > MAX_FILE_BYTES) {
+      if (target.file.size > MAX_FILE_BYTES) {
         throw new Error(`ファイルが大きすぎます。${MAX_FILE_BYTES / 1024 / 1024}MB までのファイルを選んでください。`);
       }
-      setPreview(undefined);
-      setPreview(await apiSend<ImportPreview>('POST', 'api/admin/transfer/import/preview', formOf()));
+      setChecked(undefined);
+      const result = await apiSend<ImportPreview>('POST', 'api/admin/transfer/import/preview', formOf(target));
+      setChecked({ ...target, preview: result });
     });
 
-  const apply = async (current: ImportPreview) => {
+  const apply = async (target: NonNullable<typeof checked>) => {
+    const current = target.preview;
     const deleted = current.summary.reduce((sum, x) => sum + x.deleted, 0);
     const isOk = await feedback.confirm({
       title: '設定を置き換えますか？',
@@ -161,7 +165,7 @@ function ImportSection() {
     }
     await run(async () => {
       const send = (confirmed: boolean) =>
-        apiSend<{ savedAs: string }>('POST', 'api/admin/transfer/import/apply', formOf({
+        apiSend<{ savedAs: string }>('POST', 'api/admin/transfer/import/apply', formOf(target, {
           baseRevision: String(current.baseRevision),
           ...(confirmed && { confirmed: 'true' }),
         }));
@@ -171,7 +175,7 @@ function ImportSection() {
       } catch (e) {
         if (!(e instanceof ApiError) || e.code !== 'self_lockout') {
           if (e instanceof ApiError && e.code === 'settings_changed') {
-            setPreview(undefined);
+            setChecked(undefined);
           }
           throw e;
         }
@@ -187,7 +191,7 @@ function ImportSection() {
         result = await send(true);
       }
       const needsPassword = current.notes.some((x) => x.message.includes('パスワード'));
-      setPreview(undefined);
+      setChecked(undefined);
       setDone(
         `取り込みました。${needsPassword ? '接続のパスワードを入力し直してください。' : ''}`
           + `置き換える前の設定は backups フォルダーの ${result.savedAs} に残しました。`,
@@ -213,9 +217,10 @@ function ImportSection() {
           id={formatId}
           className="input input-long"
           value={format}
+          disabled={isBusy}
           onChange={(e) => {
             setFormat(e.target.value);
-            setPreview(undefined);
+            setChecked(undefined);
           }}
         >
           {IMPORT_FORMATS.map((x) => (
@@ -233,14 +238,15 @@ function ImportSection() {
           id={fileId}
           type="file"
           accept={accept}
+          disabled={isBusy}
           onChange={(e) => {
             setFile(e.target.files?.[0]);
-            setPreview(undefined);
+            setChecked(undefined);
           }}
         />
       </div>
       <p>
-        <button type="button" className="btn" disabled={!file || isBusy} onClick={() => void check()}>
+        <button type="button" className="btn" disabled={!file || isBusy} onClick={() => file && void check({ file, format })}>
           {isBusy && !preview ? '確認中…' : '確認する'}
         </button>
       </p>
@@ -262,7 +268,7 @@ function ImportSection() {
               type="button"
               className="btn btn-primary"
               disabled={!preview.canApply || isBusy}
-              onClick={() => void apply(preview)}
+              onClick={() => checked && void apply(checked)}
             >
               {isBusy ? '反映中…' : '反映する'}
             </button>
