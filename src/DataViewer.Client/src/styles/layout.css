@@ -135,8 +135,11 @@
   margin-top: 20px;
 }
 
-/* ログインの期限切れの帯。どの画面でも上に出す */
+/* ログインの期限切れの帯。どの画面でも上に重ねて出す（下に押し出すと、フッタやページ送りが画面の外に出る） */
 .signed-out {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -148,4 +151,10 @@
 
 .signed-out p {
   margin: 0;
+}
+
+@media print {
+  .signed-out {
+    display: none;
+  }
 }
