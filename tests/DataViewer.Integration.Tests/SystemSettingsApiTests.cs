@@ -15,6 +15,21 @@ public class SystemSettingsApiTests
 
     private static TestApp CreateApp() => TestApp.SignedInAs("U1001", administrator: "U1001");
 
+    [Theory]
+    [InlineData("/api/admin/settings/system", "PUT")]
+    [InlineData("/api/admin/connections", "POST")]
+    [InlineData("/api/admin/menus", "POST")]
+    [InlineData("/api/admin/access-rules", "PUT")]
+    public async Task 設定の中身がない保存は500でなく400になる(string path, string method)
+    {
+        using var app = CreateApp();
+        var client = app.CreateClient();
+
+        var response = await client.SendWithTokenAsync(new HttpMethod(method), path, new { value = (object?)null, version = 0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task CSRFトークンなしの保存は400になる()
     {

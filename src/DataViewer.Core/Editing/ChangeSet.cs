@@ -1,3 +1,5 @@
+using DataViewer.Core.Configuration;
+
 namespace DataViewer.Core.Editing;
 
 /// <summary>1 行分の変更。値は文字で受け取り、空文字は NULL として扱う。</summary>
@@ -21,11 +23,12 @@ public sealed record RowChange(
 /// <summary>1 回の保存で送る変更。削除、変更、追加の順に実行する。</summary>
 public sealed record ChangeSet(IReadOnlyList<RowChange> Inserts, IReadOnlyList<RowChange> Updates, IReadOnlyList<RowChange> Deletes)
 {
-    public IReadOnlyList<RowChange> Inserts { get; init; } = Inserts ?? [];
+    // 一覧の中の null は無視する（手で作った要求でも 500 にしない）
+    public IReadOnlyList<RowChange> Inserts { get; init; } = Inserts.WithoutNulls();
 
-    public IReadOnlyList<RowChange> Updates { get; init; } = Updates ?? [];
+    public IReadOnlyList<RowChange> Updates { get; init; } = Updates.WithoutNulls();
 
-    public IReadOnlyList<RowChange> Deletes { get; init; } = Deletes ?? [];
+    public IReadOnlyList<RowChange> Deletes { get; init; } = Deletes.WithoutNulls();
 
     public int Count => Inserts.Count + Updates.Count + Deletes.Count;
 }

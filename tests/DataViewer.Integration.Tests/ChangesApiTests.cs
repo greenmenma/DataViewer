@@ -257,6 +257,16 @@ public sealed class ChangesApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 一覧の中のnullは無視する()
+    {
+        await SetUpAsync();
+
+        var response = await SaveAsync(updates: [null!]);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task 結果の分からない記録は結果不明と表示する()
     {
         await SetUpAsync();

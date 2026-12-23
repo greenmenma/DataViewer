@@ -21,6 +21,12 @@ public static class ApiEndpoints
         var admin = api.MapGroup("/admin");
         admin.AddEndpointFilter(async (context, next) =>
         {
+            // 画面からは送らないが、手で作った要求でも 500 にしない
+            if (context.Arguments.Any(x => x is IValueInput { HasValue: false }))
+            {
+                return ApiProblems.Validation([new("value", "設定の内容がありません。")]);
+            }
+
             try
             {
                 return await next(context);
