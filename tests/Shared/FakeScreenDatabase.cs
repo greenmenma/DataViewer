@@ -25,11 +25,15 @@ public sealed class FakeScreenDatabase : IScreenDatabase
         set;
     }
 
+    /// <summary>最後の全件の読み出しに渡された制限時間。</summary>
+    public TimeSpan? StreamLimit { get; private set; }
+
     public async Task<IReadOnlyList<ScreenResultColumn>> StreamAsync(
         string connectionId, SqlStatement statement, TimeSpan limit, Func<IReadOnlyList<string?>, CancellationToken, ValueTask> onRow,
         CancellationToken ct)
     {
         Statements.Enqueue(statement);
+        StreamLimit = limit;
         if (OnStream is { } stream)
         {
             return await stream(statement, onRow, ct);

@@ -14,6 +14,7 @@ App Service（Windows）に発行するときの手順です。IIS への発行�
 | サーバー固有の設定 | `appsettings.local.json` | App Service の「環境変数」（アプリ設定と接続文字列）。データの置き場所に `appsettings.local.json` を置いても読みます |
 | 自動バックアップ | DB と鍵を毎日写す | 鍵だけを毎日写す。DB は Azure SQL のバックアップ（既定で有効）で守る |
 | 台数 | 1 台 | **1 台**。出力・印刷の預かりとグループの判定結果がメモリにあるため、スケールアウトしない |
+| 1 回の処理の長さ | 出力は最長 10 分 | **約 230 秒まで**。App Service の前段の負荷分散装置が、応答のない要求を約 230 秒で切り、この時間は変えられません。出力の制限時間を 200 秒にし（手順 3 の `Export__LimitSeconds`）、検索画面の制限時間も 200 秒以下にします |
 
 ## 暗号化の鍵の扱い（IIS との違い）
 
@@ -58,6 +59,7 @@ App Service の「環境変数」に次を入れます。名前の `__` は、�
 | アプリ設定 | `Authentication__EntraId__ClientId` | クライアント ID |
 | アプリ設定 | `Authentication__UserIdRule__StripUpnSuffix` | `true`（`u1001@example.co.jp` を `U1001` にする場合） |
 | アプリ設定 | `Access__BootstrapAdministrators__0` | 最初の管理者のユーザー ID |
+| アプリ設定 | `Export__LimitSeconds` | `200`（出力の制限時間。約 230 秒で切られる前に、理由を画面に出して止める） |
 
 接続文字列にパスワードを書かずに済むよう、マネージド ID（`Authentication=Active Directory Default`）を使います。
 
@@ -105,4 +107,5 @@ dotnet publish src/DataViewer.Server -c Release /p:PublishProfile=AppService-Web
 | 「ConnectionStrings:AppDatabase に接続文字列を指定してください」 | 接続文字列の名前が `AppDatabase` でない |
 | 起動時に `Login failed for user '<token-identified principal>'` | マネージド ID に Azure SQL の権限がない。手順 2 の 4 の SQL を実行する |
 | 外部 DB に接続できない | VNet 統合と社内網への経路、外部 DB 側のファイアウォールを確かめる |
+| 大きな出力や重い検索が、4 分ほどで理由の分からない誤り（500・502）になる | App Service の約 230 秒の上限に当たっている。`Export__LimitSeconds` を `200` にし、検索画面の制限時間を 200 秒以下にする。条件を絞って使ってもらう |
 | 再起動のたびに接続のパスワードが読めなくなる | データの置き場所を `%HOME%` の外（`D:\local` など）に指定している。`Storage__DataDirectory` を消す |

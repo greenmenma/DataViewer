@@ -28,7 +28,7 @@ public sealed class ExportsApiTests : IDisposable
 
     private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-23T01:05:00Z", null));
 
-    private readonly TestApp _app;
+    private TestApp _app;
 
     public ExportsApiTests() => _app = CreateApp("U1");
 
@@ -242,6 +242,33 @@ public sealed class ExportsApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.GatewayTimeout, response.StatusCode);
         Assert.Contains("出力が 10 分以内に終わりませんでした。条件を絞ってください。", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task 出力の制限時間はサーバーの設定で短くできる()
+    {
+        // App Service は、応答のない要求を約 230 秒で切るため
+        _app.Dispose();
+        _app = new TestApp(
+            ("Authentication:Mode", "Development"),
+            ("Authentication:DevelopmentUserId", "U1"),
+            ("Access:BootstrapAdministrators:0", "admin"),
+            ("Export:LimitSeconds", "200"))
+        {
+            ReplaceServices = x =>
+            {
+                x.AddSingleton<IScreenDatabase>(_database);
+                x.AddSingleton<IExternalDatabase>(_options);
+                x.AddSingleton<TimeProvider>(_time);
+            },
+        };
+        await SetUpAsync();
+        _database.OnStream = (_, _, _) => throw new QueryTimeoutException("基幹DB");
+
+        var response = await PostAsync(_app.CreateClient(), Body());
+
+        Assert.Equal(TimeSpan.FromSeconds(200), _database.StreamLimit);
+        Assert.Contains("出力が 200 秒以内に終わりませんでした。条件を絞ってください。", await response.Content.ReadAsStringAsync(Ct));
     }
 
     [Fact]

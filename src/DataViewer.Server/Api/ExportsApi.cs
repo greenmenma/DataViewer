@@ -24,15 +24,24 @@ public sealed record ExportResponse(string ExportId, long Rows, string FileName)
 /// </summary>
 public static partial class ExportsApi
 {
-    /// <summary>全件を読み終えるまでの制限時間（画面ごとの検索の制限時間では足りない）。</summary>
-    public static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
+    /// <summary>全件を読み終えるまでの既定の制限時間（画面ごとの検索の制限時間では足りない）。</summary>
+    public static readonly TimeSpan DefaultLimit = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// 制限時間。サーバーの設定 Export:LimitSeconds（30〜600 秒）で短くできる。
+    /// App Service は応答のない要求を約 230 秒で切るため、そこでは 200 秒ほどにする。
+    /// </summary>
+    private static TimeSpan LimitOf(IConfiguration configuration)
+        => configuration.GetValue<int?>("Export:LimitSeconds") is { } seconds
+            ? TimeSpan.FromSeconds(Math.Clamp(seconds, 30, (int)DefaultLimit.TotalSeconds))
+            : DefaultLimit;
 
     private static readonly char[] InvalidFileNameChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
     public static void Map(RouteGroupBuilder screen)
         => screen.MapPost("/exports", async (
             string id, ExportRequest body, HttpContext context, IScreenDatabase database, IExternalDatabase options,
-            ISettingsStore settings, ExportStore store, TimeProvider time, CancellationToken ct) =>
+            ISettingsStore settings, ExportStore store, TimeProvider time, IConfiguration configuration, CancellationToken ct) =>
         {
             var opened = await OpenedScreen.OpenAsync(id, context, ct);
             await OutputRequest.RequireAsync(opened, context, Right.Export);
@@ -60,7 +69,7 @@ public static partial class ExportsApi
             try
             {
                 path = store.NewPath();
-                rows = await WriteAsync(path, body, exportColumns, system, opened, query.All(columns, sort), database, ct);
+                rows = await WriteAsync(path, body, exportColumns, system, opened, query.All(columns, sort), database, LimitOf(configuration), ct);
             }
             catch
             {
@@ -103,18 +112,18 @@ public static partial class ExportsApi
 
     private static async Task<long> WriteAsync(
         string path, ExportRequest body, IReadOnlyList<ExportColumn> columns, SystemSettings system, OpenedScreen screen,
-        SqlStatement statement, IScreenDatabase database, CancellationToken ct)
+        SqlStatement statement, IScreenDatabase database, TimeSpan limit, CancellationToken ct)
     {
         await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
         await using var writer = ExportWriters.Create(body.Format, file, columns, body.Encoding, system.CsvFormulaGuard, screen.View.Config.Name);
         try
         {
-            await database.StreamAsync(screen.View.Config.ConnectionId, statement, Limit, writer.WriteRowAsync, ct);
+            await database.StreamAsync(screen.View.Config.ConnectionId, statement, limit, writer.WriteRowAsync, ct);
         }
         catch (QueryTimeoutException)
         {
             throw new ScreenRequestException(StatusCodes.Status504GatewayTimeout, ApiProblems.QueryTimeout,
-                $"出力が {Limit.TotalMinutes:0} 分以内に終わりませんでした。条件を絞ってください。");
+                $"出力が {(limit.TotalSeconds % 60 == 0 ? $"{limit.TotalMinutes:0} 分" : $"{limit.TotalSeconds:0} 秒")}以内に終わりませんでした。条件を絞ってください。");
         }
         catch (ExternalDatabaseException)
         {
