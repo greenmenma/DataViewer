@@ -438,3 +438,38 @@ it('まだ読み込んでいない行へ移っても、読み込んだら行を�
   await screen.findByText('N4999');
   await waitFor(() => expect(screen.getByRole('button', { name: '行を削除' })).toBeEnabled());
 });
+
+it.each([
+  ['途中の機器の時間切れ', () => new Response('<html>Gateway Timeout</html>', { status: 504 })],
+  ['途中で切れた応答', () => new Response('{"rows":[', { status: 200, headers: { 'Content-Type': 'application/json' } })],
+])('%sのときも、保存できたか分からないとして扱う', async (_, respond) => {
+  open({ [`${API}/changes`]: respond });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(saveButton());
+
+  expect(await screen.findByRole('dialog', { name: '保存できたかどうか分かりません' })).toBeVisible();
+});
+
+it('二重になるおそれを承知して保存し、ログインし直して送り直すときは、もう一度は確かめない', async () => {
+  let count = 0;
+  const app = open({
+    [`${API}/changes`]: () => {
+      count++;
+      if (count === 1) return UNKNOWN();
+      if (count === 2) return problem(401, 'unauthorized', 'ログインしてください');
+      return { rows: [savedRow('new:1', null)], reload: true };
+    },
+  });
+  await start();
+  await userEvent.click(screen.getByRole('button', { name: '行を追加' }));
+  await userEvent.keyboard('N99{Tab}7{Enter}');
+  await userEvent.click(saveButton());
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '保存できたかどうか分かりません' })).getByRole('button', { name: '変更を残す' }));
+  await userEvent.click(saveButton());
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '前の保存が確定しているかもしれません' })).getByRole('button', { name: 'それでも保存する' }));
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'ログインの有効期限が切れました' })).getByRole('button', { name: 'もう一度保存' }));
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(3));
+  expect(screen.queryByRole('dialog', { name: '前の保存が確定しているかもしれません' })).toBeNull();
+});

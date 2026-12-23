@@ -151,7 +151,8 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     return row && { key: (row[fields.length + 1] ?? undefined) as string | undefined, values: Object.fromEntries(fields.map((x, i) => [x, row[i] ?? null])) };
   };
 
-  const save = async (): Promise<SaveResult> => {
+  /** @param isAcknowledged 二重になるおそれを、この保存ですでに承知した（ログインし直した後の送り直し）。 */
+  const save = async (isAcknowledged = false): Promise<SaveResult> => {
     if (isBusy.current || buffer.size === 0) return 'saved';
     isBusy.current = true;
     setIsSaving(true);
@@ -159,7 +160,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     const edits = buffer.edits();
     const body = bodyOf(edits);
     try {
-      if (isUncertain.current && body.inserts.length > 0) {
+      if (isUncertain.current && body.inserts.length > 0 && !isAcknowledged) {
         const isAccepted = await confirm({
           title: '前の保存が確定しているかもしれません',
           body: (
@@ -173,6 +174,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
           isDanger: true,
         });
         if (!isAccepted) return 'failed';
+        isAcknowledged = true;
       }
       const result = await apiSend<{ rows: ChangeRowResult[]; reload: boolean }>('POST', path, body);
       buffer.remove(edits.map((x) => x.id));
@@ -184,18 +186,26 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
       else refetchTotals();
       return 'saved';
     } catch (caught) {
-      return await recover(caught);
+      return await recover(caught, isAcknowledged);
     } finally {
       isBusy.current = false;
       setIsSaving(false);
     }
   };
 
-  const recover = async (caught: unknown): Promise<SaveResult> => {
-    if (!(caught instanceof ApiError)) {
-      setError('保存できませんでした。');
-      return 'failed';
+  /** 送った後に結果が分からなくなる失敗。DB で確定しているかもしれない。 */
+  const isUnknownResult = (caught: unknown) =>
+    !(caught instanceof ApiError) // 応答が途中で切れて読めない
+    || caught.code === 'commit_unknown'
+    || caught.status === 0 // 通信が切れた
+    // 途中の機器（負荷分散装置など）が返した時間切れ。サーバーは保存を続けているかもしれない
+    || (!caught.code && [502, 503, 504].includes(caught.status));
+
+  const recover = async (caught: unknown, isAcknowledged: boolean): Promise<SaveResult> => {
+    if (isUnknownResult(caught)) {
+      return await recoverUnknown(caught);
     }
+    if (!(caught instanceof ApiError)) return 'failed';
     if (caught.status === 401) {
       const canRetry = await confirm({
         title: 'ログインの有効期限が切れました',
@@ -213,31 +223,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
       });
       if (!canRetry) return 'failed';
       isBusy.current = false;
-      return save();
-    }
-    if (caught.code === 'commit_unknown' || caught.status === 0) {
-      // 送った後に接続が切れたときは、DB で確定しているかもしれない
-      const message = caught.status === 0
-        ? '保存の途中でサーバーとの通信が切れたため、保存できたかどうか分かりません。一覧を読み込み直して確かめてください。'
-        : caught.message;
-      setError(message);
-      isUncertain.current = true;
-      const isReload = await confirm({
-        title: '保存できたかどうか分かりません',
-        body: (
-          <p>
-            {message}
-            読み込み直すと、保存していない変更は消えます。変更を残す場合、追加した行は、確定していれば二重に入ることがあります。
-          </p>
-        ),
-        action: '読み込み直して確かめる',
-        cancel: '変更を残す',
-      });
-      if (isReload) {
-        discard();
-        refresh();
-      }
-      return 'failed';
+      return save(isAcknowledged);
     }
     setError(caught.message);
     if (caught.status === 422 && caught.code === 'validation_failed') {
@@ -263,6 +249,30 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
         return 'conflict';
       }
       if (rows[0]) moveTo(rows[0].clientId, null);
+    }
+    return 'failed';
+  };
+
+  const recoverUnknown = async (caught: unknown): Promise<SaveResult> => {
+    const message = caught instanceof ApiError && caught.code === 'commit_unknown'
+      ? caught.message
+      : '保存の途中でサーバーとの通信が切れたため、保存できたかどうか分かりません。一覧を読み込み直して確かめてください。';
+    setError(message);
+    isUncertain.current = true;
+    const isReload = await confirm({
+      title: '保存できたかどうか分かりません',
+      body: (
+        <p>
+          {message}
+          読み込み直すと、保存していない変更は消えます。変更を残す場合、追加した行は、確定していれば二重に入ることがあります。
+        </p>
+      ),
+      action: '読み込み直して確かめる',
+      cancel: '変更を残す',
+    });
+    if (isReload) {
+      discard();
+      refresh();
     }
     return 'failed';
   };
@@ -308,7 +318,8 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     selectedId,
     setSelectedId: useCallback((id: RowId | undefined) => setSelectedId(id), []),
     start: () => setIsEditing(true),
-    save,
+    // 引数（承知の印）を外から渡させない（クリックのイベントを渡されても、承知したことにしない）
+    save: () => save(),
     undo: async () => {
       if (buffer.size === 0) return;
       const isAccepted = await confirm({
