@@ -813,27 +813,27 @@ legend.field-label {
 }
 
 /* 一覧とガントのタブ：線とマイルストーン */
-.gantt-heading {
+.gantt-settings-heading {
   margin: 18px 0 2px;
   font-size: 14px;
 }
 
-.gantt-item {
+.gantt-settings-item {
   margin: 8px 0;
   padding: 10px 12px;
   border: 1px solid var(--rule);
   border-left: 4px solid var(--green);
 }
 
-.gantt-row,
-.gantt-rule {
+.gantt-settings-row,
+.gantt-settings-rule {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 6px 10px;
 }
 
-.gantt-item-head {
+.gantt-settings-item-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -841,41 +841,41 @@ legend.field-label {
   font-weight: 700;
 }
 
-.gantt-choice {
+.gantt-settings-choice {
   display: flex;
   flex-direction: column;
 }
 
-.gantt-label {
+.gantt-settings-label {
   color: var(--muted);
   font-size: 12px;
 }
 
 /* 最小の画面幅でも、選択欄 4 つが 1 行に収まる幅 */
-.gantt-choice select.input {
+.gantt-settings-choice select.input {
   width: 136px;
 }
 
-.gantt-color .gantt-choice select.input {
+.gantt-settings-color .gantt-settings-choice select.input {
   width: 110px;
 }
 
 /* 最小の画面幅でも、色の決まりが 1 行に収まる幅 */
-.gantt-rule .gantt-choice select.input {
+.gantt-settings-rule .gantt-settings-choice select.input {
   width: 120px;
 }
 
-.gantt-rule .gantt-color .gantt-choice select.input {
+.gantt-settings-rule .gantt-settings-color .gantt-settings-choice select.input {
   width: 96px;
 }
 
-.gantt-color {
+.gantt-settings-color {
   display: flex;
   align-items: flex-end;
   gap: 6px;
 }
 
-.gantt-swatch {
+.gantt-settings-swatch {
   flex: none;
   width: 18px;
   height: 18px;
@@ -883,37 +883,37 @@ legend.field-label {
   border-radius: 3px;
 }
 
-.gantt-green { background: var(--gantt-green); }
-.gantt-blue { background: var(--gantt-blue); }
-.gantt-orange { background: var(--gantt-orange); }
-.gantt-red { background: var(--gantt-red); }
-.gantt-gray { background: var(--gantt-gray); }
-.gantt-purple { background: var(--gantt-purple); }
+.gantt-settings-green { background: var(--gantt-green); }
+.gantt-settings-blue { background: var(--gantt-blue); }
+.gantt-settings-orange { background: var(--gantt-orange); }
+.gantt-settings-red { background: var(--gantt-red); }
+.gantt-settings-gray { background: var(--gantt-gray); }
+.gantt-settings-purple { background: var(--gantt-purple); }
 
-.gantt-rules {
+.gantt-settings-rules {
   margin-top: 8px;
   padding-left: 16px;
   border-left: 2px solid var(--shade);
 }
 
-.gantt-rule {
+.gantt-settings-rule {
   align-items: center;
   margin-bottom: 6px;
 }
 
-.gantt-rule .gantt-color {
+.gantt-settings-rule .gantt-settings-color {
   align-items: center;
 }
 
-.gantt-rule .gantt-swatch {
+.gantt-settings-rule .gantt-settings-swatch {
   margin-bottom: 0;
 }
 
-.gantt-value.input {
+.gantt-settings-value.input {
   width: 100px;
 }
 
-.gantt-adder {
+.gantt-settings-adder {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

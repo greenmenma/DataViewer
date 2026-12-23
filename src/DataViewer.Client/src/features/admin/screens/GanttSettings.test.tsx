@@ -77,6 +77,18 @@ it('右側に表示するを選ぶと線とマイルストーンを設定でき�
   });
 });
 
+it('検索画面のガントの描画とクラス名が重ならない', async () => {
+  // どちらの CSS も一度読み込むと残るため、同じ名前だと互いの見た目を崩す
+  open();
+  await goTo();
+  await userEvent.click(screen.getByRole('checkbox', { name: 'ガントを右側に表示する' }));
+  await userEvent.click(screen.getByRole('button', { name: '線を追加' }));
+  await userEvent.click(screen.getByRole('button', { name: 'マイルストーンを追加' }));
+
+  const gantt = ['gantt', 'gantt-scroller', 'gantt-canvas', 'gantt-header', 'gantt-body', 'gantt-rows', 'gantt-row', 'gantt-bar', 'gantt-label', 'gantt-milestone', 'gantt-today', 'gantt-footer', 'gantt-pending', 'gantt-weekend'];
+  expect(document.querySelector(gantt.map((x) => `.${x}`).join(', '))).toBeNull();
+});
+
 it('日付の列の選択肢は日付と日時の列だけ', async () => {
   open(withGantt({ bars: [bar] }));
   await goTo();

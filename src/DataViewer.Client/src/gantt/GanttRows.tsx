@@ -130,20 +130,26 @@ const GanttRow = memo(function GanttRow(props: GanttRowProps) {
       .join(' ');
     const common = { id: itemId(baseId, row, item), name, className, item, row };
     const bar = gantt.bars[item];
+    // 表示期間の外は端で切る
+    const clip = (day: Day) => Math.min(Math.max(day, range.start), range.end);
     if (bar) {
       const lane = item;
+      // 終了日が開始日より前なら、開始日の 1 日分を描く
+      const isReversed = days.end < days.start;
+      const from = clip(days.start);
+      const to = clip(isReversed ? days.start : days.end);
       items.push(
         <Bar
           key={item}
           {...common}
           top={3 + lane * laneHeight}
           height={laneHeight - (lanes > 1 ? 1 : 0)}
-          left={(Math.min(days.start, days.end) - range.start) * dayWidth}
-          width={(Math.abs(days.end - days.start) + 1) * dayWidth}
-          isReversed={days.end < days.start}
+          left={(from - range.start) * dayWidth}
+          width={(to - from + 1) * dayWidth}
+          isReversed={isReversed}
           color={colorOf(bar.color, bar.colorRules, valueOf)}
           label={bar.label ? (valueOf(bar.label) ?? '') : ''}
-          canStart={flags[item]!.includes('s')}
+          canStart={flags[item]!.includes('s') && !isReversed}
           canEnd={flags[item]!.includes('e')}
         />,
       );
@@ -159,7 +165,7 @@ const GanttRow = memo(function GanttRow(props: GanttRowProps) {
           data-row={row}
           data-item={item}
           data-color={colorOf(milestone.color, milestone.colorRules, valueOf)}
-          style={{ left: (days.start - range.start + 0.5) * dayWidth }}
+          style={{ left: (clip(days.start) - range.start + 0.5) * dayWidth }}
         />,
       );
     }

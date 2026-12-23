@@ -345,6 +345,11 @@
   min-width: 240px;
 }
 
+/* ガントを出すときは、横のスクロールバーの場所を常に取る。ガントと高さが揃い、行と合計の行がずれない */
+.search-list-with-gantt .grid {
+  overflow-x: scroll;
+}
+
 .search-gantt {
   flex: none;
   min-width: 0;

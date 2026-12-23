@@ -196,9 +196,21 @@ test('管理者がガントを設定し、利用者の画面で一覧の右側�
 });
 
 test('一覧を末尾までスクロールしても、一覧とガントの行がずれない', async ({ browser }) => {
-  const page = await openAs(browser, 'U2001', SCREEN_URL);
+  // 既定ではスクロールバーを隠して起動するため、スクロールバーを出して確かめる
+  const withScrollbars = await browser.browserType().launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  const page = await openAs(withScrollbars, 'U2001', SCREEN_URL);
+  // macOS ではスクロールバーが重なって幅を取らないので、Windows と同じ 17px の幅にする
+  await page.addStyleTag({ content: '::-webkit-scrollbar { width: 17px; height: 17px; } ::-webkit-scrollbar-thumb { background: #999; }' });
   await expect(bar(page, 'T0001')).toBeVisible();
   await expect(page.getByText(`${PLAN_COUNT.toLocaleString()} 件`)).toBeVisible();
+
+  // ガントを最も狭くすると、一覧は横に収まり、ガントだけが横にスクロールする
+  await page.getByRole('separator', { name: '一覧とガントの境界' }).focus();
+  await page.keyboard.press('End');
+  // 横のスクロールバーの高さが一覧とガントで同じでないと、下の端がずれて最後の行の線が隠れる
+  const scrollbarOf = (locator: Locator) => locator.evaluate((x) => x.offsetHeight - x.clientHeight - (x.clientTop * 2));
+  expect(await scrollbarOf(gantt(page).locator('.gantt-scroller'))).toBeGreaterThan(0);
+  expect(await scrollbarOf(grid(page))).toBe(await scrollbarOf(gantt(page).locator('.gantt-scroller')));
 
   await grid(page).evaluate((x) => (x.scrollTop = x.scrollHeight));
 
@@ -209,11 +221,16 @@ test('一覧を末尾までスクロールしても、一覧とガントの行�
   const [a, b] = [(await row.boundingBox())!, (await ganttRow.boundingBox())!];
   expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
+  // 最後の行の線が、ガントの見えている範囲に収まる
+  const visible = (await gantt(page).locator('.gantt-body').boundingBox())!;
+  const lastBar = (await bar(page, last).boundingBox())!;
+  expect(lastBar.y + lastBar.height).toBeLessThanOrEqual(visible.y + visible.height);
   // 途中の行もそろう
   const middle = grid(page).locator(`[role="row"][aria-rowindex="${PLAN_COUNT - 5}"]`);
   const middleNo = (await middle.locator('[role="gridcell"]').first().textContent())!;
   const middleGantt = ganttRowOf(page, middleNo);
   expect(Math.abs((await middle.boundingBox())!.y - (await middleGantt.boundingBox())!.y)).toBeLessThanOrEqual(1);
+  await withScrollbars.close();
 });
 
 test('線をドラッグして動かし保存するとDBの日付が変わり、日時の時刻は保たれる', async ({ browser }) => {

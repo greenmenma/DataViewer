@@ -7,7 +7,8 @@
 
 .gantt-scroller {
   position: relative;
-  overflow-x: auto;
+  /* 一覧（.search-list-with-gantt）と同じく、横のスクロールバーの場所を常に取り、下の端を揃える */
+  overflow-x: scroll;
   overflow-y: hidden;
   height: 100%;
 }

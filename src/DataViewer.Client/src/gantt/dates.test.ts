@@ -36,6 +36,15 @@ it('表示期間は前後7日を加え、未保存の値も含める', () => {
   expect(rangeOf(null, [dayOf('2026-12-01')!], today)).toEqual({ start: dayOf('2026-11-24'), end: dayOf('2026-12-08') });
 });
 
+it('「未定」の印のような遠い日付があっても、表示期間は今日の前後10年までにする', () => {
+  const today = dayOf('2026-12-23')!;
+  expect(rangeOf({ min: '1900-01-01', max: '9999-12-31' }, [], today)).toEqual({ start: today - 3660, end: today + 3660 });
+  expect(rangeOf({ min: '2026-12-01', max: '2026-12-10' }, [dayOf('9999-12-31')!], today)).toEqual({
+    start: dayOf('2026-11-24'),
+    end: today + 3660,
+  });
+});
+
 it('日付がなければ今日の前7日から後30日', () => {
   const today = dayOf('2026-12-23')!;
   expect(rangeOf(null, [], today)).toEqual({ start: today - 7, end: today + 30 });

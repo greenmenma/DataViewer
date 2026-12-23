@@ -13,6 +13,9 @@ it('伸縮しても開始が終了を越えない', () => {
   expect(dragged('end', 10, 12, -5)).toEqual({ start: 10, end: 10 });
   expect(dragged('start', 10, 12, 5)).toEqual({ start: 12, end: 12 });
   expect(dragged('start', 10, 12, -1)).toEqual({ start: 9, end: 12 });
+  // 終了日が開始日より前のデータは、終了を開始日から伸ばす（Shift と右キーで開始日の次の日）
+  expect(dragged('end', 12, 10, 1)).toEqual({ start: 12, end: 13 });
+  expect(dragged('end', 12, 10, -1)).toEqual({ start: 12, end: 12 });
 });
 
 it('動かせない理由を返す', () => {

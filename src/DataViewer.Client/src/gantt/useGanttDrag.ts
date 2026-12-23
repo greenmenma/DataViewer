@@ -16,7 +16,10 @@ export interface GanttEditProps {
 /** 線のどこを動かすか。マイルストーンは move だけ。 */
 export type DragPart = 'move' | 'start' | 'end';
 
-/** ドラッグの結果。日数の差から、新しい開始と終了を決める（開始 ≤ 終了を保つ）。 */
+/**
+ * ドラッグの結果。日数の差から、新しい開始と終了を決める（開始 ≤ 終了を保つ）。
+ * 終了日が開始日より前のデータは開始日の 1 日分で描くので、終了は開始日から伸ばす。移動は前後の関係を保つ。
+ */
 export function dragged(part: DragPart, start: Day, end: Day, delta: number): { start: Day; end: Day } {
   switch (part) {
     case 'move':
@@ -24,7 +27,7 @@ export function dragged(part: DragPart, start: Day, end: Day, delta: number): { 
     case 'start':
       return { start: Math.min(start + delta, end), end };
     case 'end':
-      return { start, end: Math.max(end + delta, start) };
+      return { start, end: Math.max(Math.max(end, start) + delta, start) };
   }
 }
 

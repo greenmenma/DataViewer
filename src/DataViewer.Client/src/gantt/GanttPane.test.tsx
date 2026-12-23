@@ -170,7 +170,16 @@ it('開始か終了がない線は描かず、終了日が開始日より前な�
   expect(screen.queryByRole('img', { name: /^工程 T4 / })).toBeNull();
   const reversed = bar('工程 T5 12月6日から12月4日（終了が開始より前）');
   expect(reversed).toHaveClass('gantt-reversed');
-  expect([reversed.style.left, reversed.style.width]).toEqual([px(10 * 28), px(3 * 28)]);
+  // 開始日の 1 日分だけ描く
+  expect([reversed.style.left, reversed.style.width]).toEqual([px(12 * 28), px(28)]);
+});
+
+it('表示期間からはみ出す線は、端で切って描く', async () => {
+  await open({ range: { start: dayOf('2026-12-02')!, end: dayOf('2026-12-10')! } });
+
+  // 12月1日から12月3日の線は、12月2日から描く
+  const first = bar(/^工程 T0 /);
+  expect([first.style.left, first.style.width]).toEqual([px(0), px(2 * 28)]);
 });
 
 it('土日と今日の線を描き、今日へで今日を中央にする', async () => {

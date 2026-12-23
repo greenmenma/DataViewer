@@ -11,6 +11,9 @@ export const DAY_WIDTH: Record<GanttUnit, number> = { day: 28, week: 10, month: 
 /** 表示期間の前後に足す日数。 */
 const MARGIN_DAYS = 7;
 
+/** 表示期間は今日の前後この日数まで。「未定」の印の 9999-12-31 などで、描けない幅にならないようにする。 */
+const LIMIT_DAYS = 3660;
+
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})/;
 
 /** 'YYYY-MM-DD…' の先頭 10 文字を日数にする。形が違うか、ない日なら null。 */
@@ -49,11 +52,15 @@ export interface GanttRange {
   end: Day;
 }
 
-/** サーバーの最小・最大と、未保存の値を合わせ、前後 7 日を加える。どれもなければ今日の前 7 日から後 30 日。 */
+/**
+ * サーバーの最小・最大と、未保存の値を合わせ、前後 7 日を加える。どれもなければ今日の前 7 日から後 30 日。
+ * 今日の前後 10 年（3,660 日）を超える部分は切る。その外の線は端で切って描く。
+ */
 export function rangeOf(server: { min: string; max: string } | null, extra: Day[], today: Day): GanttRange {
   const days = [dayOf(server?.min), dayOf(server?.max), ...extra].filter((x): x is Day => x !== null);
   if (days.length === 0) return { start: today - MARGIN_DAYS, end: today + 30 };
-  return { start: Math.min(...days) - MARGIN_DAYS, end: Math.max(...days) + MARGIN_DAYS };
+  const limit = (day: Day) => Math.min(Math.max(day, today - LIMIT_DAYS), today + LIMIT_DAYS);
+  return { start: limit(Math.min(...days) - MARGIN_DAYS), end: limit(Math.max(...days) + MARGIN_DAYS) };
 }
 
 export interface Tick {

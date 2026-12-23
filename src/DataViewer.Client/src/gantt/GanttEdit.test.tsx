@@ -31,7 +31,8 @@ const GANTT: GanttInfo = {
 };
 const ROWS: CellValue[][] = Array.from({ length: 100 }, (_, i) => [
   `T${i}`,
-  '2026-12-01',
+  // 4 行目：SQL Server の date 列は時刻付きの文字で返る。5 行目：終了日が開始日より前
+  i === 4 ? '2026-12-01T00:00:00' : i === 5 ? '2026-12-06' : '2026-12-01',
   '2026-12-03T17:30:00',
   i === 1 ? '2026-12-10' : null,
 ]);
@@ -255,3 +256,26 @@ it('入力の検査に合わない線は赤い枠にする', async () => {
   expect(buffer.errorOf('r0', 'E')).toBeTruthy();
   expect(barOf('T0')).toHaveClass('gantt-invalid');
 });
+
+it('時刻付きの文字で返る日付の列は、動かすと日付だけの値にする', async () => {
+  const { buffer } = await open();
+
+  drag(barOf('T4'), DAY);
+
+  expect(valueOf(buffer, 4, 'S')).toBe('2026-12-02');
+  expect(valueOf(buffer, 4, 'E')).toBe('2026-12-04T17:30:00');
+  expect(barOf('T4')).not.toHaveClass('gantt-invalid');
+});
+
+it('終了日が開始日より前の線は、開始日の1日分を描き、終了の端で開始日から伸ばせる', async () => {
+  const { buffer } = await open();
+  const reversed = barOf('T5');
+
+  expect(reversed).toHaveClass('gantt-reversed');
+  expect(reversed.style.width).toBe(`${DAY}px`);
+  expect(reversed.querySelector('.gantt-handle-start')).toBeNull();
+  drag(reversed, 2 * DAY, 'end');
+  expect(valueOf(buffer, 5, 'E')).toBe('2026-12-08T17:30:00');
+  expect(valueOf(buffer, 5, 'S')).toBeUndefined();
+});
+

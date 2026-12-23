@@ -173,7 +173,7 @@ export function ResultPane(props: Props) {
       <div ref={setArea} className="search-grid">
         {source && (
           <>
-            <div className="search-list">
+            <div className={`search-list${screen.gantt && gantt?.visible ? ' search-list-with-gantt' : ''}`}>
               <Grid
                 label={`${screen.name}の検索結果`}
                 columns={columns}

@@ -78,7 +78,7 @@ export function GanttSettings({ value, change }: ScreenTabProps) {
               <div className="checks">
                 {UNITS.map(([unit, label]) => (
                   <label key={unit} className="check">
-                    <input type="radio" name="gantt-unit" checked={gantt.unit === unit} onChange={() => set({ unit })} />
+                    <input type="radio" name="gantt-settings-unit" checked={gantt.unit === unit} onChange={() => set({ unit })} />
                     {label}
                   </label>
                 ))}
@@ -92,14 +92,14 @@ export function GanttSettings({ value, change }: ScreenTabProps) {
             </p>
           )}
 
-          <h4 className="gantt-heading">線</h4>
+          <h4 className="gantt-settings-heading">線</h4>
           <p className="field-hint">開始の日から終了の日まで（終了の日を含む）の線を描きます。</p>
           {gantt.bars.map((bar, i) => {
             const field = `gantt.bars[${i}]`;
             const name = `線 ${i + 1}`;
             return (
-              <div key={i} className="gantt-item" role="group" aria-label={name}>
-                <header className="gantt-item-head">
+              <div key={i} className="gantt-settings-item" role="group" aria-label={name}>
+                <header className="gantt-settings-item-head">
                   <span>{name}</span>
                   <button
                     type="button"
@@ -110,7 +110,7 @@ export function GanttSettings({ value, change }: ScreenTabProps) {
                     削除
                   </button>
                 </header>
-                <div className="gantt-row">
+                <div className="gantt-settings-row">
                   <Choice
                     label="開始"
                     name={`${name} の開始の列`}
@@ -167,14 +167,14 @@ export function GanttSettings({ value, change }: ScreenTabProps) {
             }
           />
 
-          <h4 className="gantt-heading">マイルストーン</h4>
+          <h4 className="gantt-settings-heading">マイルストーン</h4>
           <p className="field-hint">納期など、日付の列の日に印を置きます。</p>
           {gantt.milestones.map((milestone, i) => {
             const field = `gantt.milestones[${i}]`;
             const name = `マイルストーン ${i + 1}`;
             return (
-              <div key={i} className="gantt-item" role="group" aria-label={name}>
-                <header className="gantt-item-head">
+              <div key={i} className="gantt-settings-item" role="group" aria-label={name}>
+                <header className="gantt-settings-item-head">
                   <span>{name}</span>
                   <button
                     type="button"
@@ -185,7 +185,7 @@ export function GanttSettings({ value, change }: ScreenTabProps) {
                     削除
                   </button>
                 </header>
-                <div className="gantt-row">
+                <div className="gantt-settings-row">
                   <Choice
                     label="日付"
                     name={`${name} の日付の列`}
@@ -252,11 +252,11 @@ function ColorRules({
 }) {
   const set = (i: number, patch: Partial<GanttColorRule>) => onChange(rules.with(i, { ...rules[i]!, ...patch }));
   return (
-    <div className="gantt-rules">
+    <div className="gantt-settings-rules">
       {rules.map((rule, i) => {
         const name = `色の決まり ${i + 1}`;
         return (
-          <div key={i} className="gantt-rule" role="group" aria-label={name}>
+          <div key={i} className="gantt-settings-rule" role="group" aria-label={name}>
             <Choice
               name={`${name} の列`}
               field={`${field}.colorRules[${i}].column`}
@@ -267,7 +267,7 @@ function ColorRules({
             />
             <span>が</span>
             <input
-              className="input gantt-value"
+              className="input gantt-settings-value"
               aria-label={`${name} の値`}
               placeholder="（値なし）"
               value={rule.value ?? ''}
@@ -335,9 +335,9 @@ function Choice({
   const error = errors[field] ?? problem;
   const isKnown = options.some((x) => x.value === value);
   return (
-    <div className="gantt-choice" data-field={field}>
+    <div className="gantt-settings-choice" data-field={field}>
       {label && (
-        <label className="gantt-label" htmlFor={id}>
+        <label className="gantt-settings-label" htmlFor={id}>
           {label}
         </label>
       )}
@@ -384,8 +384,8 @@ function ColorChoice({
   onChange: (color: GanttColor) => void;
 }) {
   return (
-    <div className="gantt-color">
-      <span className={`gantt-swatch gantt-${value}`} aria-hidden="true" />
+    <div className="gantt-settings-color">
+      <span className={`gantt-settings-swatch gantt-settings-${value}`} aria-hidden="true" />
       <Choice
         label={label}
         name={name}
@@ -422,7 +422,7 @@ function Adder({
 }) {
   const { errors } = useContext(FieldErrorsContext);
   return (
-    <div className="gantt-adder" data-field={field}>
+    <div className="gantt-settings-adder" data-field={field}>
       <button type="button" className={quiet ? 'btn btn-quiet' : 'btn'} disabled={disabled || count >= max} onClick={onAdd}>
         {label}
       </button>

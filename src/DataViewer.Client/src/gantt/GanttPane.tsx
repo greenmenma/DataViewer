@@ -3,7 +3,7 @@ import type { GanttInfo, SearchColumn } from '../features/search/types';
 import type { EditBuffer } from '../grid/edit/EditBuffer';
 import { HEADER_HEIGHT, ROW_HEIGHT } from '../grid/layout';
 import type { RowReader } from '../grid/rowReader';
-import { DAY_WIDTH, isWeekend, shiftDate, ticksOf, type Day, type GanttRange } from './dates';
+import { DAY_WIDTH, isWeekend, shiftDate, textOfDay, ticksOf, type Day, type GanttRange } from './dates';
 import './gantt.css';
 import { itemId, Rows, type DragPreview } from './GanttRows';
 import { columnsOf, daysOf, itemCountOf, nameOf, stateText, textOfMonthDay } from './items';
@@ -208,9 +208,10 @@ export function GanttPane(props: GanttProps) {
     for (const [name, before, after] of targets) {
       const current = reader.valueOf(row, name);
       if (after === before || !current) continue;
-      // 日時の列は、時刻と時差を保ったまま日付だけを動かす
+      // 日時の列は、時刻と時差を保ったまま日付だけを動かす。日付の列は、DB が時刻付きの文字で返しても（SQL Server の date）日付だけにする
       const type = columns.find((x) => x.name === name)?.type ?? 'date';
-      reader.write(row, name, type, shiftDate(current, after - before), edit!.validation[name]);
+      const value = type === 'dateTime' ? shiftDate(current, after - before) : textOfDay(after);
+      reader.write(row, name, type, value, edit!.validation[name]);
     }
     announce(nameAt(row, item));
     reveal({ row, item });
