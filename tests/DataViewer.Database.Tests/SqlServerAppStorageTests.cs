@@ -122,6 +122,21 @@ public sealed class SqlServerAppStorageTests(SqlServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task 全角と半角やかなの違う名前の条件は別の条件として保存できる()
+    {
+        CreateStore();
+        var views = new UserViewStore(() => AppDatabase.Open(Target));
+        var scope = new UserViewScope("U1", "s1", UserViewKind.Filter);
+
+        // 取り込みの確認（大文字・小文字だけを同じとみなす）と、保存先の一意の決まりをそろえる
+        Assert.NotNull(await views.CreateAsync(scope, "テスト", "{}", Ct));
+        Assert.NotNull(await views.CreateAsync(scope, "ﾃｽﾄ", "{}", Ct));
+        Assert.NotNull(await views.CreateAsync(scope, "てすと", "{}", Ct));
+        Assert.NotNull(await views.CreateAsync(scope with { ScreenId = "ｓ１" }, "テスト", "{}", Ct));
+        Assert.Null(await views.CreateAsync(scope, "てすと", "{}", Ct));
+    }
+
+    [Fact]
     public void Azure_SQLの一時的な接続の失敗をやり直す()
     {
         using var db = AppDatabase.Open(Target);

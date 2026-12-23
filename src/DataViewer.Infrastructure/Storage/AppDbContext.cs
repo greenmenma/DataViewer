@@ -33,6 +33,9 @@ public class AppDbContext : DbContext
     /// <summary>ユーザー ID の大文字と小文字を区別しない照合順序。</summary>
     protected virtual string UserIdCollation => "NOCASE";
 
+    /// <summary>利用者の条件の画面 ID と名前。null なら DB の既定。</summary>
+    protected virtual string? NameCollation => null;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<ConfigDocumentEntity>(e =>
@@ -78,9 +81,9 @@ public class AppDbContext : DbContext
             e.ToTable("UserView");
             // ログインのたびに大文字と小文字が違っても、同じ人とみなす
             e.Property(x => x.UserId).HasMaxLength(256).UseCollation(UserIdCollation);
-            e.Property(x => x.ScreenId).HasMaxLength(100);
+            e.Property(x => x.ScreenId).HasMaxLength(100).UseCollation(NameCollation);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
-            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Name).HasMaxLength(100).UseCollation(NameCollation);
             e.HasIndex(x => new { x.UserId, x.ScreenId, x.Kind, x.Name }).IsUnique();
         });
         modelBuilder.Entity<DataChangeLogEntity>(e =>
