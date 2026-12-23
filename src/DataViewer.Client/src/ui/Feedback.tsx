@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from './Dialog';
 
 interface ConfirmOptions {
@@ -46,16 +46,20 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   const toast = useCallback((text: string) => setMessage({ text }), []);
   const dismiss = useCallback(() => setMessage(undefined), []);
+  // 出している確認の答えを返す関数。次の確認を出すときに、先の確認を「やめる」で終える
+  const pending = useRef<((value: boolean) => void) | undefined>(undefined);
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
-        setAsking({
-          ...options,
-          answer: (value) => {
-            setAsking(undefined);
-            resolve(value);
-          },
-        });
+        pending.current?.(false);
+        const answer = (value: boolean) => {
+          if (pending.current !== answer) return;
+          pending.current = undefined;
+          setAsking(undefined);
+          resolve(value);
+        };
+        pending.current = answer;
+        setAsking({ ...options, answer });
       }),
     [],
   );
