@@ -39,6 +39,7 @@ public static class ApiEndpoints
             }
         });
         SystemSettingsApi.Map(admin);
+        AuthenticationSettingsApi.Map(admin);
         ConnectionsApi.Map(admin);
         Admin.ScreensApi.Map(admin);
         MenusApi.Map(admin);

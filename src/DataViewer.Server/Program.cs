@@ -42,6 +42,7 @@ builder.Services.AddSingleton(x => new ExportStore(Path.Combine(dataDirectory, "
 builder.Services.AddHostedService<ExportSweeper>();
 builder.Services.AddSingleton<PrintJobStore>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
+builder.Services.AddHttpClient(AuthenticationSettingsApi.MetadataClient, x => x.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<ISettingsImporter, JsonSettingsImporter>();
 builder.Services.AddSingleton<ISettingsImporter, LegacyXmlSettingsImporter>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));

@@ -3,6 +3,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Layout } from '../../app/Layout';
 import '../../styles/admin.css';
 import { AccessPage } from './access/AccessPage';
+import { AuthenticationPage } from './authentication/AuthenticationPage';
 import { ConnectionsPage } from './connections/ConnectionsPage';
 import { GroupsPage } from './groups/GroupsPage';
 import { HistoryPage } from './history/HistoryPage';
@@ -24,6 +25,7 @@ const SECTIONS: { path: string; name: string; element: ReactElement; hasItems?: 
   { path: 'access', name: '利用許可', element: <AccessPage /> },
   { path: 'permissions', name: '権限の割り当て', element: <PermissionsPage />, hasItems: true },
   { path: 'permission-check', name: '権限の確認', element: <PermissionCheckPage /> },
+  { path: 'authentication', name: '認証', element: <AuthenticationPage /> },
   { path: 'transfer', name: '移行・バックアップ', element: <TransferPage /> },
   { path: 'history', name: '履歴と記録', element: <HistoryPage /> },
 ];
