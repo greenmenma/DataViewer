@@ -17,23 +17,31 @@ public static class AppDatabase
             DefaultTimeout = 5,
         }.ConnectionString);
 
-    /// <summary>DB を作成し、最新の構造に更新する。</summary>
+    /// <summary>SQLite の DB を作成し、最新の構造に更新する。</summary>
     /// <param name="lockTimeout">更新が終わるのを待つ上限。省略時は 60 秒。</param>
     public static void Migrate(string dataDirectory, TimeSpan? lockTimeout = null)
+        => Migrate(StorageTarget.Sqlite(dataDirectory), lockTimeout);
+
+    /// <summary>DB を作成し、最新の構造に更新する。</summary>
+    /// <param name="lockTimeout">更新が終わるのを待つ上限。省略時は 60 秒。</param>
+    public static void Migrate(StorageTarget target, TimeSpan? lockTimeout = null)
     {
-        using var db = Open(dataDirectory);
+        using var db = Open(target);
         // 更新中に強制終了されると「更新中」の印が残り、次の更新は印が消えるまで待ち続ける。
         // 更新がないときは印を見に行かず、あるときも待つ時間に上限を設ける
         if (db.Database.GetPendingMigrations().Any())
         {
-            MigrateWithTimeout(db, dataDirectory, lockTimeout ?? TimeSpan.FromSeconds(60));
+            MigrateWithTimeout(db, target, lockTimeout ?? TimeSpan.FromSeconds(60));
         }
 
-        // 読み取りと書き込みを同時に行えるようにする。この指定は DB ファイルに残る
-        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+        if (target.Provider == StorageProvider.Sqlite)
+        {
+            // 読み取りと書き込みを同時に行えるようにする。この指定は DB ファイルに残る
+            db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+        }
     }
 
-    private static void MigrateWithTimeout(AppDbContext db, string dataDirectory, TimeSpan timeout)
+    private static void MigrateWithTimeout(AppDbContext db, StorageTarget target, TimeSpan timeout)
     {
         using var cancellation = new CancellationTokenSource(timeout);
         try
@@ -42,17 +50,29 @@ public static class AppDatabase
         }
         catch (OperationCanceledException ex)
         {
+            var where = target.Provider == StorageProvider.Sqlite
+                ? Path.Combine(target.DataDirectory, FileName)
+                : "SQL Server（ConnectionStrings:AppDatabase）";
             throw new InvalidOperationException(
-                $"DB の更新が終わりません：{Path.Combine(dataDirectory, FileName)}。前回の更新が途中で止まった可能性があります。"
+                $"DB の更新が終わりません：{where}。前回の更新が途中で止まった可能性があります。"
                 + "アプリを止めて DB をバックアップし、表 __EFMigrationsLock の行を削除してから起動してください。",
                 ex);
         }
     }
 
-    public static AppDbContext Open(string dataDirectory)
+    public static AppDbContext Open(string dataDirectory) => Open(StorageTarget.Sqlite(dataDirectory));
+
+    public static AppDbContext Open(StorageTarget target)
     {
+        if (target.Provider == StorageProvider.SqlServer)
+        {
+            return new SqlServerAppDbContext(new DbContextOptionsBuilder<SqlServerAppDbContext>()
+                .UseSqlServer(target.ConnectionString)
+                .Options);
+        }
+
         var builder = new DbContextOptionsBuilder<AppDbContext>();
-        Configure(builder, dataDirectory);
+        Configure(builder, target.DataDirectory);
         return new AppDbContext(builder.Options);
     }
 }

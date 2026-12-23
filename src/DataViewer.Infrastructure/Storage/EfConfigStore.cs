@@ -40,8 +40,10 @@ public sealed class EfConfigStore(
         IReadOnlyList<ConfigChange> changes, string changedBy, CancellationToken ct)
     {
         await using var db = open();
-        // SQLite では、この時点で書き込みのロックを取る。以降にほかの保存は入らない
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // 更新番号の行を書き換えて、書き込みのロックを取る。以降にほかの保存は入らない。
+        // SQLite はトランザクションの開始でロックを取るが、SQL Server はここで初めて取る
+        await db.ConfigRevisions.ExecuteUpdateAsync(x => x.SetProperty(r => r.Value, r => r.Value), ct);
         var revision = await db.ConfigRevisions.SingleAsync(ct);
         var entities = await db.ConfigDocuments.ToDictionaryAsync(x => (x.Type, x.Id), ct);
         var changedAt = time.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);

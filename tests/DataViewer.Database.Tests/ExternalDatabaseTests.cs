@@ -39,6 +39,10 @@ public sealed class SqlServerFixture : DatabaseFixture
             .WithCreateParameterModifier(x => x.Platform = "linux/amd64")
             .Build();
 
+    /// <summary>アプリ専用 DB を置くときの接続文字列。</summary>
+    public string AppConnectionString(string database)
+        => $"Server={Config.Host},{Config.Port};Database={database};User ID=sa;Password={Password};TrustServerCertificate=True";
+
     protected override ConnectionConfig Describe(IContainer? container)
         => new("t", DatabaseProvider.SqlServer, container!.Hostname, container.GetMappedPublicPort(1433), "master",
             false, true, new("sa", null), null);

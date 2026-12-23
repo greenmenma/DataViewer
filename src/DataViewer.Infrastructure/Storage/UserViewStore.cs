@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace DataViewer.Infrastructure.Storage;
@@ -89,5 +90,8 @@ public sealed class UserViewStore(Func<AppDbContext> open)
         => db.UserViews.AsNoTracking()
             .Where(x => x.UserId == scope.UserId && x.ScreenId == scope.ScreenId && x.Kind == scope.Kind);
 
-    private static bool IsDuplicate(Exception? ex) => ex is SqliteException { SqliteExtendedErrorCode: UniqueViolation };
+    private static bool IsDuplicate(Exception? ex)
+        => ex is SqliteException { SqliteExtendedErrorCode: UniqueViolation }
+            // 2601：一意の索引に重なる行、2627：一意の制約に重なる行
+            or SqlException { Number: 2601 or 2627 };
 }

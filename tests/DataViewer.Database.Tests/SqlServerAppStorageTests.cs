@@ -1,0 +1,119 @@
+using DataViewer.Core.Configuration;
+using DataViewer.Core.Settings;
+using DataViewer.Infrastructure.Storage;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace DataViewer.Database.Tests;
+
+/// <summary>アプリ専用 DB を SQL Server に置いたときの動き。テストごとに新しい DB を作る。</summary>
+public sealed class SqlServerAppStorageTests(SqlServerFixture fixture) : IClassFixture<SqlServerFixture>, IAsyncLifetime
+{
+    private readonly string _database = $"dv_app_{Guid.NewGuid():N}";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private StorageTarget Target => new(StorageProvider.SqlServer, Path.GetTempPath(), fixture.AppConnectionString(_database));
+
+    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (fixture.Unavailable is not null)
+        {
+            return;
+        }
+
+        SqlConnection.ClearAllPools();
+        await using var connection = new SqlConnection(fixture.AppConnectionString("master"));
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"IF DB_ID('{_database}') IS NOT NULL BEGIN ALTER DATABASE [{_database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{_database}]; END";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private EfConfigStore CreateStore()
+    {
+        Assert.SkipWhen(fixture.Unavailable is not null, fixture.Unavailable ?? "");
+        AppDatabase.Migrate(Target);
+        return new EfConfigStore(() => AppDatabase.Open(Target), TimeProvider.System, []);
+    }
+
+    private static SaveConfig Save(string id, string name, int version)
+        => new(ConfigType.AppSetting, id, new SystemSettings(name), version);
+
+    [Fact]
+    public async Task 新しいDBに最新の構造を作れる()
+    {
+        CreateStore();
+
+        AppDatabase.Migrate(Target);
+
+        await using var db = AppDatabase.Open(Target);
+        Assert.IsType<SqlServerAppDbContext>(db);
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
+    }
+
+    [Fact]
+    public async Task 設定を保存して読める()
+    {
+        var store = CreateStore();
+
+        await store.ApplyAsync([Save("a", "受注ビューアー", 0)], "U1", Ct);
+
+        var stored = (await CreateStore().GetSnapshotAsync(Ct)).Find<SystemSettings>(ConfigType.AppSetting, "a");
+        Assert.Equal(("受注ビューアー", 1), (stored!.Value.SystemName, stored.Version));
+        await using var db = AppDatabase.Open(Target);
+        Assert.Equal(1, await db.ConfigHistories.CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task 同時の保存は片方だけ成功する()
+    {
+        var first = CreateStore();
+        var second = CreateStore();
+        await first.ApplyAsync([Save("a", "最初", 0)], "U1", Ct);
+
+        for (var round = 0; round < 5; round++)
+        {
+            var version = (await first.GetSnapshotAsync(Ct)).Find<SystemSettings>(ConfigType.AppSetting, "a")!.Version;
+            var results = await Task.WhenAll(new[] { first, second }.Select(store => Task.Run(async () =>
+            {
+                try
+                {
+                    await store.ApplyAsync([Save("a", "変更", version)], "U1", Ct);
+                    return "成功";
+                }
+                catch (SettingsConflictException)
+                {
+                    return "競合";
+                }
+            })));
+
+            Assert.Equal(["成功", "競合"], results.Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task 利用者の条件の名前が重なると作らない()
+    {
+        CreateStore();
+        var views = new UserViewStore(() => AppDatabase.Open(Target));
+        var scope = new UserViewScope("U1", "s1", UserViewKind.Filter);
+
+        Assert.NotNull(await views.CreateAsync(scope, "今月", "{}", Ct));
+        Assert.Null(await views.CreateAsync(scope with { UserId = "u1" }, "今月", "{}", Ct));
+    }
+
+    [Fact]
+    public async Task 削除した後に同じIDで作り直すと版番号が続く()
+    {
+        var store = CreateStore();
+        await store.ApplyAsync([Save("a", "一", 0)], "U1", Ct);
+        await store.ApplyAsync([new DeleteConfig(ConfigType.AppSetting, "a", 1)], "U1", Ct);
+
+        var after = await store.ApplyAsync([Save("a", "二", 0)], "U1", Ct);
+
+        Assert.Equal(3, after.Find<SystemSettings>(ConfigType.AppSetting, "a")!.Version);
+    }
+}

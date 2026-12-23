@@ -2,8 +2,20 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DataViewer.Infrastructure.Storage;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+/// <summary>アプリ専用 DB。SQLite 用で、SQL Server では <see cref="SqlServerAppDbContext"/> を使う。</summary>
+public class AppDbContext : DbContext
 {
+    public AppDbContext(DbContextOptions<AppDbContext> options)
+        : base(options)
+    {
+    }
+
+    /// <summary>保存先の種類ごとのクラスから使う。マイグレーションはクラスごとに分かれる。</summary>
+    protected AppDbContext(DbContextOptions options)
+        : base(options)
+    {
+    }
+
     public DbSet<ConfigDocumentEntity> ConfigDocuments => Set<ConfigDocumentEntity>();
 
     public DbSet<ConfigRevisionEntity> ConfigRevisions => Set<ConfigRevisionEntity>();
@@ -17,6 +29,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<UserViewEntity> UserViews => Set<UserViewEntity>();
 
     public DbSet<DataChangeLogEntity> DataChangeLogs => Set<DataChangeLogEntity>();
+
+    /// <summary>ユーザー ID の大文字と小文字を区別しない照合順序。</summary>
+    protected virtual string UserIdCollation => "NOCASE";
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,7 +77,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             e.ToTable("UserView");
             // ログインのたびに大文字と小文字が違っても、同じ人とみなす
-            e.Property(x => x.UserId).HasMaxLength(256).UseCollation("NOCASE");
+            e.Property(x => x.UserId).HasMaxLength(256).UseCollation(UserIdCollation);
             e.Property(x => x.ScreenId).HasMaxLength(100);
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(100);
