@@ -1,5 +1,8 @@
 import {
   editOf,
+  ganttOf,
+  type GanttColorRule,
+  type ScreenGantt,
   aggregatesFor,
   hasFilterMarker,
   type ColumnType,
@@ -105,17 +108,35 @@ const keepOnly = (names: string[]) => (list: string[]) => list.filter((x) => nam
 export function withoutLostColumns(
   config: ScreenConfig,
   columns: ScreenColumn[],
-): Pick<ScreenConfig, 'initialSort' | 'restrictions' | 'edit'> {
+): Pick<ScreenConfig, 'initialSort' | 'restrictions' | 'edit'> & { gantt: ScreenGantt } {
   const { initialSort, restrictions } = config;
   const keep = keepOnly(columns.map((x) => x.name));
   const edit = editOf(config);
   return {
     edit: edit.versionColumn && !columns.some((x) => x.name === edit.versionColumn) ? { ...edit, versionColumn: null } : edit,
+    gantt: ganttWithout(ganttOf(config), new Set(columns.map((x) => x.name))),
     initialSort: initialSort.filter((x) => columns.some((c) => c.name === x.column && c.sortable)),
     restrictions: restrictions.map((x) => ({
       ...x,
       hiddenColumns: keep(x.hiddenColumns),
       readOnlyColumns: keep(x.readOnlyColumns),
     })),
+  };
+}
+
+/** なくなった列を空にして、保存の検査で気付けるようにする。ラベルは出さないだけなので外す。 */
+function ganttWithout(gantt: ScreenGantt, names: Set<string>): ScreenGantt {
+  const keep = (name: string) => (names.has(name) ? name : '');
+  const rules = (list: GanttColorRule[]) => list.map((x) => ({ ...x, column: keep(x.column) }));
+  return {
+    ...gantt,
+    bars: gantt.bars.map((x) => ({
+      ...x,
+      start: keep(x.start),
+      end: keep(x.end),
+      label: x.label && names.has(x.label) ? x.label : null,
+      colorRules: rules(x.colorRules),
+    })),
+    milestones: gantt.milestones.map((x) => ({ ...x, date: keep(x.date), colorRules: rules(x.colorRules) })),
   };
 }

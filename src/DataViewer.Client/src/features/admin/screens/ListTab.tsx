@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Field } from '../../../ui/Field';
+import { GanttSettings } from './GanttSettings';
 import type { SortKey } from './screenTypes';
 import { NumberInput, type ScreenTabProps } from './SourceTab';
 
@@ -124,6 +125,7 @@ export function ListTab({ value, change }: ScreenTabProps) {
           </p>
         </div>
       </div>
+      <GanttSettings value={value} change={change} />
     </>
   );
 }

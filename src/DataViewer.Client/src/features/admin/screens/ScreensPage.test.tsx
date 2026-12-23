@@ -110,7 +110,7 @@ it('入力エラーのあるタブに印を付け、最初の誤りを開く', a
     [`PUT ${PATH}/s1`]: () =>
       problem(400, 'validation_failed', undefined, [{ field: 'columns[1].format', message: '書式は使えません。' }]),
   });
-  await goTo('一覧');
+  await goTo('一覧とガント');
   await userEvent.click(screen.getByLabelText('合計の行を表示する'));
   await save();
 
@@ -188,7 +188,7 @@ it('列の順番と、固定の選択肢を変えられる', async () => {
 
 it('初期の並び順とページ方式を設定できる', async () => {
   const app = open();
-  await goTo('一覧');
+  await goTo('一覧とガント');
   await userEvent.selectOptions(screen.getByLabelText('並び順に加える列'), 'AREA');
   await userEvent.click(screen.getByRole('button', { name: '並び順に追加' }));
   await userEvent.selectOptions(screen.getByLabelText('地区の向き'), 'desc');

@@ -113,7 +113,67 @@ export interface ScreenConfig {
   restrictions: ScreenRestriction[];
   schemaVersion: number;
   edit: ScreenEdit;
+  /** 段階 4 までに保存した定義にはない。 */
+  gantt?: ScreenGantt | null;
 }
+
+export type GanttUnit = 'day' | 'week' | 'month';
+export type GanttColor = 'green' | 'blue' | 'orange' | 'red' | 'gray' | 'purple';
+export type GanttShape = 'diamond' | 'circle' | 'triangle';
+
+/** 列の値が等しいときに使う色。上から順に調べる。 */
+export interface GanttColorRule {
+  column: string;
+  value: string | null;
+  color: GanttColor;
+}
+
+export interface GanttBar {
+  start: string;
+  end: string;
+  label: string | null;
+  color: GanttColor;
+  colorRules: GanttColorRule[];
+}
+
+export interface GanttMilestone {
+  date: string;
+  shape: GanttShape;
+  color: GanttColor;
+  colorRules: GanttColorRule[];
+}
+
+export interface ScreenGantt {
+  enabled: boolean;
+  unit: GanttUnit;
+  bars: GanttBar[];
+  milestones: GanttMilestone[];
+}
+
+/** サーバーの GanttConfig.Colors と同じ並び。 */
+export const GANTT_COLORS: { value: GanttColor; label: string }[] = [
+  { value: 'green', label: '緑' },
+  { value: 'blue', label: '青' },
+  { value: 'orange', label: '橙' },
+  { value: 'red', label: '赤' },
+  { value: 'gray', label: '灰' },
+  { value: 'purple', label: '紫' },
+];
+
+export const GANTT_SHAPES: { value: GanttShape; label: string }[] = [
+  { value: 'diamond', label: 'ひし形' },
+  { value: 'circle', label: '丸' },
+  { value: 'triangle', label: '三角' },
+];
+
+export const GANTT_MAX_ITEMS = 5;
+export const GANTT_MAX_RULES = 10;
+
+/** ガントの設定。段階 4 までに保存した定義では既定値で補う。 */
+export const ganttOf = (config: { gantt?: ScreenGantt | null }): ScreenGantt =>
+  config.gantt ?? { enabled: false, unit: 'day', bars: [], milestones: [] };
+
+export const isDateType = (type: ColumnType) => type === 'date' || type === 'dateTime';
 
 export type ScreenItem = Item<ScreenConfig>;
 
@@ -199,4 +259,5 @@ export const newScreen = (): ScreenConfig => ({
   restrictions: [],
   schemaVersion: 1,
   edit: newEdit(),
+  gantt: ganttOf({}),
 });

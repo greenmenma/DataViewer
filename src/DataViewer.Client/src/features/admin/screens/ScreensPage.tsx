@@ -35,6 +35,7 @@ function tabOf(field: string): Tab | undefined {
       return 'columns';
     case 'initialSort':
     case 'paging':
+    case 'gantt':
       return 'list';
     case 'restrictions':
       return 'restrictions';
@@ -136,7 +137,7 @@ function Editor({ item }: { item: ScreenItem }) {
         items={[
           { key: 'source', name: '検索の定義', content: <SourceTab value={value} change={change} onError={form.fail} /> },
           { key: 'columns', name: '列', content: <ColumnsTab value={value} change={change} /> },
-          { key: 'list', name: '一覧', content: <ListTab value={value} change={change} /> },
+          { key: 'list', name: '一覧とガント', content: <ListTab value={value} change={change} /> },
           { key: 'restrictions', name: '列と行の制限', content: <RestrictionsTab value={value} change={change} /> },
           { key: 'edit', name: '編集', content: <EditTab value={value} change={change} onError={form.fail} /> },
         ].map((x) => ({ ...x, key: x.key as Tab, hasError: Object.keys(errors).some((name) => tabOf(name) === x.key) }))}

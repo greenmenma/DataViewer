@@ -22,3 +22,13 @@
   --app-min-height: 600px;
   --gutter: 16px;
 }
+
+/* ガントの色。どれも白い背景の上で 3:1 以上の濃さにしてある */
+:root {
+  --gantt-green: #2f7d5b;
+  --gantt-blue: #1f4e8c;
+  --gantt-orange: #b85c00;
+  --gantt-red: #c8102e;
+  --gantt-gray: #687076;
+  --gantt-purple: #6b3fa0;
+}

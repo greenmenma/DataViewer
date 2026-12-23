@@ -811,3 +811,112 @@ legend.field-label {
 .column-details .input.input-short {
   width: 120px;
 }
+
+/* 一覧とガントのタブ：線とマイルストーン */
+.gantt-heading {
+  margin: 18px 0 2px;
+  font-size: 14px;
+}
+
+.gantt-item {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--green);
+}
+
+.gantt-row,
+.gantt-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 10px;
+}
+
+.gantt-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 2px;
+  font-weight: 700;
+}
+
+.gantt-choice {
+  display: flex;
+  flex-direction: column;
+}
+
+.gantt-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 最小の画面幅でも、選択欄 4 つが 1 行に収まる幅 */
+.gantt-choice select.input {
+  width: 136px;
+}
+
+.gantt-color .gantt-choice select.input {
+  width: 110px;
+}
+
+/* 最小の画面幅でも、色の決まりが 1 行に収まる幅 */
+.gantt-rule .gantt-choice select.input {
+  width: 120px;
+}
+
+.gantt-rule .gantt-color .gantt-choice select.input {
+  width: 96px;
+}
+
+.gantt-color {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.gantt-swatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-bottom: 8px;
+  border-radius: 3px;
+}
+
+.gantt-green { background: var(--gantt-green); }
+.gantt-blue { background: var(--gantt-blue); }
+.gantt-orange { background: var(--gantt-orange); }
+.gantt-red { background: var(--gantt-red); }
+.gantt-gray { background: var(--gantt-gray); }
+.gantt-purple { background: var(--gantt-purple); }
+
+.gantt-rules {
+  margin-top: 8px;
+  padding-left: 16px;
+  border-left: 2px solid var(--shade);
+}
+
+.gantt-rule {
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.gantt-rule .gantt-color {
+  align-items: center;
+}
+
+.gantt-rule .gantt-swatch {
+  margin-bottom: 0;
+}
+
+.gantt-value.input {
+  width: 100px;
+}
+
+.gantt-adder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 6px 0;
+}
