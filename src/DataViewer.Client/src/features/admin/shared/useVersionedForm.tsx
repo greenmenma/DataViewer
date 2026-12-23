@@ -73,7 +73,8 @@ export function useVersionedForm<T extends object>({
       return;
     }
     const reference = error instanceof ApiError && error.traceId && `（問い合わせ番号：${error.traceId}）`;
-    setErrors({ [FORM_ERROR]: `${error instanceof Error ? error.message : '保存できませんでした。'}${reference || ''}` });
+    // ApiError でない失敗（応答が読めないなど）の文は、利用者に意味がないため出さない
+    setErrors({ [FORM_ERROR]: `${error instanceof ApiError ? error.message : '保存できませんでした。もう一度お試しください。'}${reference || ''}` });
   };
 
   const submit = async (isConfirmed = false): Promise<void> => {
@@ -106,7 +107,8 @@ export function useVersionedForm<T extends object>({
 
   const recover = async (error: unknown, isConfirmed: boolean) => {
     if (!(error instanceof ApiError)) {
-      throw error;
+      fail(error);
+      return;
     }
     if (error.status === 401) {
       const canRetry = await confirm({

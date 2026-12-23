@@ -244,3 +244,13 @@ it('新しい検索画面の既定は範囲を外れると保存しない', asyn
   expect(await screen.findByText('制限時間は 1〜300 秒で入力してください。')).toBeVisible();
   expect(app.of(`PUT ${PATH}`)).toHaveLength(0);
 });
+
+it('応答が読めない失敗でも、保存できなかったことを知らせる', async () => {
+  // 途中の機器が HTML を返したときなど
+  openSystem(() => new Response('<html>proxy error</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+  await typeName('新しい名前');
+  await save();
+
+  expect(await screen.findByText('保存できませんでした。もう一度お試しください。')).toBeVisible();
+  expect(screen.getByText('保存していない変更があります')).toBeVisible();
+});
