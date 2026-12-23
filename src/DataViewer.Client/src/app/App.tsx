@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider, type QueryClientConfig } from '@tanst
 import { lazy, Suspense, useState } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router';
 import { RegisteredPage } from '../features/menu/MenuPage';
+import { PrintPage } from '../features/print/PrintPage';
 import { FeedbackProvider } from '../ui/Feedback';
 import { Loading } from '../ui/Loading';
 import { getBasePath } from './basePath';
@@ -30,6 +31,7 @@ const createRouter = () =>
         errorElement: <StatusPage kind="error" onRetry={() => window.location.reload()} />,
         children: [
           { path: '/admin/*', element: <AdminArea /> },
+          { path: '/print/:jobId', element: <PrintPage /> },
           { path: '*', element: <RegisteredPage /> },
         ],
       },

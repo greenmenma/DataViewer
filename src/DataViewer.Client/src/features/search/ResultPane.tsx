@@ -170,7 +170,7 @@ export function ResultPane(props: Props) {
             編集開始
           </button>
         )}
-        <OutputMenu screen={screen} layout={layout} filter={filter} total={total} hasUnsaved={session.size > 0} />
+        <OutputMenu screen={screen} layout={layout} filter={filter} total={total} hasUnsaved={session.size > 0} optionLabels={optionLabels} />
         <ColumnsMenu screen={screen} layout={layout} onChange={onLayoutChange} onReset={onLayoutReset} />
       </div>
       {isEditing && edit && <EditBar session={session} edit={edit} hasTotals={!!totals} />}
