@@ -20,8 +20,10 @@ public sealed class ConfigWriter(
     IEnumerable<IConfigValidator> validators)
 {
     /// <param name="confirmed">入れなくなることを、本人が確認した。</param>
+    /// <param name="via">画面での保存以外の経路（「取り込み」など）。履歴の「変更した人」に添えて、見分けられるようにする。</param>
     /// <exception cref="SelfLockoutException">確認が必要。</exception>
-    public async Task<ConfigSnapshot> ApplyAsync(IReadOnlyList<ConfigChange> changes, bool confirmed, CancellationToken ct)
+    public async Task<ConfigSnapshot> ApplyAsync(
+        IReadOnlyList<ConfigChange> changes, bool confirmed, CancellationToken ct, string? via = null)
     {
         if (!confirmed && !administrators.Contains(user.UserId))
         {
@@ -40,7 +42,7 @@ public sealed class ConfigWriter(
             }
         }
 
-        return await store.ApplyAsync(changes, user.UserId, ct);
+        return await store.ApplyAsync(changes, via is null ? user.UserId : $"{user.UserId}（{via}）", ct);
     }
 
     /// <summary>入力されたユーザー ID を、ログイン時と同じ規則で変換する。</summary>

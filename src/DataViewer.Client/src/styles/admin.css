@@ -928,3 +928,8 @@ legend.field-label {
   gap: 4px 10px;
   margin: 6px 0;
 }
+
+/* 表の代わりに出す「まだありません」の文。上の絞り込みの欄と離す */
+.table-empty {
+  margin-top: 12px;
+}

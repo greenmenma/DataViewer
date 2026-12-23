@@ -71,7 +71,7 @@ export function HistoryDialog({ id, onClose }: { id: string; onClose: () => void
   return (
     <Dialog
       isWide
-      title={`${TYPES[entry.type] ?? entry.type}「${entry.name}」の第 ${entry.version} 版`}
+      title={`${titleOf(entry.type, entry.name)}の第 ${entry.version} 版`}
       onClose={onClose}
       actions={
         <>
@@ -133,4 +133,10 @@ function useNames() {
   ];
   const names = new Map(lists.flatMap((x) => x ?? []).map((x) => [x.id, x.value.name]));
   return (id: string) => names.get(id);
+}
+
+/** 「グループ「営業部」」の形。名前が種類と同じ設定（システムなど）は種類だけにする。 */
+function titleOf(type: string, name: string) {
+  const kind = TYPES[type] ?? type;
+  return name === kind ? kind : `${kind}「${name}」`;
 }

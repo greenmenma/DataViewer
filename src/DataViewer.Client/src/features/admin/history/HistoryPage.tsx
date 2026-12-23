@@ -73,7 +73,7 @@ function Changes() {
       <Loaded query={query}>
         {(items) =>
           items.length === 0 ? (
-            <p>変更はまだありません。</p>
+            <p className="table-empty">変更はまだありません。</p>
           ) : (
             <table className="table">
               <thead>

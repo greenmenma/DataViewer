@@ -98,7 +98,7 @@ public static partial class TransferApi
             {
                 if (plan.Changes.Count > 0)
                 {
-                    await writer.ApplyAsync(plan.Changes, form["confirmed"] == "true", ct);
+                    await writer.ApplyAsync(plan.Changes, form["confirmed"] == "true", ct, via: "取り込み");
                 }
             }
             catch (SettingsConflictException)

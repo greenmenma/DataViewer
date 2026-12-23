@@ -271,6 +271,21 @@ public sealed class TransferApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 取り込みによる変更は履歴で見分けられる()
+    {
+        var (app, client) = Start();
+        var file = await ExportAsync(client);
+        await SaveAsync(app, Menu("m1", "消えるメニュー"));
+        var revision = (await (await client.SendWithTokenAsync(HttpMethod.Post, Preview, Form(file))).ReadJsonAsync())
+            .GetProperty("baseRevision").GetInt64();
+
+        await client.SendWithTokenAsync(HttpMethod.Post, Apply, Form(file, baseRevision: revision));
+
+        var latest = (await client.GetJsonAsync("/api/admin/history?type=menu")).GetProperty("items")[0];
+        Assert.Equal(("delete", "ADMIN（取り込み）"), (latest.GetProperty("action").GetString(), latest.GetProperty("changedBy").GetString()));
+    }
+
+    [Fact]
     public async Task 旧XMLを選ぶとまだ取り込めないと出る()
     {
         var (_, client) = Start();

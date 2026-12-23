@@ -93,3 +93,21 @@ it('データの変更を、結果の分からないものも含めて別のタ�
   ]);
   expect(within(rows[2]!).getAllByRole('cell').map((x) => x.textContent).slice(3)).toEqual(['削除', 'ORDER_NO=8', '', '取り消し']);
 });
+
+it('名前が種類と同じ設定は、ダイアログの見出しで名前を重ねない', async () => {
+  const system = { ...entry('h2'), type: 'appSetting', name: 'システム' };
+  openApp('/admin/history', {
+    ...routes,
+    [`GET ${HISTORY}`]: () => ({ items: [system], hasMore: false }),
+    [`GET ${HISTORY}/h2`]: () => ({ entry: system, before: { systemName: 'A' }, after: { systemName: 'B' }, currentVersion: 5 }),
+  });
+  await userEvent.click(await screen.findByRole('button', { name: /変更前後を見る/ }));
+
+  expect(await screen.findByRole('dialog', { name: 'システムの第 2 版' })).toBeVisible();
+});
+
+it('変更がないときの文は対象の選択と離して置く', async () => {
+  openApp('/admin/history', { ...routes, [`GET ${HISTORY}`]: () => ({ items: [], hasMore: false }) });
+
+  expect(await screen.findByText('変更はまだありません。')).toHaveClass('table-empty');
+});
