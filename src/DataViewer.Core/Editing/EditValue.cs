@@ -92,6 +92,6 @@ public static partial class EditValue
         }
     }
 
-    [GeneratedRegex(@"^-?[0-9]{1,38}(\.[0-9]{1,38})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^-?[0-9]{1,38}(\.[0-9]{1,38})?\z", RegexOptions.CultureInvariant)]
     private static partial Regex NumberPattern();
 }

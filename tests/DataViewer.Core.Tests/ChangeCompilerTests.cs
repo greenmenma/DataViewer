@@ -183,4 +183,26 @@ public sealed class ChangeCompilerTests
         Assert.Equal("p0=OTHER:nvarchar", Values(compiler.Delete(Change([]), key)));
         Assert.Equal("p0=新しい:nvarchar, p1=OTHER:nvarchar", Values(compiler.Update(Change(new() { ["NAME"] = "新しい" }), key)));
     }
+
+    [Theory]
+    [InlineData(DatabaseProvider.SqlServer, "p0=佐藤:nvarchar, p1=:char, p2=7:int, p3=:char")]
+    [InlineData(DatabaseProvider.Oracle, "p0=佐藤:nvarchar, p1=NULL:char, p2=7:int, p3=NULL:char")]
+    public void 更新用SQLでは変えていない列の空文字をそのまま渡す(DatabaseProvider provider, string expected)
+    {
+        var edit = new ScreenEdit(Enabled: true, Mode: UpdateMode.Sql,
+            UpdateSql: "UPDATE T SET NAME = :NAME, CODE = :CODE WHERE ID = :old_ID AND CODE = :old_CODE");
+
+        var update = Compiler(provider, edit, Plan with { Table = null })
+            .Update(Change(new() { ["NAME"] = "佐藤" }, new() { ["NAME"] = "鈴木", ["CODE"] = "" }), Key with { Version = null });
+
+        Assert.Equal(expected, Values(update));
+    }
+
+    [Theory]
+    [InlineData("123\n")]
+    [InlineData("1.5\n")]
+    public void 数値の末尾の改行は数値と認めない(string value)
+    {
+        Assert.NotNull(EditValue.FormatError(ColumnType.Number, value));
+    }
 }

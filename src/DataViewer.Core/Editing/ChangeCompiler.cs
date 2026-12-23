@@ -223,10 +223,15 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
             return new(name, ColumnOf(column).Type, value.Value, value.DbType);
         }
 
-        var text = !isOld && isUpdate && TryGet(change.Values, column, out var changed)
-            ? NewValue(changed)
-            : OriginalValue(Get(change.Original, column));
-        return Value(column, text);
+        if (!isOld && isUpdate && TryGet(change.Values, column, out var changed))
+        {
+            return Value(column, changed);
+        }
+
+        // 元の値は、空文字のある DB では空文字のまま渡す（NULL にすると、変えていない列を書き換え、確認の条件にも合わない）
+        return FindColumn(column) is { } definition
+            ? new(column, definition.Type, OriginalValue(Get(change.Original, column)), definition.DbType)
+            : null;
     }
 
     private SqlValue? Value(string column, string? text)
