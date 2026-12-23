@@ -33,10 +33,18 @@ interface Options {
   page: number;
   /** 管理者が画面の内容を変えていたときに呼ぶ。 */
   onOutdated: () => void;
+  /** ガントを出しているか。出しているなら、合計と一緒に表示期間を取る。 */
+  withGantt?: boolean;
+}
+
+/** 合計の応答。ガントのある画面では、表示期間のもとになる最小日と最大日も返る。 */
+export interface TotalsResponse {
+  totals: Record<string, CellValue>;
+  ganttRange?: { min: string; max: string } | null;
 }
 
 /** 行、件数、合計を別々に取得する。行は、件数と合計を待たずに出す。 */
-export function useSearch({ screen, visible, sort, request, page, onOutdated }: Options) {
+export function useSearch({ screen, visible, sort, request, page, onOutdated, withGantt = false }: Options) {
   const path = screenPath(screen.id);
   const isPaged = screen.paging.mode === 'page';
   const maxRows = isPaged ? screen.paging.pageSize : MAX_ROWS;
@@ -58,9 +66,8 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
   const totals = useQuery({
     ...options,
     queryKey: ['search-totals', screen.id, request],
-    queryFn: ({ signal }) =>
-      apiSend<{ totals: Record<string, CellValue> }>('POST', `${path}/totals`, { filter: request.filter }, { signal }),
-    enabled: hasTotals,
+    queryFn: ({ signal }) => apiSend<TotalsResponse>('POST', `${path}/totals`, { filter: request.filter }, { signal }),
+    enabled: hasTotals || withGantt,
   });
 
   const [source, setSource] = useState<RowSource | null>(null);
@@ -115,5 +122,5 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
     [source],
   );
 
-  return { source, count, totals: hasTotals ? totals : null, rowIdOf, rowKeyOf };
+  return { source, count, totals: hasTotals ? totals : null, ganttRange: withGantt ? totals : null, rowIdOf, rowKeyOf };
 }

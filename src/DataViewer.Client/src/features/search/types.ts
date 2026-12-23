@@ -1,4 +1,5 @@
 import type { ColumnValidation } from '../../grid/edit/validation';
+import type { GanttBar, GanttMilestone, GanttUnit } from '../../gantt/types';
 import type { ColumnType, SortKey } from '../../grid/types';
 import type { FilterGroup, OptionItem } from '../../ui/filter/types';
 
@@ -30,6 +31,24 @@ export interface SearchScreen {
   rights: string[];
   /** 本人が編集・追加・削除のどれかをできるときだけある。 */
   edit: EditInfo | null;
+  /** 本人に見える列だけを使うガント。なければ null。 */
+  gantt: GanttInfo | null;
+  /** 「設定」の地域の今日（YYYY-MM-DD）。 */
+  today: string;
+}
+
+/** ガントの設定。見せない列を使う線、ラベル、色の決まりはサーバーで除いてある。 */
+export interface GanttInfo {
+  unit: GanttUnit;
+  bars: GanttBar[];
+  milestones: GanttMilestone[];
+}
+
+/** ガントの幅と表示単位と表示。 */
+export interface GanttLayout {
+  width: number;
+  unit: GanttUnit;
+  visible: boolean;
 }
 
 /** 本人がこの画面でできる編集。保存のたびにサーバーでも確かめる。 */
@@ -55,6 +74,8 @@ export interface LayoutColumn {
 export interface GridLayoutData {
   columns: LayoutColumn[];
   sort: SortKey[];
+  /** ガントのない画面と、まだ変えていない人では、ない。 */
+  gantt?: GanttLayout | null;
 }
 
 export interface SavedFilter {

@@ -6,7 +6,7 @@ import type { GridLayoutData, LayoutColumn, SearchScreen } from './types';
  * @param saved null なら管理者が決めた初期状態
  */
 export function mergeLayout(
-  { columns, initialSort }: Pick<SearchScreen, 'columns' | 'initialSort'>,
+  { columns, initialSort, gantt }: Pick<SearchScreen, 'columns' | 'initialSort'> & { gantt?: SearchScreen['gantt'] },
   saved: GridLayoutData | null,
 ): GridLayoutData {
   const byName = new Map(columns.map((x) => [x.name, x]));
@@ -22,6 +22,8 @@ export function mergeLayout(
   return {
     columns: arranged.some((x) => x.visible) ? arranged : arranged.map((x, i) => (i === 0 ? { ...x, visible: true } : x)),
     sort: (saved?.sort ?? initialSort).filter((x) => byName.get(x.column)?.sortable),
+    // ガントのない画面では残さない
+    ...(gantt && saved?.gantt && { gantt: saved.gantt }),
   };
 }
 

@@ -1,3 +1,4 @@
+import { useMemo, useSyncExternalStore } from 'react';
 import type { RowId } from './edit/EditBuffer';
 import { cellError, type ColumnValidation } from './edit/validation';
 import type { GridEditProps } from './Grid';
@@ -54,4 +55,15 @@ export function createRowReader(source: RowSource, edit: GridEditProps | undefin
       edit!.buffer.markCell(id, column, cellError(value, type, validation));
     },
   };
+}
+
+const subscribeNothing = () => () => {};
+const zero = () => 0;
+
+/** 読み込んだ行か控えが変わるたびに、読み手を作り直す。 */
+export function useRowReader(source: RowSource, edit: GridEditProps | undefined): RowReader {
+  const sourceVersion = useSyncExternalStore(source.subscribe, source.getVersion);
+  const buffer = edit?.buffer;
+  const editVersion = useSyncExternalStore(buffer?.subscribe ?? subscribeNothing, buffer?.getVersion ?? zero);
+  return useMemo(() => createRowReader(source, edit), [source, edit, sourceVersion, editVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 }

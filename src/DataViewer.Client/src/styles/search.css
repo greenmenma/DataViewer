@@ -317,3 +317,57 @@
 .conflict-row .table {
   margin-bottom: 8px;
 }
+
+/* 一覧とガントの境界 */
+.column-splitter {
+  flex: none;
+  width: 7px;
+  border-inline: 1px solid var(--rule);
+  background: var(--shade);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.column-splitter:hover,
+.column-splitter:focus-visible {
+  outline: 0;
+  background: var(--green);
+}
+
+/* 一覧（左）と、ガント（右） */
+.search-grid {
+  display: flex;
+}
+
+.search-list {
+  position: relative;
+  flex: 1;
+  min-width: 240px;
+}
+
+.search-gantt {
+  flex: none;
+  min-width: 0;
+}
+
+.gantt-tools,
+.gantt-units {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gantt-tools {
+  margin-right: 10px;
+}
+
+.gantt-units .btn {
+  min-width: 34px;
+}
+
+.btn[aria-pressed='true'] {
+  border-color: var(--green);
+  background: var(--band);
+  color: var(--green-strong);
+  font-weight: 700;
+}

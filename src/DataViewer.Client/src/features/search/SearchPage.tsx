@@ -11,6 +11,7 @@ import { Loaded } from '../../ui/Loaded';
 import { Loading } from '../../ui/Loading';
 import { Splitter } from '../../ui/Splitter';
 import { crumbsOf, type Page } from '../menu/MenuPage';
+import { columnsOfGantt } from '../../gantt/columns';
 import { FilterPane } from './FilterPane';
 import { ResultPane } from './ResultPane';
 import { screenPath, type GridLayoutData, type SavedLayouts, type SearchScreen } from './types';
@@ -87,9 +88,12 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
     setRequest(({ run }) => ({ filter: next, run: run + 1 }));
   };
 
+  const withGantt = !!screen.gantt && (layout.gantt?.visible ?? true);
   const search = useSearch({
     screen,
-    visible: layout.columns.filter((x) => x.visible).map((x) => x.name),
+    // ガントが読む列は、一覧で見せていなくても取る
+    visible: [...layout.columns.filter((x) => x.visible).map((x) => x.name), ...(withGantt ? columnsOfGantt(screen.gantt!) : [])],
+    withGantt,
     sort: layout.sort,
     request,
     page,

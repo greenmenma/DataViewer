@@ -1,18 +1,37 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { dateColumnsOfGantt } from '../../gantt/columns';
+import { dayOf, rangeOf, type Day } from '../../gantt/dates';
+import { GanttPane } from '../../gantt/GanttPane';
+import type { GanttUnit } from '../../gantt/types';
 import { Grid, type GridEditProps, type OptionLabels } from '../../grid/Grid';
+import { TOTALS_HEIGHT } from '../../grid/layout';
+import { useRowReader } from '../../grid/rowReader';
 import type { RowSource } from '../../grid/RowSource';
 import type { GridTotal } from '../../grid/TotalsRow';
 import type { GridColumn } from '../../grid/types';
 import { Loading } from '../../ui/Loading';
+import { ColumnSplitter } from '../../ui/Splitter';
 import { ColumnsMenu } from './ColumnsMenu';
 import { ConflictDialog } from './ConflictDialog';
 import { EditBar } from './EditBar';
 import { moveColumn } from './mergeLayout';
-import type { Aggregate, GridLayoutData, SearchScreen } from './types';
+import type { Aggregate, GanttInfo, GanttLayout, GridLayoutData, SearchScreen } from './types';
 import type { EditSession } from './useEditSession';
 import { MAX_ROWS, type useSearch } from './useSearch';
 
 const AGGREGATES: Record<Aggregate, string> = { sum: '合計', avg: '平均', min: '最小', max: '最大', count: '件数' };
+
+/** ガントと一覧の、いちばん狭い幅。 */
+const MIN_PANE_WIDTH = 240;
+/** ガントの幅の既定。全体に対する割合。 */
+const GANTT_SHARE = 0.4;
+const SPLITTER_WIDTH = 7;
+
+const UNITS: [GanttUnit, string][] = [
+  ['day', '日'],
+  ['week', '週'],
+  ['month', '月'],
+];
 
 interface Props {
   screen: SearchScreen;
@@ -30,7 +49,7 @@ interface Props {
 
 export function ResultPane(props: Props) {
   const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session } = props;
-  const { source, count, totals, rowIdOf, rowKeyOf } = search;
+  const { source, count, totals, ganttRange, rowIdOf, rowKeyOf } = search;
   const { edit } = screen;
   const { isEditing, isSaving, buffer, target, setSelectedId } = session;
   const gridEdit = useMemo(
@@ -52,6 +71,21 @@ export function ResultPane(props: Props) {
   );
   const isPaged = screen.paging.mode === 'page';
   const total = count.data?.count;
+
+  // ガントの幅、表示単位、表示。まだ変えていない人は、管理者が決めた単位と全体の 40% の幅
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
+  const areaWidth = useWidth(area);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [todayRequest, setTodayRequest] = useState(0);
+  const maxGantt = Math.max(MIN_PANE_WIDTH, areaWidth - MIN_PANE_WIDTH - SPLITTER_WIDTH);
+  const gantt: GanttLayout | null = screen.gantt
+    ? {
+        width: Math.min(maxGantt, Math.max(MIN_PANE_WIDTH, layout.gantt?.width ?? Math.round(areaWidth * GANTT_SHARE))),
+        unit: layout.gantt?.unit ?? screen.gantt.unit,
+        visible: layout.gantt?.visible ?? true,
+      }
+    : null;
+  const setGantt = (patch: Partial<GanttLayout>) => onLayoutChange({ ...layout, gantt: { ...gantt!, ...patch } });
 
   const columns = useMemo((): GridColumn[] => {
     const byName = new Map(screen.columns.map((x) => [x.name, x]));
@@ -99,6 +133,33 @@ export function ResultPane(props: Props) {
           </p>
         )}
         <span className="search-spacer" />
+        {gantt && (
+          <div className="gantt-tools" role="group" aria-label="ガントの表示">
+            <button type="button" className="btn" aria-pressed={gantt.visible} onClick={() => setGantt({ visible: !gantt.visible })}>
+              ガント
+            </button>
+            {gantt.visible && (
+              <>
+                <span className="gantt-units" role="group" aria-label="表示単位">
+                  {UNITS.map(([unit, label]) => (
+                    <button
+                      key={unit}
+                      type="button"
+                      className="btn"
+                      aria-pressed={gantt.unit === unit}
+                      onClick={() => setGantt({ unit })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </span>
+                <button type="button" className="btn" onClick={() => setTodayRequest((x) => x + 1)}>
+                  今日へ
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {edit && !isEditing && (
           <button type="button" className="btn" onClick={session.start}>
             編集開始
@@ -108,25 +169,52 @@ export function ResultPane(props: Props) {
       </div>
       {isEditing && edit && <EditBar session={session} edit={edit} hasTotals={!!totals} />}
       {session.conflicts && <ConflictDialog screen={screen} session={session} rows={session.conflicts} />}
-      <div className="search-grid">
+      <div ref={setArea} className="search-grid">
         {source && (
           <>
-            <Grid
-              label={`${screen.name}の検索結果`}
-              columns={columns}
-              source={source}
-              sort={layout.sort}
-              onSortChange={(sort) => onLayoutChange({ ...layout, sort })}
-              onColumnResize={(name, width) =>
-                onLayoutChange({ ...layout, columns: layout.columns.map((x) => (x.name === name ? { ...x, width } : x)) })
-              }
-              onColumnMove={(name, before) => onLayoutChange(moveColumn(layout, name, before))}
-              optionLabels={optionLabels}
-              totals={totalsRow}
-              resetKey={JSON.stringify([run, page, layout.sort])}
-              edit={gridEdit}
-            />
-            <Placeholder source={source} total={total} />
+            <div className="search-list">
+              <Grid
+                label={`${screen.name}の検索結果`}
+                columns={columns}
+                source={source}
+                sort={layout.sort}
+                onSortChange={(sort) => onLayoutChange({ ...layout, sort })}
+                onColumnResize={(name, width) =>
+                  onLayoutChange({ ...layout, columns: layout.columns.map((x) => (x.name === name ? { ...x, width } : x)) })
+                }
+                onColumnMove={(name, before) => onLayoutChange(moveColumn(layout, name, before))}
+                optionLabels={optionLabels}
+                totals={totalsRow}
+                resetKey={JSON.stringify([run, page, layout.sort])}
+                edit={gridEdit}
+                onScroller={setScroller}
+              />
+              <Placeholder source={source} total={total} />
+            </div>
+            {screen.gantt && gantt?.visible && (
+              <>
+                <ColumnSplitter
+                  label="一覧とガントの境界"
+                  value={gantt.width}
+                  min={MIN_PANE_WIDTH}
+                  max={maxGantt}
+                  onChange={(width) => setGantt({ width })}
+                />
+                <div className="search-gantt" style={{ width: gantt.width }}>
+                  <GanttArea
+                    info={screen.gantt}
+                    screen={screen}
+                    source={source}
+                    edit={gridEdit}
+                    scroller={scroller}
+                    unit={gantt.unit}
+                    range={ganttRange}
+                    hasTotals={!!totals}
+                    todayRequest={todayRequest}
+                  />
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
@@ -134,6 +222,65 @@ export function ResultPane(props: Props) {
         <Pager key={page} source={source} page={page} pageSize={screen.paging.pageSize} total={total} onChange={onPageChange} />
       )}
     </section>
+  );
+}
+
+/** 要素の幅。大きさが変わるたびに測り直す。 */
+function useWidth(element: HTMLElement | null): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return width;
+}
+
+interface GanttAreaProps {
+  info: GanttInfo;
+  screen: SearchScreen;
+  source: RowSource;
+  edit: GridEditProps | undefined;
+  scroller: HTMLDivElement | null;
+  unit: GanttUnit;
+  range: ReturnType<typeof useSearch>['ganttRange'];
+  hasTotals: boolean;
+  todayRequest: number;
+}
+
+/** 行の読み込みと控えの変化を受け取り、ガントを描き直す。一覧の部分は描き直さない。 */
+function GanttArea({ info, screen, source, edit, scroller, unit, range, hasTotals, todayRequest }: GanttAreaProps) {
+  const reader = useRowReader(source, edit);
+  const today = useMemo((): Day => dayOf(screen.today) ?? Math.floor(Date.now() / 86_400_000), [screen.today]);
+  const dates = useMemo(() => dateColumnsOfGantt(info), [info]);
+  // 未保存の日付でも、表示期間からはみ出さないようにする
+  const buffer = edit?.buffer;
+  const extraKey = buffer
+    ? JSON.stringify(buffer.edits().flatMap((x) => dates.map((name) => dayOf(x.cells[name]?.value)).filter((d) => d !== null)))
+    : '[]';
+  const server = range?.data ? (range.data.ganttRange ?? null) : undefined;
+  const resolved = useMemo(
+    () => (server === undefined ? null : rangeOf(server, JSON.parse(extraKey) as Day[], today)),
+    [server?.min, server?.max, server === undefined, extraKey, today], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return (
+    <GanttPane
+      gantt={info}
+      columns={screen.columns}
+      reader={reader}
+      scroller={scroller}
+      range={resolved}
+      unit={unit}
+      today={today}
+      bottom={hasTotals ? TOTALS_HEIGHT : 0}
+      buffer={buffer}
+      todayRequest={todayRequest}
+      isFailed={!!range?.error}
+      onRetry={() => void range?.refetch()}
+    />
   );
 }
 

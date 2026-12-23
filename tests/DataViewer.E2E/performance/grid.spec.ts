@@ -3,11 +3,12 @@ import { expect, test } from '@playwright/test';
 /** 測定用の画面が、データを返すまでの遅れ。 */
 const DELAY_MS = 50;
 
-for (const [rows, isEditing] of [[100_000, false], [300_000, false], [300_000, true]] as const) {
-  test(`${rows.toLocaleString('ja-JP')} 行${isEditing ? 'の編集中' : ''}で基準を満たす`, async ({ page }) => {
+for (const [rows, isEditing, hasGantt] of [[100_000, false, false], [300_000, false, false], [300_000, true, false], [300_000, true, true]] as const) {
+  test(`${rows.toLocaleString('ja-JP')} 行${isEditing ? 'の編集中' : ''}${hasGantt ? '・ガント表示' : ''}で基準を満たす`, async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
-    await page.goto(`http://localhost:5190/?rows=${rows}${isEditing ? '&edit=1' : ''}`);
+    await page.goto(`http://localhost:5190/?rows=${rows}${isEditing ? '&edit=1' : ''}${hasGantt ? '&gantt=1' : ''}`);
     await expect(page.getByRole('gridcell', { name: '架空の値 0-0', exact: true })).toBeVisible();
+    if (hasGantt) await expect(page.locator('.gantt-bar').first()).toBeVisible();
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
     const scroll = await page.evaluate(async () => {
@@ -68,7 +69,7 @@ for (const [rows, isEditing] of [[100_000, false], [300_000, false], [300_000, t
     });
     const grown = (await heap()) - before;
 
-    const result = { rows, isEditing, ...scroll, jump: jump - DELAY_MS, grown };
+    const result = { rows, isEditing, hasGantt, ...scroll, jump: jump - DELAY_MS, grown };
     console.log(JSON.stringify(result, (_, x) => (typeof x === 'number' ? Math.round(x * 10) / 10 : x)));
     expect(result.moved).toBeGreaterThan(10_000);
     expect(result.p95).toBeLessThanOrEqual(33.5);

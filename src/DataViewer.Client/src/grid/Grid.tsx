@@ -77,6 +77,8 @@ export interface GridProps {
   /** 変わったら先頭の行へ戻る。 */
   resetKey?: string;
   edit?: GridEditProps;
+  /** 縦にスクロールする要素を受け取る。ガントが位置を読む。 */
+  onScroller?: (element: HTMLDivElement | null) => void;
 }
 
 const EMPTY: Viewport = { firstRow: 0, lastRow: 0, firstColumn: 0, lastColumn: 0, slots: 1 };
@@ -129,6 +131,7 @@ export function Grid({
   totals,
   resetKey,
   edit,
+  onScroller,
 }: GridProps) {
   const gridId = useId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -153,6 +156,10 @@ export function Grid({
   useLayoutEffect(() => {
     if (scroller) scroller.scrollTop = 0;
   }, [scroller, resetKey]);
+
+  useLayoutEffect(() => {
+    onScroller?.(scroller);
+  }, [scroller, onScroller]);
 
   // 指定された行へ移る（追加した行、保存できなかった行）
   const target = edit?.target;

@@ -1,0 +1,201 @@
+/* 一覧の右側のガント。縦の位置は一覧に合わせ、横だけを自分でスクロールする */
+.gantt {
+  position: relative;
+  height: 100%;
+  background: var(--paper);
+}
+
+.gantt-scroller {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 100%;
+}
+
+.gantt-canvas {
+  position: relative;
+  min-width: 100%;
+  height: 100%;
+}
+
+/* 一覧の見出しと同じ高さ（32px） */
+.gantt-header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 32px;
+  background: #d5e6da;
+  border-bottom: 1px solid var(--edge);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.gantt-tick-upper,
+.gantt-tick-lower {
+  position: absolute;
+  padding-left: 3px;
+  white-space: nowrap;
+}
+
+.gantt-tick-upper {
+  top: 0;
+  border-left: 1px solid var(--edge);
+  font-weight: 700;
+}
+
+.gantt-tick-lower {
+  top: 16px;
+  border-left: 1px solid var(--rule);
+  color: var(--ink);
+}
+
+.gantt-tick-weekend {
+  color: var(--red);
+}
+
+.gantt-body {
+  position: absolute;
+  inset-inline: 0;
+  overflow: hidden;
+}
+
+.gantt-weekend {
+  position: absolute;
+  inset-block: 0;
+  background: var(--surface);
+}
+
+.gantt-rows {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* 一覧の行と同じ高さ（30px）と区切りの線 */
+.gantt-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 30px;
+  border-bottom: 1px solid var(--shade);
+  contain: layout style;
+}
+
+/* 今日の線は、線とマイルストーンの後ろに置く */
+.gantt-today {
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--blue);
+  pointer-events: none;
+}
+
+.gantt-bar,
+.gantt-milestone {
+  --c: var(--gantt-green);
+}
+
+[data-color='green'] { --c: var(--gantt-green); }
+[data-color='blue'] { --c: var(--gantt-blue); }
+[data-color='orange'] { --c: var(--gantt-orange); }
+[data-color='red'] { --c: var(--gantt-red); }
+[data-color='gray'] { --c: var(--gantt-gray); }
+[data-color='purple'] { --c: var(--gantt-purple); }
+
+.gantt-bar {
+  position: absolute;
+  overflow: hidden;
+  min-width: 3px;
+  border-radius: 3px;
+  background: var(--c);
+  color: var(--paper);
+}
+
+/* 終了が開始より前：枠だけの破線 */
+.gantt-reversed {
+  border: 2px dashed var(--c);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.gantt-label {
+  display: block;
+  padding: 0 5px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gantt-bar .gantt-label {
+  line-height: 22px;
+}
+
+.gantt-label-outside {
+  position: absolute;
+  padding: 0;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.gantt-milestone {
+  position: absolute;
+  top: 9px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: var(--c);
+}
+
+.gantt-diamond {
+  transform: rotate(45deg) scale(0.85);
+}
+
+.gantt-circle {
+  border-radius: 50%;
+}
+
+.gantt-triangle {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* 変更した行：段階 4 と同じ「●」 */
+.gantt-changed {
+  outline: 2px solid var(--amber-strong);
+  outline-offset: 1px;
+}
+
+.gantt-bar.gantt-changed::after {
+  content: '●' / '';
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  color: var(--amber);
+  font-size: 8px;
+  line-height: 1;
+}
+
+.gantt-deleted {
+  opacity: 0.35;
+}
+
+/* 一覧の合計の行と同じ高さ */
+.gantt-footer {
+  position: absolute;
+  inset: auto 0 0;
+  border-top: 1px solid var(--edge);
+  background: #d5e6da;
+}
+
+.gantt-pending {
+  padding: 48px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.gantt-pending .btn {
+  margin-left: 8px;
+}
