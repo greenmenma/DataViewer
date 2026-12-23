@@ -47,14 +47,32 @@ internal sealed record EditAccess(UpdatePlan Plan, EditInfo Info)
         // 行の制限がある人の追加は、入力したキーで、見られる範囲に入ったかを確かめる
         var canEnterKeys = keys.All(insertable.Contains);
         var info = new EditInfo(
-            access.Can(resource, Right.Edit).IsAllowed && editable.Count > 0,
+            access.Can(resource, Right.Edit).IsAllowed && editable.Count > 0 && !WritesLockedColumn(view, edit.UpdateSql, SqlPart.Update, editable),
             edit.AllowInsert && access.Can(resource, Right.Insert).IsAllowed && insertable.Count > 0 && (!hasRowFilter || canEnterKeys),
-            edit.AllowDelete && access.Can(resource, Right.Delete).IsAllowed,
+            edit.AllowDelete && access.Can(resource, Right.Delete).IsAllowed && !WritesLockedColumn(view, edit.DeleteSql, SqlPart.Delete, editable),
             editable,
             insertable,
             view.Columns.Where(x => x.Validation is not null).ToDictionary(x => x.Name, x => x.Validation!, StringComparer.Ordinal),
             edit.Mode);
         return info is { CanEdit: false, CanInsert: false, CanDelete: false } ? null : new(plan, info);
+    }
+
+    /// <summary>
+    /// 更新用の SQL が、本人の変えられない列を「:列名」で使うか。変えていない列の値は画面から受け取るため、
+    /// 使えば、編集させない列にも好きな値を書けてしまう（キーと版の列は行の印から入れるので除く）。
+    /// </summary>
+    private static bool WritesLockedColumn(ScreenView view, string? sql, SqlPart part, IReadOnlyList<string> editable)
+    {
+        var edit = view.Config.Edit;
+        if (edit.Mode != UpdateMode.Sql || string.IsNullOrWhiteSpace(sql))
+        {
+            return false;
+        }
+
+        var allowed = editable.Concat(view.Config.Source.KeyColumns).Append(edit.VersionColumn ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return SqlTemplate.Parse(sql, view.Provider, part).ParameterNames
+            .Where(x => !x.StartsWith("old_", StringComparison.OrdinalIgnoreCase))
+            .Any(x => !allowed.Contains(x) && view.Config.Columns.Any(c => c.Name.Equals(x, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static bool UsesHiddenColumn(ScreenView view)

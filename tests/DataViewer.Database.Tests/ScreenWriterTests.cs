@@ -136,12 +136,12 @@ public abstract class ScreenWriterTests
         return new(view, plan, rows);
     }
 
-    private async Task<WriteResult> SaveAsync(Session session, ChangeSet changes, ConnectionConfig? config = null)
+    private async Task<WriteResult> SaveAsync(Session session, ChangeSet changes, ConnectionConfig? config = null, int timeoutSeconds = 30)
     {
         var keys = changes.Updates.Concat(changes.Deletes)
             .ToDictionary(x => x.ClientId, x => session.Rows[int.Parse(x.RowKey!, System.Globalization.CultureInfo.InvariantCulture)].Key);
         var steps = ChangeSteps.Build(new ChangeCompiler(session.View, session.Plan, DateOnly.MinValue), session.View, changes, keys);
-        return await _fixture.CreateScreenWriter(config).SaveAsync("c", steps, 30, Ct);
+        return await _fixture.CreateScreenWriter(config).SaveAsync("c", steps, timeoutSeconds, Ct);
     }
 
     private static RowChange Update(Session s, int id, params (string Column, string? Value)[] values)
@@ -310,5 +310,68 @@ public abstract class ScreenWriterTests
         Assert.False(result.Committed);
         AssertSaved(await SaveAsync(s, new([], [Update(s, 1, ("NAME", "SQLで"))], [])));
         Assert.Equal("SQLで", (await NamesAsync())[1]);
+    }
+
+    private string Version => _fixture.Config.Provider == DatabaseProvider.PostgreSql ? "ver" : "VER";
+
+    [Fact]
+    public async Task 版の列で競合したら今の版を返し_その版で上書きできる()
+    {
+        await SetUpAsync(1);
+        var s = await OpenAsync(edit: x => x with { VersionColumn = Version });
+        await _fixture.ExecuteAsync("UPDATE DV_EDIT_SAVE SET NAME = N'ほかの人', VER = VER + 1 WHERE ID = 1");
+
+        var first = Assert.Single((await SaveAsync(s, new([], [Update(s, 1, ("NAME", "自分"))], []))).Steps);
+
+        Assert.Equal(ChangeOutcome.Conflict, first.Outcome);
+        Assert.Equal(["ほかの人", "2"], first.Current!);
+        var key = s.Rows[1].Key;
+        s.Rows[1] = (s.Rows[1].Values, key with { Version = key.Version! with { Value = first.Current![^1] } });
+        AssertSaved(await SaveAsync(s, new([], [Update(s, 1, ("NAME", "自分"))], [])));
+        Assert.Equal("自分", (await NamesAsync())[1]);
+    }
+
+    [Fact]
+    public async Task 版の列がなければ削除でも元の値で競合を確かめる()
+    {
+        await SetUpAsync(1, 3);
+        var s = await OpenAsync();
+        await _fixture.ExecuteAsync("UPDATE DV_EDIT_SAVE SET NAME = N'ほかの人' WHERE ID = 1");
+        RowChange DeleteWith(int id) => Delete(id) with { Original = new Dictionary<string, string?> { [s.N("NAME")] = s.Value(id, "NAME") } };
+
+        var result = await SaveAsync(s, new([], [], [DeleteWith(1), DeleteWith(3)]));
+
+        Assert.Equal(ChangeOutcome.Conflict, result.Steps[0].Outcome);
+        Assert.Equal(["ほかの人"], result.Steps[0].Current!);
+        Assert.Equal(2, (await NamesAsync()).Count);
+    }
+
+    [Fact]
+    public async Task SQLServerでトリガーが別の行を変えても_変えた行の数を正しく数える()
+    {
+        Assert.SkipWhen(_fixture.Config.Provider != DatabaseProvider.SqlServer, "SQL Server だけの問題");
+        await SetUpAsync(1, 3);
+        // SET NOCOUNT ON のないトリガー。版の列を自動で進める
+        await _fixture.ExecuteAsync("CREATE TRIGGER DV_EDIT_SAVE_T ON DV_EDIT_SAVE AFTER UPDATE AS UPDATE DV_EDIT_SAVE SET VER = VER + 1 WHERE ID IN (SELECT ID FROM inserted)");
+        var s = await OpenAsync();
+
+        AssertSaved(await SaveAsync(s, new([], [Update(s, 1, ("NAME", "トリガー"))], [Delete(3)])));
+        Assert.Equal(new Dictionary<int, string?> { [1] = "トリガー" }, await NamesAsync());
+    }
+
+    [Fact]
+    public async Task 確定の途中で時間切れになったら_結果不明とする()
+    {
+        Assert.SkipWhen(_fixture.Config.Provider != DatabaseProvider.PostgreSql, "確定を遅らせるトリガーは PostgreSQL で作る");
+        await SetUpAsync(1);
+        await _fixture.ExecuteAsync(
+            "CREATE OR REPLACE FUNCTION DV_SLOW() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN PERFORM pg_sleep(3); RETURN NULL; END$$",
+            "CREATE CONSTRAINT TRIGGER DV_SLOW_T AFTER UPDATE ON DV_EDIT_SAVE DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION DV_SLOW()");
+        var s = await OpenAsync();
+
+        await Assert.ThrowsAsync<CommitUnknownException>(() => SaveAsync(s, new([], [Update(s, 1, ("NAME", "遅い確定"))], []), timeoutSeconds: 1));
+
+        await Task.Delay(TimeSpan.FromSeconds(4), Ct);
+        Assert.Equal("遅い確定", (await NamesAsync())[1]);
     }
 }

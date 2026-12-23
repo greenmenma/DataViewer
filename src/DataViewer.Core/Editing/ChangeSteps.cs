@@ -18,7 +18,7 @@ public static class ChangeSteps
             var key = keys[row.ClientId];
             steps.Add(new(row.ClientId, compiler.Delete(row, key),
                 CheckBefore: restricted ? compiler.IsVisible(key) : null,
-                ReadCurrent: isTable ? compiler.ReadCurrent(key, view.Config.Source.KeyColumns) : null));
+                ReadCurrent: isTable ? compiler.ReadCurrent(key, ConflictColumns(row)) : null));
         }
 
         foreach (var row in changes.Updates)
@@ -36,6 +36,9 @@ public static class ChangeSteps
         return steps;
     }
 
-    /// <summary>競合のときに見比べる列。変えた列だけ。ReadCurrent はこの順に値を返す。</summary>
-    public static IReadOnlyList<string> ConflictColumns(RowChange row) => [.. row.Values.Keys];
+    /// <summary>
+    /// 競合のときに見比べる列。変更では変えた列、削除では元の値を送った列。ReadCurrent はこの順に値を返す
+    /// （列がなければキーの列を読み、版の列があれば最後に加える）。
+    /// </summary>
+    public static IReadOnlyList<string> ConflictColumns(RowChange row) => [.. (row.Values.Count > 0 ? row.Values : row.Original).Keys];
 }

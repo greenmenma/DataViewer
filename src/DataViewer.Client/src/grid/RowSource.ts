@@ -111,6 +111,15 @@ export class RowSource {
   }
 
   /** 読み込んだ行を書き換える。update が undefined を返した行はそのまま。 */
+  /** 読み込み済みの行から、条件に合う最初の行を探す。 */
+  findRow(match: (row: readonly CellValue[]) => boolean): readonly CellValue[] | undefined {
+    for (const rows of this.#blocks.values()) {
+      const found = rows.find(match);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
   updateRows(update: (row: CellValue[]) => CellValue[] | undefined): void {
     let isChanged = false;
     for (const rows of this.#blocks.values()) {

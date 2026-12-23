@@ -30,7 +30,8 @@ builder.Services.AddSingleton<ConnectionSecrets>();
 builder.Services.AddSingleton<IExternalDatabase, ExternalDatabase>();
 builder.Services.AddSingleton<IScreenDatabase, ScreenDatabase>();
 builder.Services.AddSingleton<ScreenCursor>();
-builder.Services.AddSingleton<RowKeyProtector>();
+builder.Services.AddSingleton(x => new RowKeyProtector(
+    x.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(), Path.Combine(dataDirectory, "keys", "row-id.secret")));
 builder.Services.AddSingleton<IScreenWriter, ScreenWriter>();
 builder.Services.AddSingleton<DataChangeLogStore>();
 builder.Services.AddSingleton<UserViewStore>();

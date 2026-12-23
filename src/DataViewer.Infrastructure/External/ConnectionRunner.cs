@@ -28,7 +28,8 @@ internal static class ConnectionRunner
         ConnectionAccount? account,
         TimeSpan limit,
         Func<DbConnection, SqlDialect, CancellationToken, Task<T>> action,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<bool>? isCommitting = null)
     {
         var password = config.IntegratedSecurity ? "" : secrets.Unprotect(account?.ProtectedPassword);
         var dialect = SqlDialect.For(config.Provider);
@@ -56,6 +57,12 @@ internal static class ConnectionRunner
             // 待つのをやめた処理が後で失敗しても、未処理の例外にしない
             _ = work.ContinueWith(x => _ = x.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            // 確定を始めた後に打ち切ったときは、裏で確定が終わることがあるため、取り消したとは言えない（中止でも同じ）
+            if (isCommitting?.Invoke() == true && ex is not CommitUnknownException)
+            {
+                throw new CommitUnknownException("確定の途中で打ち切りました。");
+            }
+
             ct.ThrowIfCancellationRequested();
             if (ex is CommitUnknownException)
             {

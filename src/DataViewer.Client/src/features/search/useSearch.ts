@@ -74,10 +74,14 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
       load: async ({ offset, limit, after }, signal) => {
         const body = { filter: request.filter, sort: stableSort, columns: fields, offset: start + offset, limit, after };
         try {
-          const block = await apiSend<RowBlock & { rowKeys?: string[] | null }>('POST', `${path}/rows`, body, { signal });
-          // 行の印（編集に使う）は、列の値の後ろに置く
-          const { rowKeys } = block;
-          return rowKeys ? { ...block, rows: block.rows.map((x, i) => [...x, rowKeys[i] ?? null]) } : block;
+          const block = await apiSend<RowBlock & { rowKeys?: string[] | null; rowIds?: string[] | null }>(
+            'POST', `${path}/rows`, body, { signal },
+          );
+          // 行の番号（控えと結び付ける。読み直しても変わらない）と行の印（保存に使う。読むたびに変わる）を、列の値の後ろに置く
+          const { rowKeys, rowIds } = block;
+          return rowKeys
+            ? { ...block, rows: block.rows.map((x, i) => [...x, rowIds?.[i] ?? rowKeys[i] ?? null, rowKeys[i] ?? null]) }
+            : block;
         } catch (error) {
           if (error instanceof ApiError && OUTDATED.includes(error.code ?? '')) {
             reportOutdated();
@@ -106,5 +110,10 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated }: 
     [source],
   );
 
-  return { source, count, totals: hasTotals ? totals : null, rowIdOf };
+  const rowKeyOf = useMemo(
+    () => (row: number) => (source?.getRow(row)?.[source.fields.length + 1] ?? undefined) as string | undefined,
+    [source],
+  );
+
+  return { source, count, totals: hasTotals ? totals : null, rowIdOf, rowKeyOf };
 }

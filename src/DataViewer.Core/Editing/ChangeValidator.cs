@@ -38,6 +38,13 @@ public static class ChangeValidator
         }
 
         var errors = new List<ChangeError>();
+        // 結果とエラーを行の名前で返すため、名前が重なると別の行の印で実行してしまう
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in changes.Inserts.Concat(changes.Updates).Concat(changes.Deletes).Where(x => !ids.Add(x.ClientId)))
+        {
+            errors.Add(new(row.ClientId, null, "同じ名前の行が重複しています。"));
+        }
+
         var insertable = InsertableColumns(view, plan, readOnlyColumns).ToHashSet(StringComparer.Ordinal);
         var updatable = UpdatableColumns(view, plan, readOnlyColumns).ToHashSet(StringComparer.Ordinal);
         foreach (var row in changes.Inserts)
@@ -65,7 +72,8 @@ public static class ChangeValidator
                 continue;
             }
 
-            if (changes.Updates.Contains(row))
+            var isUpdate = changes.Updates.Contains(row);
+            if (isUpdate)
             {
                 if (row.Values.Count == 0)
                 {
@@ -75,9 +83,11 @@ public static class ChangeValidator
                 CheckValues(row, updatable, view, errors);
             }
 
-            // SQL で更新する画面では、変えていない列の値も SQL に渡すため、見えるすべての列の元の値を受け付ける
+            // SQL で更新する画面では、変えていない列の値も SQL に渡すため、見えるすべての列の元の値を受け付ける。
+            // 表を更新する画面の削除では、競合の確認のために、変更できる列の元の値を受け付ける
             var isSql = view.Config.Edit.Mode == UpdateMode.Sql;
-            foreach (var name in row.Original.Keys.Where(x => isSql ? view.FindColumn(x) is null : !row.Values.ContainsKey(x)))
+            foreach (var name in row.Original.Keys.Where(x =>
+                isSql ? view.FindColumn(x) is null : isUpdate ? !row.Values.ContainsKey(x) : !updatable.Contains(x)))
             {
                 errors.Add(new(row.ClientId, name, NotEditable));
             }

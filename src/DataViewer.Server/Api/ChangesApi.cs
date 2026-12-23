@@ -15,9 +15,10 @@ namespace DataViewer.Server.Api;
 public sealed record ConflictColumn(string Name, string? Original, string? Current, string? Yours);
 
 /// <param name="Values">保存した後の、見える列の値（変更した行だけ）。</param>
+/// <param name="RowKey">競合した行の、今の版を入れた新しい行の印。版の列がなければ null。</param>
 public sealed record ChangeRowResult(
     string ClientId, ChangeOutcome Outcome, string? Message, IReadOnlyList<ConflictColumn> Conflicts,
-    IReadOnlyDictionary<string, string?>? Values);
+    IReadOnlyDictionary<string, string?>? Values, string? RowKey = null);
 
 /// <summary>検索画面で編集した内容を、まとめて外部 DB に保存する。</summary>
 public static partial class ChangesApi
@@ -58,12 +59,25 @@ public static partial class ChangesApi
                 keys[row.ClientId] = protector.Unprotect(userId, id, screen.Version, row.RowKey!) ?? throw ScreenRequestException.Changed();
             }
 
+            // 行の印は呼ぶたびに違う文字になるため、同じ行かはキーの値で確かめる
+            var duplicates = body.Updates.Concat(body.Deletes)
+                .GroupBy(x => JsonSerializer.Serialize(keys[x.ClientId].Keys.Select(k => k.Value)), StringComparer.Ordinal)
+                .SelectMany(x => x.Skip(1))
+                .Select(x => new ChangeError(x.ClientId, null, "同じ行が重複しています。"))
+                .ToList();
+            if (duplicates.Count > 0)
+            {
+                return ApiProblems.Create(
+                    StatusCodes.Status422UnprocessableEntity, ApiProblems.ValidationFailed, "入力の内容を確かめてください。", "errors", duplicates);
+            }
+
             if (body.Count == 0)
             {
                 return Results.Ok(new { rows = Array.Empty<ChangeRowResult>(), reload = false });
             }
 
-            var steps = ChangeSteps.Build(new ChangeCompiler(view, edit.Plan, screen.Today), view, body, keys);
+            var compiler = new ChangeCompiler(view, edit.Plan, screen.Today);
+            var steps = ChangeSteps.Build(compiler, view, body, keys);
             var operation = await log.BeginAsync(userId, id, Logs(body, keys, view), ct);
             WriteResult result;
             try
@@ -98,7 +112,19 @@ public static partial class ChangesApi
             }
 
             await log.FinishAsync(operation, result.Committed, CancellationToken.None);
-            var rows = RowResults(body, view, result, context);
+
+            // 版の列で競合した行は、今の版で印を作り直す（そのままでは、上書きを選んでも同じ競合になる）
+            string? RenewKey(string clientId, IReadOnlyList<string?> current)
+            {
+                if (compiler.VersionColumn is not { } version || !keys.TryGetValue(clientId, out var key))
+                {
+                    return null;
+                }
+
+                var dbType = key.Version?.DbType ?? view.Config.Columns.First(x => x.Name == version).DbType;
+                return protector.Protect(userId, id, screen.Version, key with { Version = new(current[^1], dbType) });
+            }
+            var rows = RowResults(body, view, result, context, RenewKey);
             return result.Committed
                 // 追加した行は位置が分からず、版の列は保存で変わって行の印が古くなるため、画面に読み直してもらう
                 ? Results.Ok(new { rows, reload = body.Inserts.Count > 0 || view.Config.Edit.VersionColumn is not null })
@@ -106,9 +132,10 @@ public static partial class ChangesApi
                     rows.Where(x => x.Outcome != ChangeOutcome.Saved).ToList());
         });
 
-    private static List<ChangeRowResult> RowResults(ChangeSet body, ScreenView view, WriteResult result, HttpContext context)
+    private static List<ChangeRowResult> RowResults(
+        ChangeSet body, ScreenView view, WriteResult result, HttpContext context, Func<string, IReadOnlyList<string?>, string?> renewKey)
     {
-        var updates = body.Updates.ToDictionary(x => x.ClientId, StringComparer.Ordinal);
+        var changed = body.Updates.Concat(body.Deletes).ToDictionary(x => x.ClientId, StringComparer.Ordinal);
         string? number = null;
         return [.. result.Steps.Select(step =>
         {
@@ -121,14 +148,16 @@ public static partial class ChangesApi
                 message = $"{step.Message} 管理者に問い合わせ番号 {number} を伝えてください。";
             }
 
-            updates.TryGetValue(step.ClientId, out var row);
-            var conflicts = step.Outcome == ChangeOutcome.Conflict && row is not null && step.Current is { } current
-                ? ChangeSteps.ConflictColumns(row).Select((x, i) => new ConflictColumn(x, row.Original.GetValueOrDefault(x), current[i], row.Values[x])).ToList()
+            changed.TryGetValue(step.ClientId, out var row);
+            var current = step.Outcome == ChangeOutcome.Conflict && row is not null ? step.Current : null;
+            // 削除した行の「自分の値」はない
+            var conflicts = current is not null
+                ? ChangeSteps.ConflictColumns(row!).Select((x, i) => new ConflictColumn(x, row!.Original.GetValueOrDefault(x), current[i], row!.Values.GetValueOrDefault(x))).ToList()
                 : [];
             var values = step.Saved is { } saved
                 ? view.Columns.Select((x, i) => (x.Name, Value: saved[i])).ToDictionary(x => x.Name, x => x.Value, StringComparer.Ordinal)
                 : null;
-            return new ChangeRowResult(step.ClientId, step.Outcome, message, conflicts, values);
+            return new ChangeRowResult(step.ClientId, step.Outcome, message, conflicts, values, current is null ? null : renewKey(step.ClientId, current));
         })];
     }
 

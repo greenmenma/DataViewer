@@ -192,4 +192,19 @@ public sealed class RowKeyTests : IDisposable
         Assert.Null(protector.Unprotect("U1", "s1", 3, text[..^2] + "AA"));
         Assert.Null(protector.Unprotect("U1", "s1", 3, "壊れた文字"));
     }
+
+    [Fact]
+    public async Task 行の番号は読み直しても変わらず_行ごとに違う()
+    {
+        await SetUpAsync();
+        var client = App.CreateClient();
+
+        var first = await RowsAsync(client);
+        var second = await RowsAsync(client);
+
+        List<string> Ids(System.Text.Json.JsonElement x) => [.. x.GetProperty("rowIds").EnumerateArray().Select(v => v.GetString()!)];
+        Assert.Equal(2, Ids(first).Distinct().Count());
+        Assert.Equal(Ids(first), Ids(second));
+        Assert.NotEqual(first.GetProperty("rowKeys")[0].GetString(), second.GetProperty("rowKeys")[0].GetString());
+    }
 }

@@ -35,6 +35,7 @@ const rowsOf = (total: number, price = '1000') => ({ offset, limit, columns }: a
   return {
     rows: ids.map((i) => columns.map((x: string) => (x === 'ID' ? `N${i}` : x === 'PRICE' ? price : `名前${i}`))),
     rowKeys: ids.map((i) => `key-${i}`),
+    rowIds: ids.map((i) => `id-${i}`),
     offset, nextAfter: null, hasMore: offset + count < total,
   };
 };
@@ -75,7 +76,7 @@ it('編集の権限がなければ編集開始を出さない', async () => {
 
 it('保存すると変更だけを送り、成功したら控えを消して値を差し替える', async () => {
   const app = open({
-    [`${API}/changes`]: () => ({ rows: [savedRow('key-1', { ID: 'N1', PRICE: '2000', NAME: '名前1' })], reload: false }),
+    [`${API}/changes`]: () => ({ rows: [savedRow('id-1', { ID: 'N1', PRICE: '2000', NAME: '名前1' })], reload: false }),
   });
   await start();
   expect(screen.getByText('編集中')).toBeVisible();
@@ -88,7 +89,7 @@ it('保存すると変更だけを送り、成功したら控えを消して値�
   await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
   expect(app.of(`${API}/changes`)[0]!.body).toEqual({
     inserts: [],
-    updates: [{ clientId: 'key-1', rowKey: 'key-1', values: { PRICE: '2000' }, original: { PRICE: '1000' } }],
+    updates: [{ clientId: 'id-1', rowKey: 'key-1', values: { PRICE: '2000' }, original: { PRICE: '1000' } }],
     deletes: [],
   });
   await waitFor(() => expect(cellAt(1, 1)).not.toHaveClass('grid-changed'));
@@ -102,7 +103,7 @@ it('入力エラーと失敗では控えを残し、問題のある行とセル�
   const app = open({
     [`${API}/changes`]: () =>
       Response.json(
-        { code: 'validation_failed', detail: '入力の内容を確かめてください。', errors: [{ clientId: 'key-2', column: 'NAME', message: '5 文字以内で入力してください。' }] },
+        { code: 'validation_failed', detail: '入力の内容を確かめてください。', errors: [{ clientId: 'id-2', column: 'NAME', message: '5 文字以内で入力してください。' }] },
         { status: 422 },
       ),
   });
@@ -127,7 +128,7 @@ it('保存の失敗では理由を出し、控えを残す', async () => {
       Response.json(
         {
           code: 'conflict', detail: '保存できなかった行があるため、すべて取り消しました。',
-          rows: [{ clientId: 'key-1', outcome: 'failed', message: '保存できませんでした。 管理者に問い合わせ番号 abc を伝えてください。', conflicts: [], values: null }],
+          rows: [{ clientId: 'id-1', outcome: 'failed', message: '保存できませんでした。 管理者に問い合わせ番号 abc を伝えてください。', conflicts: [], values: null }],
         },
         { status: 409 },
       ),
@@ -170,7 +171,7 @@ it('行を追加して保存すると同じ条件で検索し直す', async () =
 });
 
 it('行を削除する印を付け、取り消せる', async () => {
-  const app = open({ [`${API}/changes`]: () => ({ rows: [savedRow('key-1', null)], reload: false }) });
+  const app = open({ [`${API}/changes`]: () => ({ rows: [savedRow('id-1', null)], reload: false }) });
   await start();
   await userEvent.click(cellAt(1, 0));
   await userEvent.click(screen.getByRole('button', { name: '行を削除' }));
@@ -180,7 +181,7 @@ it('行を削除する印を付け、取り消せる', async () => {
   await userEvent.click(screen.getByRole('button', { name: '行を削除' }));
   await userEvent.click(saveButton());
   await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
-  expect(app.of(`${API}/changes`)[0]!.body).toMatchObject({ deletes: [{ clientId: 'key-1', rowKey: 'key-1', values: {}, original: {} }] });
+  expect(app.of(`${API}/changes`)[0]!.body).toMatchObject({ deletes: [{ clientId: 'id-1', rowKey: 'key-1', values: {}, original: { PRICE: '1000', NAME: '名前1' } }] });
   // 件数が変わるので検索し直す
   await waitFor(() => expect(app.of(`${API}/count`)).toHaveLength(2));
 });
@@ -208,7 +209,7 @@ it('保存中は保存をもう一度押せない', async () => {
   const app = open({
     [`${API}/changes`]: () =>
       new Promise((resolve) => {
-        finish = () => resolve({ rows: [savedRow('key-1', { ID: 'N1', PRICE: '5', NAME: '名前1' })], reload: false });
+        finish = () => resolve({ rows: [savedRow('id-1', { ID: 'N1', PRICE: '5', NAME: '名前1' })], reload: false });
       }),
   });
   await start();
@@ -260,4 +261,85 @@ it('未保存のまま別の画面へ移るときは確かめる', async () => {
   expect(within(dialog).getByRole('button', { name: '変更を破棄して移動' })).toBeVisible();
   await userEvent.click(within(dialog).getByRole('button', { name: '編集を続ける' }));
   expect(cellAt(1, 1)).toHaveClass('grid-changed');
+});
+
+it('読み直して行の印が変わっても、控えと行の結び付きを保つ', async () => {
+  let call = 0;
+  const app = open({
+    // 行の印は、本物と同じく読むたびに違う文字になる
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [`${API}/rows`]: (body: any) => {
+      call += 1;
+      const block = rowsOf(50)(body);
+      return { ...block, rowKeys: block.rowKeys.map((x) => `${x}@${call}`) };
+    },
+    [`${API}/changes`]: () => ({ rows: [savedRow('id-1', null)], reload: false }),
+  });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(screen.getByRole('columnheader', { name: /^番号/ }));
+  await waitFor(() => expect(call).toBeGreaterThan(1));
+
+  await waitFor(() => expect(cellAt(1, 1)).toHaveClass('grid-changed'));
+  expect(cellAt(1, 1)).toHaveTextContent('5');
+  await editCell(1, 2, '新');
+  await userEvent.click(saveButton());
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(app.of(`${API}/changes`)[0]!.body).toEqual({
+    inserts: [],
+    updates: [{ clientId: 'id-1', rowKey: 'key-1@1', values: { PRICE: '5', NAME: '新' }, original: { PRICE: '1000', NAME: '名前1' } }],
+    deletes: [],
+  });
+});
+
+it('保存中はセルを編集できない', async () => {
+  let finish = () => {};
+  open({
+    [`${API}/changes`]: () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ rows: [savedRow('id-1', { ID: 'N1', PRICE: '5', NAME: '名前1' })], reload: false });
+      }),
+  });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(saveButton());
+
+  // 選んでいないセルを選んでから打つ
+  await userEvent.click(cellAt(3, 1));
+  await userEvent.keyboard('9{Enter}');
+  expect(cellAt(3, 1)).not.toHaveClass('grid-changed');
+  expect(cellAt(3, 1)).toHaveTextContent('1000');
+  expect(screen.getAllByRole('status').some((x) => x.textContent === '保存しています。')).toBe(true);
+  await act(async () => finish());
+});
+
+it('削除した行が競合したら、削除をやめるか、そのまま削除するかを選ぶ', async () => {
+  let attempt = 0;
+  const app = open({
+    [`${API}/changes`]: () => {
+      attempt += 1;
+      if (attempt > 1) return { rows: [savedRow('id-1', null)], reload: false };
+      return Response.json(
+        {
+          code: 'conflict', detail: '保存できなかった行があるため、すべて取り消しました。',
+          rows: [{ clientId: 'id-1', outcome: 'conflict', message: 'ほかの人が変更しました。', conflicts: [{ name: 'NAME', original: '名前1', current: '相手', yours: null }], values: null }],
+        },
+        { status: 409 },
+      );
+    },
+  });
+  await start();
+  await userEvent.click(cellAt(1, 0));
+  await userEvent.click(screen.getByRole('button', { name: '行を削除' }));
+  await userEvent.click(saveButton());
+
+  const dialog = await screen.findByRole('dialog', { name: 'ほかの人が先に変更していました' });
+  const row = within(dialog).getByRole('group', { name: '番号 N1' });
+  expect(within(row).getByRole('cell', { name: '（削除する）' })).toBeVisible();
+  await userEvent.click(within(row).getByRole('radio', { name: 'そのまま削除する' }));
+  await userEvent.click(within(dialog).getByRole('button', { name: 'この内容で保存' }));
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(2));
+  expect(app.of(`${API}/changes`)[1]!.body).toMatchObject({ deletes: [{ clientId: 'id-1', original: { PRICE: '1000', NAME: '相手' } }] });
 });

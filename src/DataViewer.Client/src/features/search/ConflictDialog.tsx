@@ -43,6 +43,7 @@ export function ConflictDialog({ screen, session, rows }: Props) {
       {rows.map((row) => {
         // 行を見分けるため、最初の列の値を出す
         const snapshot = session.buffer.rowOf(row.clientId)?.row;
+        const isDelete = session.buffer.rowOf(row.clientId)?.kind === 'delete';
         const name = first && snapshot ? `${first.label} ${snapshot[first.name] ?? ''}` : row.clientId;
         return (
           <fieldset key={row.clientId} className="conflict-row" aria-label={name}>
@@ -62,17 +63,22 @@ export function ConflictDialog({ screen, session, rows }: Props) {
                     <th scope="row">{labelOf(x.name)}</th>
                     <td>{show(x.original)}</td>
                     <td>{show(x.current)}</td>
-                    <td>{show(x.yours)}</td>
+                    <td>{isDelete ? '（削除する）' : show(x.yours)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <div className="checks">
               {(
-                [
-                  ['theirs', '相手の値を使う'],
-                  ['mine', '自分の値で上書きする'],
-                ] as const
+                (isDelete
+                  ? [
+                      ['theirs', '削除をやめる'],
+                      ['mine', 'そのまま削除する'],
+                    ]
+                  : [
+                      ['theirs', '相手の値を使う'],
+                      ['mine', '自分の値で上書きする'],
+                    ]) as [ 'theirs' | 'mine', string ][]
               ).map(([choice, label]) => (
                 <label key={choice} className="check">
                   <input

@@ -30,9 +30,9 @@ interface Props {
 
 export function ResultPane(props: Props) {
   const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session } = props;
-  const { source, count, totals, rowIdOf } = search;
+  const { source, count, totals, rowIdOf, rowKeyOf } = search;
   const { edit } = screen;
-  const { isEditing, buffer, target, setSelectedId } = session;
+  const { isEditing, isSaving, buffer, target, setSelectedId } = session;
   const gridEdit = useMemo(
     (): GridEditProps | undefined =>
       isEditing && edit
@@ -42,11 +42,13 @@ export function ResultPane(props: Props) {
             insertColumns: new Set(edit.canInsert ? edit.insertColumns : []),
             validation: edit.validation,
             rowIdOf,
+            rowKeyOf,
+            isLocked: isSaving,
             target,
             onActiveChange: setSelectedId,
           }
         : undefined,
-    [isEditing, edit, buffer, rowIdOf, target, setSelectedId],
+    [isEditing, isSaving, edit, buffer, rowIdOf, rowKeyOf, target, setSelectedId],
   );
   const isPaged = screen.paging.mode === 'page';
   const total = count.data?.count;

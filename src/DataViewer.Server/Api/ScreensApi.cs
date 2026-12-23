@@ -19,8 +19,10 @@ public sealed record RowsRequest(
 
 /// <param name="NextAfter">続きの位置。null なら Offset で続ける。</param>
 /// <param name="RowKeys">行と同じ順の行の印。編集も削除もできなければ null。</param>
+/// <param name="RowIds">行と同じ順の行の番号。読み直しても変わらない。RowKeys と同じときだけある。</param>
 public sealed record RowsResponse(
-    IReadOnlyList<IReadOnlyList<string?>> Rows, int Offset, string? NextAfter, bool HasMore, IReadOnlyList<string>? RowKeys = null);
+    IReadOnlyList<IReadOnlyList<string?>> Rows, int Offset, string? NextAfter, bool HasMore, IReadOnlyList<string>? RowKeys = null,
+    IReadOnlyList<string>? RowIds = null);
 
 public sealed record CountRequest(FilterNode? Filter);
 
@@ -100,6 +102,9 @@ public static partial class ScreensApi
             context.Response.Headers["Server-Timing"] = $"db;dur={watch.ElapsedMilliseconds}";
             var hasMore = result.Rows.Count > body.Limit;
             var rows = result.Rows.Take(body.Limit).ToList();
+            var keys = edit?.NeedsRowKeys == true
+                ? rows.Select(x => RowKeyOf(query.SelectedColumns(columns, sort), x, result, screen.View, version)).ToList()
+                : null;
             return new RowsResponse(
                 [.. rows.Select(x => x.Take(requested.Count).ToArray())],
                 body.Offset,
@@ -107,9 +112,8 @@ public static partial class ScreensApi
                     ? cursor.Protect(userId, id, hash, next)
                     : null,
                 hasMore,
-                edit?.NeedsRowKeys == true
-                    ? [.. rows.Select(x => rowKeys.Protect(userId, id, screen.Version, RowKeyOf(query.SelectedColumns(columns, sort), x, result, screen.View, version)))]
-                    : null);
+                keys is null ? null : [.. keys.Select(x => rowKeys.Protect(userId, id, screen.Version, x))],
+                keys is null ? null : [.. keys.Select(x => rowKeys.Id(userId, id, screen.Version, x))]);
         });
 
         group.MapPost("/count", async (

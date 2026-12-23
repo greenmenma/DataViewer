@@ -1,4 +1,4 @@
-/** 一覧の行を指す名前。既存の行は rowKey、追加した行は 'new:' + 連番。 */
+/** 一覧の行を指す名前。既存の行はサーバーが返す行の番号（読み直しても変わらない）、追加した行は 'new:' + 連番。 */
 export type RowId = string;
 
 export interface CellChange {
@@ -12,6 +12,8 @@ export interface RowEdit {
   cells: Record<string, CellChange>;
   /** 最初に変えたときの、行のすべての値。SQL で更新する画面で、元の値として送る。 */
   row?: Readonly<Record<string, string | null>>;
+  /** 保存に使う行の印。既存の行だけ。 */
+  key?: string;
 }
 
 export interface EditError {
@@ -71,6 +73,7 @@ export class EditBuffer {
     value: string | null,
     original: string | null,
     row?: Readonly<Record<string, string | null>>,
+    key?: string,
   ): void {
     const next = value === '' ? null : value;
     const existing = this.#rows.get(id);
@@ -89,7 +92,8 @@ export class EditBuffer {
       this.#errors.delete(id);
     } else {
       const snapshot = existing?.row ?? (kind === 'update' ? row : undefined);
-      this.#rows.set(id, snapshot ? { id, kind, cells, row: snapshot } : { id, kind, cells });
+      const rowKey = existing?.key ?? (kind === 'update' ? key : undefined);
+      this.#rows.set(id, { id, kind, cells, ...(snapshot && { row: snapshot }), ...(rowKey && { key: rowKey }) });
     }
     this.#clearError(id, column);
     this.#changed();
@@ -101,6 +105,12 @@ export class EditBuffer {
    */
   rebase(id: RowId, column: string, original: string | null, value?: string | null): void {
     const row = this.#rows.get(id);
+    if (row?.kind === 'delete' && row.row) {
+      // 削除する行は、元の値（競合の確認に使う）だけを相手の値にする
+      this.#rows.set(id, { ...row, row: { ...row.row, [column]: original } });
+      this.#changed();
+      return;
+    }
     const cell = row?.cells[column];
     if (!row || !cell) return;
     const next = value === undefined ? cell.value : value;
@@ -126,12 +136,21 @@ export class EditBuffer {
     return id;
   }
 
-  /** 行を削除する印を付ける。追加した行なら、控えから消す。 */
-  deleteRow(id: RowId): void {
-    if (this.#rows.get(id)?.kind === 'insert') {
+  /** 保存に使う行の印を差し替える（版の列が変わったとき）。 */
+  setKey(id: RowId, key: string): void {
+    const row = this.#rows.get(id);
+    if (row && row.kind !== 'insert') this.#rows.set(id, { ...row, key });
+  }
+
+  /** 行を削除する印を付ける。追加した行なら、控えから消す。row は、競合の確認に使う元の値。 */
+  deleteRow(id: RowId, key?: string, row?: Readonly<Record<string, string | null>>): void {
+    const existing = this.#rows.get(id);
+    if (existing?.kind === 'insert') {
       this.#rows.delete(id);
     } else {
-      this.#rows.set(id, { id, kind: 'delete', cells: {} });
+      const rowKey = key ?? existing?.key;
+      const snapshot = existing?.row ?? row;
+      this.#rows.set(id, { id, kind: 'delete', cells: {}, ...(snapshot && { row: snapshot }), ...(rowKey && { key: rowKey }) });
     }
     this.#errors.delete(id);
     this.#changed();

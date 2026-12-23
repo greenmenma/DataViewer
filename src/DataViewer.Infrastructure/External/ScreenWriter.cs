@@ -19,11 +19,13 @@ public sealed partial class ScreenWriter(IConfigStore store, ConnectionSecrets s
         var config = ConnectionRunner.Find(snapshot, connectionId);
         var timeZone = snapshot.GetTimeZone();
         var watch = Stopwatch.StartNew();
+        var commit = new CommitState();
         try
         {
             var result = await ConnectionRunner.RunAsync(
                 secrets, config, config.Write ?? config.Read, TimeSpan.FromSeconds(timeoutSeconds),
-                (connection, dialect, token) => RunAsync(connection, dialect, steps, timeoutSeconds, timeZone, token), ct);
+                (connection, dialect, token) => RunAsync(connection, dialect, config.Provider, steps, timeoutSeconds, timeZone, commit, token), ct,
+                () => commit.Started);
             LogSaved(config.Name, watch.ElapsedMilliseconds, steps.Count, result.Committed, Sql(steps));
             return result;
         }
@@ -44,9 +46,15 @@ public sealed partial class ScreenWriter(IConfigStore store, ConnectionSecrets s
         }
     }
 
+    /// <summary>確定を始めたか。待つ側が打ち切ったときに、結果不明かを決める。</summary>
+    private sealed class CommitState
+    {
+        public volatile bool Started;
+    }
+
     private static async Task<WriteResult> RunAsync(
-        DbConnection connection, SqlDialect dialect, IReadOnlyList<WriteStep> steps, int timeoutSeconds, TimeZoneInfo timeZone,
-        CancellationToken ct)
+        DbConnection connection, SqlDialect dialect, DatabaseProvider provider, IReadOnlyList<WriteStep> steps, int timeoutSeconds,
+        TimeZoneInfo timeZone, CommitState commit, CancellationToken ct)
     {
         // 中止や打ち切りで抜けたときは、破棄で取り消される
         await using var transaction = await dialect.BeginWriteAsync(connection, timeZone, ct);
@@ -77,7 +85,9 @@ public sealed partial class ScreenWriter(IConfigStore store, ConnectionSecrets s
 
         try
         {
-            await transaction.CommitAsync(ct);
+            // 確定は途中で止めない。止めても、DB で確定したかは分からない
+            commit.Started = true;
+            await transaction.CommitAsync(CancellationToken.None);
         }
         catch (Exception ex) when (ex is DbException or InvalidOperationException)
         {
@@ -138,6 +148,13 @@ public sealed partial class ScreenWriter(IConfigStore store, ConnectionSecrets s
 
         async Task<int> ExecuteAsync(SqlStatement statement)
         {
+            if (provider == DatabaseProvider.SqlServer)
+            {
+                // SQL Server の変わった行の数は、トリガーの中の文の分も足される。文そのものの数を @@ROWCOUNT で読む
+                await using var counted = Command(statement with { Text = statement.Text + "\nSELECT @@ROWCOUNT" });
+                return Convert.ToInt32(await counted.ExecuteScalarAsync(ct), System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             await using var command = Command(statement);
             return await command.ExecuteNonQueryAsync(ct);
         }

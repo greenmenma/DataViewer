@@ -45,6 +45,10 @@ export interface GridEditProps {
   validation: Readonly<Record<string, ColumnValidation | null | undefined>>;
   /** 読み込んだ行の番号から、行の名前を引く。まだなければ undefined。 */
   rowIdOf: (row: number) => RowId | undefined;
+  /** 読み込んだ行の番号から、保存に使う行の印を引く。 */
+  rowKeyOf?: (row: number) => string | undefined;
+  /** 保存中など、編集を止めているか。 */
+  isLocked?: boolean;
   /** 選んで見える位置まで動かす行。serial が変わるたびに移る。column がなければ最初の入力できる列。 */
   target?: { id: RowId; column: string | null; serial: number };
   /** 選んでいる行が変わったときに呼ぶ。 */
@@ -205,6 +209,7 @@ export function Grid({
   /** 編集できない理由。編集できるなら undefined。 */
   const blockedReason = (row: number, name: string): string | undefined => {
     const id = idOf(row);
+    if (edit?.isLocked) return '保存しています。';
     if (!edit || id === undefined || !valuesOf(row)) return 'この行はまだ読み込んでいません。';
     const kind = edit.buffer.rowOf(id)?.kind;
     if (kind === 'delete') return '削除する行は編集できません。';
@@ -218,7 +223,8 @@ export function Grid({
     const id = idOf(row)!;
     const values = row < extra ? undefined : source.getRow(row - extra);
     const snapshot = values && Object.fromEntries(source.fields.map((x, i) => [x, values[i] ?? null]));
-    edit!.buffer.setCell(id, column.name, value, originalOf(row, column.name), snapshot);
+    const key = row < extra ? undefined : edit!.rowKeyOf?.(row - extra);
+    edit!.buffer.setCell(id, column.name, value, originalOf(row, column.name), snapshot, key);
     edit!.buffer.markCell(id, column.name, cellError(value, column.type, edit!.validation[column.name]));
   };
 

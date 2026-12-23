@@ -304,4 +304,92 @@ public sealed class ChangesApiTests : IDisposable
         Assert.Equal(["新", "5", "7"], step.Statement.Parameters.Select(x => x.Value));
         Assert.Equal("sql", (await _app.CreateClient().GetJsonAsync(Url)).GetProperty("edit").GetProperty("mode").GetString());
     }
+
+    [Fact]
+    public async Task 同じ行を別の名前で送ると重複として止める()
+    {
+        await SetUpAsync();
+
+        var response = await SaveAsync(updates: [Update("r1", "7", "NAME", "a", "b")], deletes: [Delete("r2", "7")]);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("同じ行が重複しています。", await response.Content.ReadAsStringAsync(Ct));
+        Assert.Empty(_writer.Calls);
+    }
+
+    [Fact]
+    public async Task 行の名前が重複していれば止める()
+    {
+        await SetUpAsync();
+
+        var response = await SaveAsync(inserts: [Insert("x", ("ID", "9"), ("NAME", "a"))], updates: [Update("x", "7", "NAME", "a", "b")]);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Empty(_writer.Calls);
+    }
+
+    [Fact]
+    public async Task 編集させない列を更新用SQLが使う人には_SQLの画面を編集させない()
+    {
+        var config = Config() with
+        {
+            Edit = Config().Edit with { Mode = UpdateMode.Sql, UpdateSql = "UPDATE ORDERS SET NAME = :NAME, AMOUNT = :AMOUNT WHERE ID = :old_ID" },
+        };
+        await SetUpAsync(config: config, restriction: new("g", [], ["AMOUNT"]));
+        var row = new { clientId = "r1", rowKey = KeyOf("7"), values = Map(("NAME", "新")), original = Map(("NAME", "旧"), ("AMOUNT", "999")) };
+
+        var response = await SaveAsync(updates: [row]);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(_writer.Calls);
+    }
+
+    private static readonly UpdatePlan VersionPlan = Plan with
+    {
+        ColumnMap = new Dictionary<string, string> { ["ID"] = "ID", ["NAME"] = "NAME", ["AMOUNT"] = "AMOUNT", ["VER"] = "VER" },
+        ReadOnlyColumns = ["ID", "VER"],
+    };
+
+    private static ScreenConfig VersionConfig() => Config() with
+    {
+        Columns = [.. Config().Columns, new("VER", "版", ColumnType.Number, "int")],
+        Edit = Config().Edit with { VersionColumn = "VER", Plan = VersionPlan },
+    };
+
+    [Fact]
+    public async Task 版の列で競合した行には今の版の行の印を返す()
+    {
+        await SetUpAsync(config: VersionConfig());
+        var protector = _app.Services.GetRequiredService<RowKeyProtector>();
+        var key = protector.Protect("U1", "s1", 1, new RowKey([new("7", "int")], new("1", "int")));
+        _writer.OnSave = steps => Task.FromResult(new WriteResult(false, [new("r1", ChangeOutcome.Conflict, "ほかの人が変更しました。", ["相手", "2"])]));
+
+        var response = await SaveAsync(updates: [new { clientId = "r1", rowKey = key, values = Map(("NAME", "自分")), original = Map(("NAME", "元")) }]);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("VER", Assert.Single(Assert.Single(_writer.Calls)).ReadCurrent!.Text);
+        var row = (await response.ReadJsonAsync()).GetProperty("rows")[0];
+        Assert.Single(row.GetProperty("conflicts").EnumerateArray());
+        var renewed = protector.Unprotect("U1", "s1", 1, row.GetProperty("rowKey").GetString()!)!;
+        Assert.Equal(("7", "2"), (renewed.Keys[0].Value, renewed.Version!.Value));
+    }
+
+    [Fact]
+    public async Task 版の列がない画面の削除は元の値で競合を確かめる()
+    {
+        await SetUpAsync();
+        var row = new { clientId = "d1", rowKey = KeyOf("7"), values = new { }, original = Map(("NAME", "元")) };
+
+        Assert.Equal(HttpStatusCode.OK, (await SaveAsync(deletes: [row])).StatusCode);
+        var step = Assert.Single(Assert.Single(_writer.Calls));
+        Assert.Contains("NAME", step.Statement.Text);
+        Assert.Contains("元", step.Statement.Parameters.Select(x => x.Value));
+
+        _writer.OnSave = steps => Task.FromResult(new WriteResult(false, [new("d1", ChangeOutcome.Conflict, "ほかの人が変更しました。", ["相手"])]));
+        var response = await SaveAsync(deletes: [row]);
+
+        var column = Assert.Single((await response.ReadJsonAsync()).GetProperty("rows")[0].GetProperty("conflicts").EnumerateArray());
+        Assert.Equal(("NAME", "元", "相手"), (column.GetProperty("name").GetString(), column.GetProperty("original").GetString(), column.GetProperty("current").GetString()));
+        Assert.Equal(JsonValueKind.Null, column.GetProperty("yours").ValueKind);
+    }
 }

@@ -53,16 +53,29 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
             return Custom(Edit.DeleteSql!, SqlPart.Delete, name => SqlValueOf(name, change, key, isUpdate: false));
         }
 
+        // 版の列がなければ、ほかの人が変えた行を気付かずに消さないよう、元の値で確かめる
         var parameters = new List<SqlValue>();
-        return new($"DELETE FROM {Table()}\nWHERE {Where(key, parameters, new Dictionary<string, string?>())}", parameters);
+        return new($"DELETE FROM {Table()}\nWHERE {Where(key, parameters, change.Original)}", parameters);
     }
 
-    /// <summary>今の値を表から読む。行の制限は付けない（削除済みと範囲の外を見分けるため）。表を更新する方式だけで使う。</summary>
+    /// <summary>版の列を競合の確認に使うなら、その列の名前。</summary>
+    public string? VersionColumn => Edit.VersionColumn is { } version && plan.ColumnMap.ContainsKey(version) ? version : null;
+
+    /// <summary>
+    /// 今の値を表から読む。行の制限は付けない（削除済みと範囲の外を見分けるため）。表を更新する方式だけで使う。
+    /// 版の列があれば、最後にその値も読む（新しい行の印を作るため）。
+    /// </summary>
     public SqlStatement ReadCurrent(RowKey key, IReadOnlyList<string> columns)
     {
         var parameters = new List<SqlValue>();
+        IEnumerable<string> names = columns.Count > 0 ? columns : Keys;
+        if (VersionColumn is { } version)
+        {
+            names = names.Append(version);
+        }
+
         return new(
-            $"SELECT {string.Join(", ", columns.Select(TableColumn))} FROM {Table()}\nWHERE {KeyCondition(key, parameters)}",
+            $"SELECT {string.Join(", ", names.Select(TableColumn))} FROM {Table()}\nWHERE {KeyCondition(key, parameters)}",
             parameters);
     }
 
@@ -87,7 +100,7 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
     private string Where(RowKey key, List<SqlValue> parameters, IReadOnlyDictionary<string, string?> original)
     {
         var conditions = new List<string> { KeyCondition(key, parameters) };
-        if (Edit.VersionColumn is { } version && plan.ColumnMap.ContainsKey(version))
+        if (VersionColumn is { } version)
         {
             if (key.Version is { } value)
             {

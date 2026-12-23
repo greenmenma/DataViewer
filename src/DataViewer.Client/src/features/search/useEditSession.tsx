@@ -23,6 +23,8 @@ export interface ChangeRowResult {
   conflicts: ConflictColumn[];
   /** 保存した後の、見える列の値。 */
   values: Record<string, string | null> | null;
+  /** 版の列で競合したときの、新しい行の印。 */
+  rowKey?: string | null;
 }
 
 interface ChangeError {
@@ -117,21 +119,34 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     const original = (x: RowEdit) =>
       // SQL で更新する画面は、変えていない列の値も「:old_列名」で使う
       isSql && x.row ? { ...x.row } : Object.fromEntries(Object.entries(x.cells).map(([name, cell]) => [name, cell.original]));
+    // 表を更新する画面の削除は、ほかの人が変えた行を消さないよう、変更できる列の元の値で確かめる
+    const deleted = (x: RowEdit) =>
+      !isSql && x.row ? Object.fromEntries((screen.edit?.editableColumns ?? []).map((name) => [name, x.row![name] ?? null])) : {};
     return {
       inserts: edits.filter((x) => x.kind === 'insert').map((x) => ({ clientId: x.id, values: values(x), original: {} })),
-      updates: edits.filter((x) => x.kind === 'update').map((x) => ({ clientId: x.id, rowKey: x.id, values: values(x), original: original(x) })),
-      deletes: edits.filter((x) => x.kind === 'delete').map((x) => ({ clientId: x.id, rowKey: x.id, values: {}, original: {} })),
+      updates: edits.filter((x) => x.kind === 'update').map((x) => ({ clientId: x.id, rowKey: x.key ?? x.id, values: values(x), original: original(x) })),
+      deletes: edits.filter((x) => x.kind === 'delete').map((x) => ({ clientId: x.id, rowKey: x.key ?? x.id, values: {}, original: deleted(x) })),
     };
   };
 
-  /** 読み込んだ行の値を書き換える。行の印は列の値の後ろにある。 */
-  const patchRows = (values: Map<RowId, Record<string, string | null>>) => {
-    if (!source || values.size === 0) return;
+  /** 読み込んだ行の値と行の印を書き換える。行の番号と行の印は列の値の後ろにある。 */
+  const patchRows = (values: Map<RowId, Record<string, string | null>>, keys = new Map<RowId, string>()) => {
+    if (!source || (values.size === 0 && keys.size === 0)) return;
     const { fields } = source;
     source.updateRows((row) => {
-      const next = values.get(row[fields.length] as RowId);
-      return next && [...fields.map((x, i) => (x in next ? next[x]! : row[i]!)), row[fields.length]!];
+      const id = row[fields.length] as RowId;
+      if (!values.has(id) && !keys.has(id)) return undefined;
+      const next = values.get(id) ?? {};
+      return [...fields.map((x, i) => (x in next ? next[x]! : row[i]!)), id, keys.get(id) ?? row[fields.length + 1] ?? null];
     });
+  };
+
+  /** 選んでいる行の、行の印と値。読み込み済みの行から探す。 */
+  const loadedRow = (id: RowId) => {
+    if (!source) return undefined;
+    const { fields } = source;
+    const row = source.findRow((x) => x[fields.length] === id);
+    return row && { key: (row[fields.length + 1] ?? undefined) as string | undefined, values: Object.fromEntries(fields.map((x, i) => [x, row[i] ?? null])) };
   };
 
   const save = async (): Promise<SaveResult> => {
@@ -193,6 +208,10 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     }
     if (caught.status === 409 && caught.code === 'conflict') {
       const rows = (caught.details.rows ?? []) as ChangeRowResult[];
+      // 版の列で競合した行は、新しい印に差し替える（読み込んだ行も）
+      const keys = new Map(rows.flatMap((x) => (x.rowKey ? [[x.clientId, x.rowKey] as const] : [])));
+      keys.forEach((key, id) => buffer.setKey(id, key));
+      patchRows(new Map(), keys);
       const problems = rows.map((x) => ({ id: x.clientId, column: null, message: x.message ?? '保存できませんでした。' }));
       setError(describeFirst(caught.message, problems));
       buffer.markErrors(problems);
@@ -211,6 +230,12 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     for (const row of conflicts ?? []) {
       const choice = choices[row.clientId];
       if (!choice) continue;
+      if (buffer.rowOf(row.clientId)?.kind === 'delete' && choice === 'theirs') {
+        // 削除をやめる
+        buffer.restoreRow(row.clientId);
+        theirs.set(row.clientId, Object.fromEntries(row.conflicts.map((x) => [x.name, x.current])));
+        continue;
+      }
       for (const { name, current } of row.conflicts) {
         // 上書きする行は、相手の値を新しい元の値にする
         buffer.rebase(row.clientId, name, current, choice === 'theirs' ? current : undefined);
@@ -261,8 +286,12 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     addRow: () => moveTo(buffer.addRow(), null),
     toggleDelete: () => {
       if (selectedId === undefined) return;
-      if (buffer.rowOf(selectedId)?.kind === 'delete') buffer.restoreRow(selectedId);
-      else buffer.deleteRow(selectedId);
+      if (buffer.rowOf(selectedId)?.kind === 'delete') {
+        buffer.restoreRow(selectedId);
+        return;
+      }
+      const loaded = loadedRow(selectedId);
+      buffer.deleteRow(selectedId, loaded?.key, loaded?.values);
     },
     resolveConflicts,
     closeConflicts: () => setConflicts(null),
