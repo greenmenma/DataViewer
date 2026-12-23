@@ -52,7 +52,7 @@ export function useVersionedForm<T extends object>({
   validate,
   onSaved,
 }: FormOptions<T>): VersionedForm<T> {
-  const { toast, confirm } = useFeedback();
+  const { toast, dismiss, confirm } = useFeedback();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<{ value: T; base: Versioned<T> }>();
   const [saved, setSaved] = useState<Versioned<T>>();
@@ -77,6 +77,8 @@ export function useVersionedForm<T extends object>({
   };
 
   const submit = async (isConfirmed = false): Promise<void> => {
+    // 前の「保存しました」が、今回の結果と紛れないようにする
+    dismiss();
     const found = validate?.(editing.value) ?? {};
     setErrors(found);
     if (Object.keys(found).length > 0) {

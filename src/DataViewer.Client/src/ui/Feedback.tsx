@@ -13,6 +13,8 @@ interface ConfirmOptions {
 
 interface Feedback {
   toast: (message: string) => void;
+  /** 出ている通知を消す。次の操作を始めたときに、前の結果と紛れないようにする。 */
+  dismiss: () => void;
   /** 進めるなら true。 */
   confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
@@ -43,6 +45,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   }, [message]);
 
   const toast = useCallback((text: string) => setMessage({ text }), []);
+  const dismiss = useCallback(() => setMessage(undefined), []);
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
@@ -56,7 +59,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       }),
     [],
   );
-  const feedback = useMemo(() => ({ toast, confirm }), [toast, confirm]);
+  const feedback = useMemo(() => ({ toast, dismiss, confirm }), [toast, dismiss, confirm]);
 
   return (
     <FeedbackContext value={feedback}>

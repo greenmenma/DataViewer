@@ -119,3 +119,18 @@ it('追加した直後は、追加したグループを開いたままにする'
   await waitFor(() => expect(link).toHaveAttribute('aria-current', 'page'));
   expect(window.location.pathname).toBe('/admin/groups/n');
 });
+
+it('新しいグループを開くと名前の欄にフォーカスがある', async () => {
+  open('new');
+
+  const name = await screen.findByLabelText('名前');
+  await waitFor(() => expect(document.activeElement).toBe(name));
+});
+
+it('決め方を追加したら増えた欄にフォーカスを移す', async () => {
+  open('g1');
+  await screen.findByLabelText('名前');
+  await add('ユーザーの指定');
+
+  await waitFor(() => expect(document.activeElement).toBe(rule(2).getByLabelText('ユーザー ID', { exact: true })));
+});

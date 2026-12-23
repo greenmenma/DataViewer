@@ -197,3 +197,23 @@ it('保存ボタンで保存した後もフォーカスを見失わない', asyn
   await screen.findByText('保存しました');
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'システム' })));
 });
+
+it('入力の誤りを出したら直前の「保存しました」を消す', async () => {
+  let count = 0;
+  openSystem((body) =>
+    ++count === 1
+      ? { version: body.version + 1 }
+      : problem(400, 'validation', 'システム名は 1〜100 文字で入力してください。', [
+          { field: 'systemName', message: 'システム名は 1〜100 文字で入力してください。' },
+        ]),
+  );
+  await typeName('新しい名前');
+  await save();
+  await screen.findByText('保存しました');
+
+  await userEvent.clear(screen.getByLabelText('システム名'));
+  await save();
+
+  expect(await screen.findByText('システム名は 1〜100 文字で入力してください。')).toBeVisible();
+  expect(screen.queryByText('保存しました')).toBeNull();
+});

@@ -31,7 +31,10 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const invalid = ref.current!.querySelector<HTMLElement>('[aria-invalid="true"]');
-    if (invalid) {
+    if (submitCount === 0 && isNew) {
+      // 新しく作る画面を開いたら、最初の欄から入力できるようにする
+      ref.current!.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus();
+    } else if (invalid) {
       invalid.focus();
     } else {
       // 保存中に外れたフォーカスを、元の欄に戻す。戻す先が無効になった保存ボタンなら、見出しに移す
