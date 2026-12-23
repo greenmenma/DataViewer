@@ -1,8 +1,12 @@
+using DataViewer.Core.Access;
 using System.Text.Json;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Identity;
 using DataViewer.Core.Menus;
 using DataViewer.Core.Queries;
+using DataViewer.Core.Screens;
+using DataViewer.Core.Editing;
+using DataViewer.Core.Settings;
 using DataViewer.Core.Transfer;
 using static DataViewer.Core.Tests.Transfer.TransferTestData;
 
@@ -95,6 +99,23 @@ public sealed class ImportPlannerTests
     }
 
     [Fact]
+    public void 項目名の大文字小文字を変えてもファイルのパスワードは使わない()
+    {
+        var setting = SourceOf(Snapshot((ConfigType.Connection, "c1", Connection("db1"), 1))).Package.Settings.Single();
+        // 書き出したファイルにはパスワードの項目がないため、大文字の項目名で書き足す
+        var json = setting.Value.GetRawText().Replace("\"read\"", "\"Read\"")
+            .Replace("\"userName\": \"reader\"", "\"userName\": \"reader\", \"PROTECTEDPASSWORD\": \"偽の暗号\"");
+        Assert.Contains("PROTECTEDPASSWORD", json, StringComparison.Ordinal);
+        var forged = JsonDocument.Parse(json).RootElement.Clone();
+        var source = With(setting with { Value = forged });
+
+        var plan = ImportPlanner.Plan(source, Snapshot(), []);
+
+        Assert.Null(SavedConnection(plan, "c1").Read!.ProtectedPassword);
+        Assert.Contains(plan.Notes, x => x.Message.Contains("パスワードを入力し直してください", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void 統合認証の接続はパスワードを求めない()
     {
         var file = Snapshot((ConfigType.Connection, "c1", Connection("db1") with { IntegratedSecurity = true, Read = null }, 1));
@@ -153,5 +174,87 @@ public sealed class ImportPlannerTests
         var plan = ImportPlanner.Plan(SourceOf(Snapshot()) with { Notes = [note] }, Snapshot(), []);
 
         Assert.Equal([note], plan.Notes);
+    }
+
+    private static ScreenConfig ScreenWithPlan()
+        => new("受注", "/受注", "c1", new ScreenSource(SourceMode.Table, Table: "ORDERS", KeyColumns: ["ID"]),
+            [new ScreenColumn("ID", "ID", ColumnType.Number)],
+            Edit: new ScreenEdit(Enabled: true, Plan: new UpdatePlan(true, new TargetTable(null, "ORDERS"), new Dictionary<string, string> { ["ID"] = "ID" }, [], [])));
+
+    private static ImportSource With(params PackagedSetting[] settings)
+    {
+        var source = SourceOf(Snapshot());
+        return source with { Package = source.Package with { Settings = settings } };
+    }
+
+    private static PackagedSetting Setting(ConfigType type, string id, object value)
+        => new(type, id, JsonSerializer.SerializeToElement(value, ConfigJson.Options));
+
+    [Fact]
+    public void 画面で保存するときと同じ入力の検査をする()
+    {
+        var source = With(Setting(ConfigType.Menu, "m1", Menu("") with { BackColor = "赤" }));
+
+        var plan = ImportPlanner.Plan(source, Snapshot(), []);
+
+        Assert.False(plan.CanApply);
+        Assert.Contains(plan.Errors, x => x.Message.StartsWith("メニュー「m1」：", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void システムの設定も範囲を確かめる()
+    {
+        var source = With(Setting(ConfigType.AppSetting, SystemSettings.Key, new SystemSettings(PrintLimit: int.MaxValue)));
+
+        var plan = ImportPlanner.Plan(source, Snapshot(), []);
+
+        Assert.Contains(plan.Errors, x => x.Message.Contains("印刷の上限", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void システム以外のアプリの設定は取り込まない()
+    {
+        var source = With(Setting(ConfigType.AppSetting, "other", new SystemSettings()));
+
+        var plan = ImportPlanner.Plan(source, Snapshot(), []);
+
+        Assert.Contains(plan.Errors, x => x.Message == "アプリの設定「other」：このシステムでは使わない設定です。");
+    }
+
+    [Fact]
+    public void 検索画面の更新方法は取り込まず保存し直すよう知らせる()
+    {
+        var screen = ScreenWithPlan();
+        var source = With(Setting(ConfigType.Connection, "c1", Connection("db1")), Setting(ConfigType.Screen, "s1", screen));
+
+        var plan = ImportPlanner.Plan(source, Snapshot(), []);
+
+        var saved = JsonSerializer.Deserialize<ScreenConfig>(
+            Assert.IsType<SaveConfig>(Assert.Single(plan.Changes, x => x.Id == "s1")).ToDocument(1).Json, ConfigJson.Options)!;
+        Assert.Null(saved.Edit.Plan);
+        Assert.Contains(plan.Notes, x => x.Message == "検索画面「受注」：編集を使うには、接続のパスワードを入力した後、「検索画面」で保存し直してください。");
+    }
+
+    [Fact]
+    public void 本人を指定したIDはこの環境の変換規則に合わせ変わったことを知らせる()
+    {
+        var file = Snapshot(
+            (ConfigType.AccessRules, AccessRulesConfig.Id, new AccessRulesConfig([
+                new(new Subject(SubjectType.Group, "g1"), Effect.Allow),
+                new(new Subject(SubjectType.User, @"CORP\tanaka"), Effect.Deny)]), 1),
+            (ConfigType.Permissions, "Menu:m1", new PermissionsConfig([new(new Subject(SubjectType.User, @"CORP\tanaka"), Right.View, Effect.Deny)]), 1),
+            (ConfigType.Group, "g1", new GroupConfig("営業", "", [new UserListRule([@"CORP\suzuki", "U1"])]), 1));
+        var rule = new UserIdRule();
+
+        var plan = ImportPlanner.Plan(SourceOf(file), Snapshot(), [], x => UserIdNormalizer.Normalize(x, rule));
+
+        T Saved<T>(string id) => JsonSerializer.Deserialize<T>(
+            Assert.IsType<SaveConfig>(Assert.Single(plan.Changes, x => x.Id == id)).ToDocument(1).Json, ConfigJson.Options)!;
+        Assert.Equal("TANAKA", Saved<AccessRulesConfig>(AccessRulesConfig.Id).Rules[1].Subject.Id);
+        Assert.Equal("TANAKA", Saved<PermissionsConfig>("Menu:m1").Entries[0].Subject.Id);
+        Assert.Equal(["SUZUKI", "U1"], Assert.IsType<UserListRule>(Saved<GroupConfig>("g1").Rules[0]).UserIds);
+        var note = Assert.Single(plan.Notes);
+        Assert.Equal(ImportNoteLevel.Review, note.Level);
+        Assert.Equal(@"本人を指定したユーザー ID を、この環境の変換規則に合わせて変えました（CORP\suzuki → SUZUKI ほか 1 件）。ログイン後のユーザー ID と合っているか、「権限の確認」で確かめてください。", note.Message);
     }
 }

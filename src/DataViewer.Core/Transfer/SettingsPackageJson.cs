@@ -11,7 +11,10 @@ public static class SettingsPackageJson
 
     /// <summary>書き出しから除く設定か。認証は環境ごとに違うため移さない。</summary>
     public static bool IsExcluded(ConfigType type, string id)
-        => type == ConfigType.AppSetting && id == AuthenticationSettings.Key;
+        => type == ConfigType.AppSetting && string.Equals(id, AuthenticationSettings.Key, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>設定の ID の長さの上限（保存先の DB の列の長さ）。</summary>
+    public const int MaxIdLength = 100;
 
     /// <summary>今の設定から、書き出す内容を作る。パスワードは含めない。</summary>
     public static SettingsPackage Create(
@@ -78,9 +81,16 @@ public static class SettingsPackageJson
 
     private static List<PackagedSetting> ReadSettings(List<RawSetting?>? settings)
     {
+        // 一覧がないファイルを受け付けると、今の設定をすべて消す計画になる
+        if (settings is null)
+        {
+            throw new ImportFormatException("設定の一覧がありません。ファイルが途中で切れていないか確かめてください。");
+        }
+
         var result = new List<PackagedSetting>();
-        var seen = new HashSet<(ConfigType, string)>();
-        foreach (var item in settings ?? [])
+        // SQL Server の保存先は大文字と小文字を区別しないため、同じものとみなす
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in settings)
         {
             var typeName = item?.Type ?? "";
             // 数字の種類（Enum の番号）は受け付けない
@@ -95,6 +105,11 @@ public static class SettingsPackageJson
                 throw new ImportFormatException("ID のない設定があります。");
             }
 
+            if (item.Id.Length > MaxIdLength)
+            {
+                throw new ImportFormatException($"ID が長すぎる設定があります（{MaxIdLength} 文字まで）。");
+            }
+
             if (item.Value.ValueKind != JsonValueKind.Object)
             {
                 throw new ImportFormatException($"設定「{type}:{item.Id}」の内容が読めません。");
@@ -105,7 +120,7 @@ public static class SettingsPackageJson
                 throw new ImportFormatException("認証の設定は取り込めません。認証は環境ごとに設定してください。");
             }
 
-            if (!seen.Add((type, item.Id)))
+            if (!seen.Add($"{type}:{item.Id}"))
             {
                 throw new ImportFormatException($"同じ設定が 2 回含まれています：{type}:{item.Id}");
             }

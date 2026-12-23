@@ -335,6 +335,27 @@ public sealed class PermissionAdminApiTests : IDisposable
         => (await _client.GetJsonAsync($"{Admin}/history?type={type}")).GetProperty("items")[0];
 
     [Fact]
+    public async Task 検索画面を戻しても昔の更新方法は使わない()
+    {
+        await StartAsync();
+        var plan = new DataViewer.Core.Editing.UpdatePlan(
+            true, new DataViewer.Core.Editing.TargetTable(null, "T"), new Dictionary<string, string> { ["ID"] = "ID" }, [], []);
+        DataViewer.Core.Screens.ScreenConfig Screen(string name) => new(
+            name, "/s", "c", new(DataViewer.Core.Screens.SourceMode.Table, Table: "T", KeyColumns: ["ID"]),
+            [new("ID", "ID", DataViewer.Core.Screens.ColumnType.Number)],
+            Edit: new(Enabled: true, Plan: plan));
+        await SaveAsync(new SaveConfig(ConfigType.Screen, "s", Screen("前"), 0));
+        await SaveAsync(new SaveConfig(ConfigType.Screen, "s", Screen("後"), 1));
+        var items = (await _client.GetJsonAsync($"{Admin}/history?type=screen")).GetProperty("items");
+
+        var response = await PostAsync($"/history/{items[1].GetProperty("id").GetString()}/restore", new { version = 2 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stored = (await Store.GetSnapshotAsync(Ct)).Find<DataViewer.Core.Screens.ScreenConfig>(ConfigType.Screen, "s")!.Value;
+        Assert.Equal(("前", null), (stored.Name, stored.Edit.Plan));
+    }
+
+    [Fact]
     public async Task 以前の版に戻すと新しい版になる()
     {
         await StartAsync();

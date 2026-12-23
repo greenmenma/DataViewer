@@ -1,3 +1,4 @@
+using DataViewer.Core.Access;
 using System.Text.RegularExpressions;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Identity;
@@ -54,7 +55,9 @@ public static partial class AuthenticationSettingsApi
             };
         });
 
-        group.MapPut("/", async (VersionedValue<AuthenticationSettings> body, ISettingsStore store, ICurrentUser user, CancellationToken ct) =>
+        group.MapPut("/", async (
+            VersionedValue<AuthenticationSettings> body, ISettingsStore store, IConfigStore configs, ICurrentUser user,
+            CancellationToken ct, bool confirmed = false) =>
         {
             var value = Normalize(body.Value);
             var errors = Validate(value).ToList();
@@ -68,7 +71,18 @@ public static partial class AuthenticationSettingsApi
                 throw new ConfigValidationException(errors);
             }
 
-            return new { version = await store.SaveAsync(AuthenticationSettings.Key, value, body.Version, user.UserId, ct) };
+            // 保存済みの本人の指定は今の規則で変換した ID。新しい規則で変わる ID があると、本人への拒否が効かなくなる
+            var mismatched = MismatchedUserIds(await configs.GetSnapshotAsync(ct), value.UserIdRule);
+            if (mismatched.Count > 0 && !confirmed)
+            {
+                var (from, to) = mismatched[0];
+                return ApiProblems.Create(
+                    StatusCodes.Status409Conflict, ApiProblems.UserIdsChanged,
+                    $"本人を指定した許可・拒否のユーザー ID {mismatched.Count} 件が、新しい規則で変換したログイン後の ID と合わなくなります（{from} → {to}）。"
+                    + "合わない拒否は効かなくなります。保存した後、「利用許可」「権限の割り当て」「グループ」で ID を直してください。");
+            }
+
+            return Results.Ok(new { version = await store.SaveAsync(AuthenticationSettings.Key, value, body.Version, user.UserId, ct) });
         });
 
         group.MapPost("/convert", (UserIdConvertInput body) =>
@@ -104,6 +118,37 @@ public static partial class AuthenticationSettingsApi
                 return Results.Ok(new { ok = false, message = (string?)"Microsoft のサインインの場所に接続できません。サーバーからインターネットに出られるかを確かめてください。" });
             }
         });
+    }
+
+    /// <summary>保存済みの本人の指定のうち、新しい規則で変換すると別の ID になるもの。</summary>
+    private static List<(string From, string To)> MismatchedUserIds(ConfigSnapshot snapshot, UserIdRule rule)
+    {
+        var ids = snapshot.All<AccessRulesConfig>(ConfigType.AccessRules).Values.SelectMany(x => x.Value.Rules.Select(r => r.Subject))
+            .Concat(snapshot.All<PermissionsConfig>(ConfigType.Permissions).Values.SelectMany(x => x.Value.Entries.Select(e => e.Subject)))
+            .Where(x => x.Type == SubjectType.User).Select(x => x.Id)
+            .Concat(snapshot.All<GroupConfig>(ConfigType.Group).Values
+                .SelectMany(x => x.Value.Rules.OfType<UserListRule>()).SelectMany(x => x.UserIds))
+            .Distinct(StringComparer.Ordinal);
+        var result = new List<(string, string)>();
+        foreach (var id in ids)
+        {
+            string to;
+            try
+            {
+                to = UserIdNormalizer.Normalize(id, rule);
+            }
+            catch (ArgumentException)
+            {
+                to = "（変換できない）";
+            }
+
+            if (to != id)
+            {
+                result.Add((id, to));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>空白を除き、Windows 認証で Entra ID の欄が空なら持たない。</summary>

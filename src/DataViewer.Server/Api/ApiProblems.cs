@@ -25,6 +25,9 @@ public static class ApiProblems
     public const string QueryTimeout = "query_timeout";
     public const string ScreenChanged = "screen_changed";
     public const string SelfLockout = "self_lockout";
+
+    /// <summary>ユーザー ID の変換規則を変えると、本人を指定した設定と合わなくなる。</summary>
+    public const string UserIdsChanged = "user_ids_changed";
     public const string SettingsChanged = "settings_changed";
     public const string SettingsConflict = "settings_conflict";
     public const string ValidationFailed = "validation_failed";

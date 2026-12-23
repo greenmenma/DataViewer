@@ -193,6 +193,83 @@ public sealed class TransferApiTests : IDisposable
         Assert.Equal("分からない表示設定の種類があります：Unknown", (await response.ReadJsonAsync()).GetProperty("detail").GetString());
     }
 
+    private static string WithUserViews(string file, params System.Text.Json.Nodes.JsonObject[] views)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(file)!;
+        node["userViews"] = new System.Text.Json.Nodes.JsonArray(views);
+        return node.ToJsonString();
+    }
+
+    private static System.Text.Json.Nodes.JsonObject View(string userId = "U9", string screenId = "s1", string name = "今月", string json = "{}")
+        => new() { ["userId"] = userId, ["screenId"] = screenId, ["kind"] = "Filter", ["name"] = name, ["json"] = json };
+
+    public static TheoryData<string, string> BadUserViews => new()
+    {
+        { "壊れた中身", "利用者が保存した条件「今月」（U9）の内容が読めません。" },
+        { "大文字だけ違う名前", "利用者が保存した条件が重なっています：U9 の「daily」" },
+        { "長すぎる名前", "利用者が保存した条件の名前か ID が長すぎます：U9" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadUserViews))]
+    public async Task 保存先に入らない利用者の条件は確認の段階で断る(string kind, string message)
+    {
+        var (_, client) = Start();
+        var file = await ExportAsync(client);
+        file = kind switch
+        {
+            "壊れた中身" => WithUserViews(file, View(json: "{ 壊れた")),
+            "大文字だけ違う名前" => WithUserViews(file, View(name: "Daily"), View(name: "daily")),
+            _ => WithUserViews(file, View(name: new string('x', 101))),
+        };
+
+        var response = await client.SendWithTokenAsync(HttpMethod.Post, Preview, Form(file));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(message, (await response.ReadJsonAsync()).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task 反映の前に今の設定をバックアップの場所に書き出す()
+    {
+        var (app, client) = Start();
+        var file = await ExportAsync(client);
+        await SaveAsync(app, Menu("m1", "取り込む前のメニュー"));
+        await app.Services.GetRequiredService<UserViewStore>()
+            .CreateAsync(new UserViewScope("U9", "s1", UserViewKind.Filter), "今月", "{}", Ct);
+        var revision = (await (await client.SendWithTokenAsync(HttpMethod.Post, Preview, Form(file))).ReadJsonAsync())
+            .GetProperty("baseRevision").GetInt64();
+
+        var applied = await (await client.SendWithTokenAsync(HttpMethod.Post, Apply, Form(file, baseRevision: revision))).ReadJsonAsync();
+
+        var name = applied.GetProperty("savedAs").GetString()!;
+        Assert.Matches(@"^before-import_\d{8}_\d{6}\.json$", name);
+        var saved = await File.ReadAllTextAsync(Path.Combine(app.DataDirectory, "backups", name), Ct);
+        Assert.Contains("取り込む前のメニュー", saved, StringComparison.Ordinal);
+        Assert.Contains("今月", saved, StringComparison.Ordinal);
+        // 書き出したファイルは、日ごとのバックアップの世代に数えない
+        var list = await (await client.GetAsync("/api/admin/transfer/backups", Ct)).ReadJsonAsync();
+        Assert.Empty(list.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task 本人を指定したIDはこの環境の変換規則で変える()
+    {
+        var (source, sourceClient) = Start();
+        await SaveAsync(source, new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id,
+            new AccessRulesConfig([new(new Subject(SubjectType.User, @"CORP\u9"), Effect.Deny)]), 0));
+        var file = await ExportAsync(sourceClient);
+        var (target, client) = Start();
+
+        var preview = await (await client.SendWithTokenAsync(HttpMethod.Post, Preview, Form(file))).ReadJsonAsync();
+        await client.SendWithTokenAsync(HttpMethod.Post, Apply, Form(file, baseRevision: preview.GetProperty("baseRevision").GetInt64()));
+
+        Assert.Contains(preview.GetProperty("notes").EnumerateArray(),
+            x => x.GetProperty("message").GetString()!.StartsWith(@"本人を指定したユーザー ID を、この環境の変換規則に合わせて変えました（CORP\u9 → U9）", StringComparison.Ordinal));
+        var rules = (await SnapshotAsync(target)).Find<AccessRulesConfig>(ConfigType.AccessRules, AccessRulesConfig.Id)!.Value;
+        Assert.Equal("U9", Assert.Single(rules.Rules).Subject.Id);
+    }
+
     [Fact]
     public async Task 旧XMLを選ぶとまだ取り込めないと出る()
     {

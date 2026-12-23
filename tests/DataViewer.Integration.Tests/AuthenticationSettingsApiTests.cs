@@ -69,6 +69,27 @@ public sealed class AuthenticationSettingsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 本人を指定した設定と合わなくなる変換規則は確認を求める()
+    {
+        var client = Start();
+        await _apps[^1].Services.GetRequiredService<IConfigStore>().ApplyAsync([new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id,
+            new AccessRulesConfig([new(new Subject(SubjectType.User, "U9"), Effect.Deny)]), 0)], "admin", Ct);
+        object Windows(string casing) => new { value = new { mode = "windows", userIdRule = new { stripDomain = true, stripUpnSuffix = false, casing } }, version = 0 };
+
+        var lower = await client.PutWithTokenAsync(Path, Windows("lower"));
+        var same = await client.PutWithTokenAsync(Path, Windows("upper"));
+        var confirmed = await client.PutWithTokenAsync(Path + "?confirmed=true", new { value = new { mode = "windows", userIdRule = new { stripDomain = true, stripUpnSuffix = false, casing = "lower" } }, version = 1 });
+
+        Assert.Equal(HttpStatusCode.Conflict, lower.StatusCode);
+        var problem = await lower.ReadJsonAsync();
+        Assert.Equal("user_ids_changed", problem.GetProperty("code").GetString());
+        Assert.Equal("本人を指定した許可・拒否のユーザー ID 1 件が、新しい規則で変換したログイン後の ID と合わなくなります（U9 → u9）。合わない拒否は効かなくなります。保存した後、「利用許可」「権限の割り当て」「グループ」で ID を直してください。",
+            problem.GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.OK, same.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+    }
+
+    [Fact]
     public async Task 保存していなければWindows認証の既定を返す()
     {
         var value = (await Start().GetJsonAsync(Path)).GetProperty("value");

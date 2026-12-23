@@ -66,6 +66,7 @@ public sealed class SettingsPackageJsonTests
     [InlineData("これは JSON ではない", "設定ファイルとして読めませんでした。このシステムで書き出した JSON ファイルを選んでください。")]
     [InlineData("""{ "format": "other", "formatVersion": 1, "settings": [] }""", "このシステムの設定ファイルではありません。")]
     [InlineData("""{ "format": "dataviewer-settings", "formatVersion": 2, "settings": [] }""", "新しい版のアプリで書き出したファイルです。アプリを更新してから取り込んでください。")]
+    [InlineData("""{ "format": "dataviewer-settings", "formatVersion": 1 }""", "設定の一覧がありません。ファイルが途中で切れていないか確かめてください。")]
     public void 形式が違うファイルは理由を示して断る(string json, string message)
         => Assert.Equal(message, Assert.Throws<ImportFormatException>(() => Read(json)).Message);
 
@@ -76,8 +77,20 @@ public sealed class SettingsPackageJsonTests
     [InlineData("""[{ "type": "AppSetting", "id": "authentication", "value": {} }]""", "認証の設定は取り込めません。認証は環境ごとに設定してください。")]
     [InlineData("""[{ "type": "Menu", "id": "", "value": {} }]""", "ID のない設定があります。")]
     [InlineData("""[{ "type": "Menu", "id": "m1", "value": 1 }]""", "設定「Menu:m1」の内容が読めません。")]
+    [InlineData("""[{ "type": "Menu", "id": "m1", "value": {} }, { "type": "Menu", "id": "M1", "value": {} }]""", "同じ設定が 2 回含まれています：Menu:M1")]
+    [InlineData("""[{ "type": "AppSetting", "id": "Authentication", "value": {} }]""", "認証の設定は取り込めません。認証は環境ごとに設定してください。")]
     public void 設定の並びが正しくなければ断る(string settings, string message)
         => Assert.Equal(message, Assert.Throws<ImportFormatException>(() => Read(Package(settings))).Message);
+
+    [Fact]
+    public void 長すぎるIDは断る()
+    {
+        var id = new string('a', 101);
+
+        var ex = Assert.Throws<ImportFormatException>(() => Read(Package($$"""[{ "type": "Menu", "id": "{{id}}", "value": {} }]""")));
+
+        Assert.Equal("ID が長すぎる設定があります（100 文字まで）。", ex.Message);
+    }
 
     [Fact]
     public async Task 旧XMLはまだ取り込めない()

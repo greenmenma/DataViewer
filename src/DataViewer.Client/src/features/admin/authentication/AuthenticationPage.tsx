@@ -53,8 +53,9 @@ function Editor({ source }: { source: AuthenticationSource }) {
   const [savedMode, setSavedMode] = useState(source.value.mode);
   const form = useVersionedForm({
     source,
-    save: async (value, version) => {
-      const saved = await apiSend<{ version: number }>('PUT', `api/admin/${PATH}`, { value, version });
+    save: async (value, version, isConfirmed) => {
+      const query = isConfirmed ? '?confirmed=true' : '';
+      const saved = await apiSend<{ version: number }>('PUT', `api/admin/${PATH}${query}`, { value, version });
       return { value, version: saved.version };
     },
     onSaved: (saved) => setSavedMode(saved.value.mode),
@@ -68,9 +69,10 @@ function Editor({ source }: { source: AuthenticationSource }) {
 
   return (
     <SettingsForm form={form} title="認証">
-      {savedMode !== source.running.mode && (
+      {/* 方式が設定ファイルで決まっているときは、再起動しても保存した方式にはならない */}
+      {!isLocked('mode') && savedMode !== source.running.mode && (
         <p className="notice notice-warn">
-          保存した方式（{MODE_NAMES[savedMode]}）は、アプリの再起動後に有効になります。今は {MODE_NAMES[source.running.mode]}で動いています。
+          保存した方式（{MODE_NAMES[savedMode]}）は、アプリの再起動後に有効になります。今は「{MODE_NAMES[source.running.mode]}」で動いています。
         </p>
       )}
       <Field name="mode" label="方式" hint={lockHint('mode')}>

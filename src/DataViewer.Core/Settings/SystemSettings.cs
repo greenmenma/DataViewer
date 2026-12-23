@@ -1,3 +1,6 @@
+using System.Globalization;
+using DataViewer.Core.Configuration;
+
 namespace DataViewer.Core.Settings;
 
 /// <summary>システム全体の表示と出力に関する設定。</summary>
@@ -20,6 +23,26 @@ public sealed record SystemSettings(
     public const int MaxPrintLimit = 20_000;
 
     public const string DefaultTimeZone = "Asia/Tokyo";
+
+    public const int SystemNameMaxLength = 100;
+
+    public const int ConfidentialTextMaxLength = 50;
+
+    /// <summary>入力の誤り。画面からの保存と取り込みで同じ検査を使う。</summary>
+    public ConfigError? ValidateInput()
+        => this switch
+        {
+            { SystemName: null } or { SystemName.Length: 0 or > SystemNameMaxLength }
+                => new("systemName", $"システム名は 1〜{SystemNameMaxLength} 文字で入力してください。"),
+            { ConfidentialText: null } or { ConfidentialText.Length: > ConfidentialTextMaxLength }
+                => new("confidentialText", $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。"),
+            { ShowConfidential: true, ConfidentialText.Length: 0 } => new("confidentialText", "機密表示の文字を入力してください。"),
+            _ when TimeZone is null || !TimeZoneInfo.TryFindSystemTimeZoneById(TimeZone, out var _) => new("timeZone", "地域を一覧から選んでください。"),
+            { PrintLimit: < MinPrintLimit or > MaxPrintLimit }
+                => new("printLimit", string.Create(
+                    CultureInfo.InvariantCulture, $"印刷の上限は {MinPrintLimit:N0}〜{MaxPrintLimit:N0} 行で入力してください。")),
+            _ => null,
+        };
 
     /// <summary>「今日」や時差のある日時を決める地域。</summary>
     public TimeZoneInfo FindTimeZone()

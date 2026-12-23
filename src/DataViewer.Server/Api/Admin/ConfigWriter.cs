@@ -57,6 +57,9 @@ public sealed class ConfigWriter(
         }
     }
 
+    /// <summary>取り込むファイルのユーザー ID を変換する。ID の部分がなければ ArgumentException。</summary>
+    public string ConvertImportedUserId(string userId) => UserIdNormalizer.Normalize(userId.Trim(), authentication.UserIdRule);
+
     public Subject Normalize(Subject subject)
         => subject is { Type: SubjectType.User } ? subject with { Id = NormalizeUserId(subject.Id) } : subject;
 }

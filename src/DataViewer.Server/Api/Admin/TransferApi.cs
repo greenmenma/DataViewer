@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Core.Transfer;
@@ -30,19 +31,13 @@ public static partial class TransferApi
             ICurrentUser user, TimeProvider time, HttpContext context, CancellationToken ct) =>
         {
             var snapshot = await store.GetSnapshotAsync(ct);
-            await using var db = open();
-            var icons = await db.IconAssets.AsNoTracking().OrderBy(x => x.Name)
-                .Select(x => new PackagedIcon(x.Id, x.Name, x.ContentType, x.Data)).ToListAsync(ct);
-            IReadOnlyList<PackagedUserView>? userViews = body?.IncludeUserViews ?? true
-                ? [.. (await views.ListAllAsync(ct)).Select(x => new PackagedUserView(x.UserId, x.ScreenId, x.Kind.ToString(), x.Name, x.Json))]
-                : null;
             var now = time.GetUtcNow();
-            var package = SettingsPackageJson.Create(snapshot, icons, userViews, user.UserId, now);
+            var package = await CreatePackageAsync(snapshot, open, views, body?.IncludeUserViews ?? true, user.UserId, now, ct);
 
             var buffer = new MemoryStream();
             SettingsPackageJson.Write(package, buffer);
             buffer.Position = 0;
-            LogExported(Logger(context), user.UserId, package.Settings.Count, icons.Count, userViews?.Count);
+            LogExported(Logger(context), user.UserId, package.Settings.Count, package.Icons.Count, package.UserViews?.Count);
             var local = TimeZoneInfo.ConvertTime(now, snapshot.GetTimeZone());
             var fileName = FileNamePrefix + local.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture) + ".json";
             return Results.File(buffer, "application/json", fileName);
@@ -50,7 +45,7 @@ public static partial class TransferApi
 
         group.MapPost("/import/preview", async (
             HttpRequest request, IEnumerable<ISettingsImporter> importers, IConfigStore store,
-            IEnumerable<IConfigValidator> validators, CancellationToken ct) =>
+            IEnumerable<IConfigValidator> validators, ConfigWriter writer, CancellationToken ct) =>
         {
             var (source, problem) = await ReadAsync(request, importers, ct);
             if (problem is not null)
@@ -58,7 +53,7 @@ public static partial class TransferApi
                 return problem;
             }
 
-            var plan = ImportPlanner.Plan(source!, await store.GetSnapshotAsync(ct), validators);
+            var plan = ImportPlanner.Plan(source!, await store.GetSnapshotAsync(ct), validators, writer.ConvertImportedUserId);
             return Results.Ok(new
             {
                 plan.BaseRevision,
@@ -74,7 +69,7 @@ public static partial class TransferApi
         group.MapPost("/import/apply", async (
             HttpRequest request, IEnumerable<ISettingsImporter> importers, IConfigStore store,
             IEnumerable<IConfigValidator> validators, ConfigWriter writer, Func<AppDbContext> open, UserViewStore views,
-            ICurrentUser user, HttpContext context, CancellationToken ct) =>
+            ICurrentUser user, StorageTarget storage, TimeProvider time, HttpContext context, CancellationToken ct) =>
         {
             var (source, problem) = await ReadAsync(request, importers, ct);
             if (problem is not null)
@@ -89,12 +84,16 @@ public static partial class TransferApi
                 return ChangedProblem();
             }
 
-            var plan = ImportPlanner.Plan(source!, current, validators);
+            var plan = ImportPlanner.Plan(source!, current, validators, writer.ConvertImportedUserId);
             if (!plan.CanApply)
             {
                 throw new ConfigValidationException(plan.Errors);
             }
 
+            // 取り込みを取り消せるよう、置き換える前の設定（利用者の条件を含む）をファイルに残す
+            var savedAs = await SaveCurrentAsync(current, open, views, storage, user.UserId, time.GetUtcNow(), ct);
+            // アイコンは足すか上書きするだけで、設定より先に入れても害がない（メニューが欠けた画像を指さない）
+            await SaveIconsAsync(open, source!.Package.Icons, ct);
             try
             {
                 if (plan.Changes.Count > 0)
@@ -108,7 +107,6 @@ public static partial class TransferApi
                 return ChangedProblem();
             }
 
-            await SaveIconsAsync(open, source!.Package.Icons, ct);
             if (source.Package.UserViews is { } userViews)
             {
                 await views.ReplaceAllAsync([.. userViews.Select(ToRecord)], ct);
@@ -116,7 +114,7 @@ public static partial class TransferApi
 
             var after = await store.GetSnapshotAsync(ct);
             LogImported(Logger(context), user.UserId, plan.Changes.Count, source.Package.Icons.Count, source.Package.UserViews?.Count);
-            return Results.Ok(new { revision = after.Revision });
+            return Results.Ok(new { revision = after.Revision, savedAs });
         }).DisableAntiforgery();
 
         group.MapGet("/backups", (StorageTarget storage, BackupOptions options) => new
@@ -126,6 +124,37 @@ public static partial class TransferApi
             Provider = storage.Provider == StorageProvider.Sqlite ? "sqlite" : "sqlServer",
             Items = SqliteBackup.List(storage.DataDirectory),
         });
+    }
+
+    private static async Task<SettingsPackage> CreatePackageAsync(
+        ConfigSnapshot snapshot, Func<AppDbContext> open, UserViewStore views, bool includeUserViews, string userId,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        await using var db = open();
+        var icons = await db.IconAssets.AsNoTracking().OrderBy(x => x.Name)
+            .Select(x => new PackagedIcon(x.Id, x.Name, x.ContentType, x.Data)).ToListAsync(ct);
+        IReadOnlyList<PackagedUserView>? userViews = includeUserViews
+            ? [.. (await views.ListAllAsync(ct)).Select(x => new PackagedUserView(x.UserId, x.ScreenId, x.Kind.ToString(), x.Name, x.Json))]
+            : null;
+        return SettingsPackageJson.Create(snapshot, icons, userViews, userId, now);
+    }
+
+    /// <summary>
+    /// 今の設定を、バックアップの場所に before-import_{日時}.json として書き出す。このファイルを取り込めば元に戻せる。
+    /// 日ごとのバックアップはフォルダーなので、世代には数えない。
+    /// </summary>
+    private static async Task<string> SaveCurrentAsync(
+        ConfigSnapshot current, Func<AppDbContext> open, UserViewStore views, StorageTarget storage, string userId,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var package = await CreatePackageAsync(current, open, views, includeUserViews: true, userId, now, ct);
+        var directory = Path.Combine(storage.DataDirectory, SqliteBackup.DirectoryName);
+        Directory.CreateDirectory(directory);
+        var local = TimeZoneInfo.ConvertTime(now, current.GetTimeZone());
+        var name = "before-import_" + local.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".json";
+        await using var file = File.Create(Path.Combine(directory, name));
+        SettingsPackageJson.Write(package, file);
+        return name;
     }
 
     private static IResult ChangedProblem()
@@ -190,7 +219,8 @@ public static partial class TransferApi
             }
         }
 
-        var seen = new HashSet<(string, string, UserViewKind, string)>();
+        // SQL Server の保存先は大文字と小文字を区別しないため、どの項目も区別せずに重なりを確かめる
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var view in package.UserViews ?? [])
         {
             if (!Enum.TryParse<UserViewKind>(view.Kind, out var kind) || !Enum.IsDefined(kind) || !char.IsAsciiLetter(view.Kind.FirstOrDefault()))
@@ -198,8 +228,22 @@ public static partial class TransferApi
                 throw new ImportFormatException($"分からない表示設定の種類があります：{view.Kind}");
             }
 
-            // ユーザー ID は大文字と小文字を区別しない（DB の一意の索引と同じ）
-            if (!seen.Add((view.UserId.ToUpperInvariant(), view.ScreenId, kind, view.Name)))
+            // 保存先の列の長さ（AppDbContext の HasMaxLength）に合わせる
+            if (view.UserId.Length is 0 or > 256 || view.ScreenId.Length is 0 or > 100 || view.Name.Length > 100)
+            {
+                throw new ImportFormatException($"利用者が保存した条件の名前か ID が長すぎます：{view.UserId}");
+            }
+
+            try
+            {
+                using var _ = JsonDocument.Parse(view.Json);
+            }
+            catch (JsonException)
+            {
+                throw new ImportFormatException($"利用者が保存した条件「{view.Name}」（{view.UserId}）の内容が読めません。");
+            }
+
+            if (!seen.Add($"{view.UserId}\u0000{view.ScreenId}\u0000{kind}\u0000{view.Name}"))
             {
                 throw new ImportFormatException($"利用者が保存した条件が重なっています：{view.UserId} の「{view.Name}」");
             }

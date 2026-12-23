@@ -6,9 +6,6 @@ namespace DataViewer.Server.Api;
 
 public static class SystemSettingsApi
 {
-    private const int SystemNameMaxLength = 100;
-    private const int ConfidentialTextMaxLength = 50;
-
     /// <param name="admin">管理者だけが使える API のまとまり。</param>
     public static void Map(IEndpointRouteBuilder admin)
     {
@@ -39,19 +36,6 @@ public static class SystemSettingsApi
     }
 
     private static ConfigError? Validate(SystemSettings value, int version)
-        => value switch
-        {
-            { SystemName.Length: 0 or > SystemNameMaxLength }
-                => new("systemName", $"システム名は 1〜{SystemNameMaxLength} 文字で入力してください。"),
-            { ConfidentialText: null or { Length: > ConfidentialTextMaxLength } }
-                => new("confidentialText", $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。"),
-            { ShowConfidential: true, ConfidentialText.Length: 0 } => new("confidentialText", "機密表示の文字を入力してください。"),
-            _ when !TimeZoneInfo.TryFindSystemTimeZoneById(value.TimeZone, out var _) => new("timeZone", "地域を一覧から選んでください。"),
-            { PrintLimit: < SystemSettings.MinPrintLimit or > SystemSettings.MaxPrintLimit }
-                => new("printLimit", string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"印刷の上限は {SystemSettings.MinPrintLimit:N0}〜{SystemSettings.MaxPrintLimit:N0} 行で入力してください。")),
-            _ when version < 0 => new("version", "版番号が正しくありません。画面を開き直してください。"),
-            _ => null,
-        };
+        => value.ValidateInput()
+            ?? (version < 0 ? new("version", "版番号が正しくありません。画面を開き直してください。") : null);
 }

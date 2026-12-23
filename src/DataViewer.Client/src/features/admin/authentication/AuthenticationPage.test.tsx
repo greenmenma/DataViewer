@@ -1,6 +1,6 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { closeApp, openApp } from '../../../test/fakeApi';
+import { closeApp, openApp, problem } from '../../../test/fakeApi';
 
 const PATH = '/api/admin/settings/authentication';
 
@@ -62,7 +62,7 @@ it('保存した方式が動いている方式と違えば再起動後に有効�
   await userEvent.type(screen.getByLabelText('クライアント ID'), '11111111-2222-3333-4444-555555555555');
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
 
-  expect(await screen.findByText('保存した方式（Entra ID）は、アプリの再起動後に有効になります。今は Windows 認証で動いています。')).toBeVisible();
+  expect(await screen.findByText('保存した方式（Entra ID）は、アプリの再起動後に有効になります。今は「Windows 認証」で動いています。')).toBeVisible();
   expect(app.of(`PUT ${PATH}`)[0]?.body).toMatchObject({
     value: { mode: 'entraId', entraId: { tenantId: 'example.onmicrosoft.com', userIdClaim: 'preferred_username' } },
   });
@@ -102,4 +102,27 @@ it('設定の左に認証がある', async () => {
 
   expect(await screen.findByRole('link', { name: '認証' })).toHaveAttribute('aria-current', 'page');
   expect(await screen.findByText(/誤って入れなくなったときは、サーバーの appsettings.local.json の Authentication:Mode で戻せます。/)).toBeVisible();
+});
+
+it('方式が設定ファイルで決まっていれば再起動後に有効になるとは示さない', async () => {
+  openAuthentication({ mode: 'entraId', running: 'windows', overridden: ['mode'] });
+
+  expect(await screen.findByLabelText('方式')).toBeDisabled();
+  expect(screen.queryByText(/保存した方式/)).toBeNull();
+});
+
+it('本人を指定した設定と合わなくなる変換規則は確かめてから保存する', async () => {
+  const app = openAuthentication();
+  const message = '本人を指定した許可・拒否のユーザー ID 1 件が、新しい規則で変換したログイン後の ID と合わなくなります（U9 → u9）。';
+  app.routes[`PUT ${PATH}`] = (_body: unknown, url: URL) =>
+    url.searchParams.get('confirmed') === 'true' ? { version: 2 } : problem(409, 'user_ids_changed', message);
+  await userEvent.selectOptions(await screen.findByLabelText('文字の大きさ'), 'lower');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'ユーザー ID が合わなくなる設定があります' });
+  expect(dialog).toHaveTextContent(message);
+  await userEvent.click(within(dialog).getByRole('button', { name: '規則を変えて保存する' }));
+
+  expect(await screen.findByText('保存しました')).toBeVisible();
+  expect(app.of(`PUT ${PATH}`).map((x) => x.url.searchParams.get('confirmed'))).toEqual([null, 'true']);
 });

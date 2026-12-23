@@ -71,9 +71,13 @@ public static class HistoryApi
 
             var type = TypeOf(entry);
             var snapshot = await store.GetSnapshotAsync(ct);
-            object value = type == ConfigType.Connection
-                ? RestoreConnection(entry, snapshot)
-                : Parse(entry.Json);
+            object value = type switch
+            {
+                ConfigType.Connection => RestoreConnection(entry, snapshot),
+                // 昔の更新方法は今の DB と合わないことがある。保存し直すまで編集できないようにする
+                ConfigType.Screen => WithoutPlan(entry.Json),
+                _ => Parse(entry.Json),
+            };
             // 権限に関わらない設定なら、締め出しの検査は不要
             var affectsAccess = type is not (ConfigType.AppSetting or ConfigType.Menu or ConfigType.Screen);
             var changes = new List<ConfigChange> { new SaveConfig(type, entry.EntityId, value, body.Version) };
@@ -178,5 +182,11 @@ public static class HistoryApi
             => account is not null && now is not null && old.HasSameTarget(current!) && account.UserName == now.UserName
                 ? account with { ProtectedPassword = now.ProtectedPassword }
                 : account;
+    }
+
+    private static ScreenConfig WithoutPlan(string json)
+    {
+        var screen = JsonSerializer.Deserialize<ScreenConfig>(json, ConfigJson.Options)!;
+        return screen with { Edit = screen.Edit with { Plan = null } };
     }
 }

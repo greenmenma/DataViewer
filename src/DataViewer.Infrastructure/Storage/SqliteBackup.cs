@@ -25,7 +25,7 @@ public sealed record BackupEntry(string Name, DateTimeOffset CreatedAt, long Siz
 /// </summary>
 public static class SqliteBackup
 {
-    private const string DirectoryName = "backups";
+    public const string DirectoryName = "backups";
     private const string DayFormat = "yyyyMMdd";
     private const string TempSuffix = ".tmp";
 

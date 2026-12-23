@@ -28,12 +28,36 @@ public sealed record ImportSummary(ConfigType Type, int Added, int Changed, int 
 /// </summary>
 public static class ImportPlanner
 {
-    public static ImportPlan Plan(ImportSource source, ConfigSnapshot current, IEnumerable<IConfigValidator> validators)
+    /// <param name="normalizeUserId">
+    /// この環境のユーザー ID の変換規則。本人を指定した許可・拒否を、ログイン後の ID と合わせる
+    /// （合わないと、本人への拒否が効かなくなる）。省略したら変えない。
+    /// </param>
+    public static ImportPlan Plan(
+        ImportSource source, ConfigSnapshot current, IEnumerable<IConfigValidator> validators,
+        Func<string, string>? normalizeUserId = null)
     {
+        var renamed = new List<(string From, string To)>();
+        string Normalize(string id)
+        {
+            if (normalizeUserId is null)
+            {
+                return id;
+            }
+
+            var to = normalizeUserId(id);
+            if (to != id && !renamed.Any(x => x.From == id))
+            {
+                renamed.Add((id, to));
+            }
+
+            return to;
+        }
+
         var changes = new List<ConfigChange>();
         var notes = new List<ImportNote>(source.Notes);
         var errors = new List<ConfigError>();
         var counts = Enum.GetValues<ConfigType>().ToDictionary(x => x, _ => new int[4]);
+        var typed = new List<(PackagedSetting Setting, object Value)>();
         var existing = current.Documents
             .Where(x => !SettingsPackageJson.IsExcluded(x.Type, x.Id))
             .ToDictionary(x => (x.Type, x.Id));
@@ -45,10 +69,21 @@ public static class ImportPlanner
             try
             {
                 value = ValueOf(setting, current, notes);
+                typed.Add((setting, value));
             }
             catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidDataException)
             {
                 errors.Add(new ConfigError("", $"設定「{setting.Type}:{setting.Id}」の内容が読めません。"));
+                continue;
+            }
+
+            try
+            {
+                value = WithUserIds(value, Normalize);
+            }
+            catch (ArgumentException)
+            {
+                errors.Add(new ConfigError("", $"設定「{setting.Type}:{setting.Id}」に、ユーザー ID の部分がない本人の指定があります。"));
                 continue;
             }
 
@@ -75,6 +110,26 @@ public static class ImportPlanner
             changes.Add(new DeleteConfig(removed.Type, removed.Id, removed.Version));
         }
 
+        if (renamed.Count > 0)
+        {
+            var more = renamed.Count > 1 ? $" ほか {renamed.Count - 1} 件" : "";
+            notes.Add(new ImportNote(
+                ImportNoteLevel.Review, "ユーザー ID",
+                $"本人を指定したユーザー ID を、この環境の変換規則に合わせて変えました（{renamed[0].From} → {renamed[0].To}{more}）。"
+                + "ログイン後のユーザー ID と合っているか、「権限の確認」で確かめてください。"));
+        }
+
+        if (errors.Count == 0)
+        {
+            var after = current.With(changes);
+            // 画面から保存するときと同じ、項目ごとの入力の検査
+            foreach (var (setting, value) in typed)
+            {
+                errors.AddRange(InputErrors(setting, value, after)
+                    .Select(x => new ConfigError("", $"{Label(setting, value)}：{x.Message}")));
+            }
+        }
+
         if (errors.Count == 0)
         {
             errors.AddRange(Validate(current.With(changes), validators));
@@ -91,25 +146,102 @@ public static class ImportPlanner
     /// <summary>保存する値。種類ごとの形として読めるかも確かめる。</summary>
     private static object ValueOf(PackagedSetting setting, ConfigSnapshot current, List<ImportNote> notes)
     {
-        // ファイルに暗号化したパスワードが書かれていても使わない
-        var json = ConfigSecrets.Remove(setting.Type, setting.Value.GetRawText());
-        if (setting.Type == ConfigType.Connection)
+        var json = setting.Value.GetRawText();
+        switch (setting.Type)
         {
-            return WithPasswords(Deserialize<ConnectionConfig>(json), current.Find<ConnectionConfig>(ConfigType.Connection, setting.Id)?.Value, notes);
-        }
+            case ConfigType.Connection:
+                // ファイルに暗号化したパスワードが書かれていても使わない（項目名の大文字小文字に関係なく、読んだ後に消す）
+                var connection = Deserialize<ConnectionConfig>(json);
+                connection = connection with
+                {
+                    Read = connection.Read is null ? null : connection.Read with { ProtectedPassword = null },
+                    Write = connection.Write is null ? null : connection.Write with { ProtectedPassword = null },
+                };
+                return WithPasswords(connection, current.Find<ConnectionConfig>(ConfigType.Connection, setting.Id)?.Value, notes);
+            case ConfigType.Screen:
+                // 更新方法は取り込み先の DB で決め直す。ファイルの判定結果は使わない
+                var screen = Deserialize<ScreenConfig>(json);
+                if (screen.Edit.Enabled)
+                {
+                    notes.Add(new ImportNote(
+                        ImportNoteLevel.Review, $"検索画面「{screen.Name}」",
+                        $"検索画面「{screen.Name}」：編集を使うには、接続のパスワードを入力した後、「検索画面」で保存し直してください。"));
+                }
 
-        _ = setting.Type switch
+                return screen with { Edit = screen.Edit with { Plan = null } };
+            case ConfigType.AppSetting when setting.Id == SystemSettings.Key:
+                return Deserialize<SystemSettings>(json);
+            case ConfigType.AppSetting:
+                return JsonDocument.Parse(json).RootElement.Clone();
+            case ConfigType.Menu:
+                return Deserialize<MenuConfig>(json);
+            case ConfigType.UserSource:
+                return Deserialize<UserSourceConfig>(json);
+            case ConfigType.Group:
+                return Deserialize<GroupConfig>(json);
+            case ConfigType.AccessRules:
+                return Deserialize<AccessRulesConfig>(json);
+            case ConfigType.Permissions:
+                return Deserialize<PermissionsConfig>(json);
+            default:
+                throw new NotSupportedException();
+        }
+    }
+
+    /// <summary>本人を指定したユーザー ID を変換する。</summary>
+    private static object WithUserIds(object value, Func<string, string> normalize)
+    {
+        Subject Of(Subject subject) => subject.Type == SubjectType.User ? subject with { Id = normalize(subject.Id) } : subject;
+        return value switch
         {
-            ConfigType.AppSetting when setting.Id == SystemSettings.Key => Deserialize<SystemSettings>(json),
-            ConfigType.Menu => Deserialize<MenuConfig>(json),
-            ConfigType.UserSource => Deserialize<UserSourceConfig>(json),
-            ConfigType.Group => Deserialize<GroupConfig>(json),
-            ConfigType.AccessRules => Deserialize<AccessRulesConfig>(json),
-            ConfigType.Permissions => Deserialize<PermissionsConfig>(json),
-            ConfigType.Screen => Deserialize<ScreenConfig>(json),
-            _ => (object)json,
+            AccessRulesConfig x => new AccessRulesConfig([.. x.Rules.Select(r => r with { Subject = Of(r.Subject) })]),
+            PermissionsConfig x => new PermissionsConfig([.. x.Entries.Select(e => e with { Subject = Of(e.Subject) })]),
+            GroupConfig x => new GroupConfig(x.Name, x.Description, [.. x.Rules.Select(r => r is UserListRule users
+                ? new UserListRule([.. users.UserIds.Select(normalize).Distinct(StringComparer.OrdinalIgnoreCase)])
+                : r)]),
+            _ => value,
         };
-        return JsonDocument.Parse(json).RootElement.Clone();
+    }
+
+    private static IEnumerable<ConfigError> InputErrors(PackagedSetting setting, object value, ConfigSnapshot after)
+        => value switch
+        {
+            SystemSettings system => system.ValidateInput() is { } error ? [error] : [],
+            JsonElement => [new ConfigError("", "このシステムでは使わない設定です。")],
+            ConnectionConfig connection => ConnectionValidator.ValidateInput(connection),
+            MenuConfig menu => MenuValidator.ValidateInput(menu),
+            ScreenConfig screen => ScreenValidator.ValidateInput(screen, after),
+            UserSourceConfig source => UserSourceValidator.ValidateInput(source, after),
+            GroupConfig group => GroupValidator.ValidateInput(
+                group,
+                UserAttributes.NamesOf(after.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value ?? UserSourceConfig.Empty),
+                after),
+            _ => [],
+        };
+
+    private static string Label(PackagedSetting setting, object value)
+    {
+        var name = value switch
+        {
+            ConnectionConfig x => x.Name,
+            MenuConfig x => x.Name,
+            ScreenConfig x => x.Name,
+            GroupConfig x => x.Name,
+            _ => "",
+        };
+        var kind = setting.Type switch
+        {
+            ConfigType.AppSetting => "アプリの設定",
+            ConfigType.Connection => "接続",
+            ConfigType.Menu => "メニュー",
+            ConfigType.UserSource => "ユーザー情報の取得",
+            ConfigType.Group => "グループ",
+            ConfigType.AccessRules => "利用許可",
+            ConfigType.Permissions => "権限",
+            ConfigType.Screen => "検索画面",
+            _ => setting.Type.ToString(),
+        };
+        return $"{kind}「{(string.IsNullOrWhiteSpace(name) ? setting.Id : name)}」";
     }
 
     private static T Deserialize<T>(string json) where T : class

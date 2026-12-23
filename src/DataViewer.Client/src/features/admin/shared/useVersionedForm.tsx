@@ -132,6 +132,15 @@ export function useVersionedForm<T extends object>({
       });
       return isAccepted ? submit(true) : undefined;
     }
+    if (error.code === 'user_ids_changed') {
+      const isAccepted = await confirm({
+        title: 'ユーザー ID が合わなくなる設定があります',
+        body: <p>{error.message}</p>,
+        action: '規則を変えて保存する',
+        isDanger: true,
+      });
+      return isAccepted ? submit(true) : undefined;
+    }
     if (error.code === 'definition_unchecked') {
       const isAccepted = await confirm({
         title: 'SQL を確かめられませんでした',
