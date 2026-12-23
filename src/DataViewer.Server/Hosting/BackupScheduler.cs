@@ -42,9 +42,9 @@ public sealed class BackupScheduler(
 
             SqliteBackup.Prune(target.DataDirectory, options.Generations);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            // アプリは止めず、次の回にもう一度試す
+            // アプリは止めず、次の回にもう一度試す（裏の処理の例外は、既定ではアプリ全体を止める）
             logger.LogError(ex, "バックアップを作れませんでした。1 時間後にもう一度試します。");
         }
     }

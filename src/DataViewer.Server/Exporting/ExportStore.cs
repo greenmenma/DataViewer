@@ -160,7 +160,7 @@ public sealed class ExportStore(string directory, TimeProvider time)
 }
 
 /// <summary>起動時に前回の一時ファイルを消し、その後は 1 分ごとに期限切れを消す。</summary>
-public sealed class ExportSweeper(ExportStore store, TimeProvider time) : BackgroundService
+public sealed class ExportSweeper(ExportStore store, TimeProvider time, ILogger<ExportSweeper> logger) : BackgroundService
 {
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -175,7 +175,15 @@ public sealed class ExportSweeper(ExportStore store, TimeProvider time) : Backgr
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                store.Sweep();
+                try
+                {
+                    store.Sweep();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // 裏の処理の例外は、既定ではアプリ全体を止めるため、記録して次の回に任せる（フォルダーを消された、権限がないなど）
+                    logger.LogError(ex, "出力の一時ファイルを片付けられませんでした。1 分後にもう一度試します。");
+                }
             }
         }
         catch (OperationCanceledException)
