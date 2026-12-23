@@ -74,6 +74,7 @@ public static partial class ScreensApi
         UserViewsApi.Map(group);
         ChangesApi.Map(group);
         ExportsApi.Map(group);
+        PrintJobsApi.Map(group);
 
         group.MapGet("/", async (string id, HttpContext context, CancellationToken ct) =>
         {

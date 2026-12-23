@@ -38,6 +38,7 @@ builder.Services.AddSingleton<DataChangeLogStore>();
 builder.Services.AddSingleton<UserViewStore>();
 builder.Services.AddSingleton(x => new ExportStore(Path.Combine(dataDirectory, "exports"), x.GetRequiredService<TimeProvider>()));
 builder.Services.AddHostedService<ExportSweeper>();
+builder.Services.AddSingleton<PrintJobStore>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();

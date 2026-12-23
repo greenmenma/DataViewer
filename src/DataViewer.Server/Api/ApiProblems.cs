@@ -17,6 +17,7 @@ public static class ApiProblems
     public const string PageNotFound = "page_not_found";
     public const string PermissionDenied = "permission_denied";
     public const string NotFoundCode = "not_found";
+    public const string PrintLimit = "print_limit";
     public const string QueryFailed = "query_failed";
     public const string QueryTimeout = "query_timeout";
     public const string ScreenChanged = "screen_changed";
