@@ -413,3 +413,18 @@ it('通信が途中で切れたときも、保存できたか分からないと�
 
   expect(await screen.findByRole('dialog', { name: '保存できたかどうか分かりません' })).toBeVisible();
 });
+
+it('保存して同じ条件で読み直しても、選んでいたセルを保つ', async () => {
+  const app = open({ [`${API}/changes`]: () => ({ rows: [savedRow('id-3', { PRICE: '5' })], reload: true }) });
+  await start();
+  await editCell(3, 1, '5');
+  // 入力を確定すると、1 つ下のセルに移る
+  expect(cellAt(4, 1)).toHaveAttribute('aria-selected', 'true');
+  await userEvent.click(saveButton());
+  await screen.findByText('保存しました（1 行）');
+  await waitFor(() => expect(app.of(`${API}/rows`).length).toBeGreaterThan(1));
+
+  // 数千行目で作業していても、場所を見失わない
+  expect(await screen.findByText('N4')).toBeVisible();
+  expect(cellAt(4, 1)).toHaveAttribute('aria-selected', 'true');
+});

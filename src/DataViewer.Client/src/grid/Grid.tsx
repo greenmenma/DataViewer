@@ -135,7 +135,9 @@ export function Grid({
 }: GridProps) {
   const gridId = useId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
-  const [selected, setSelected] = useState<{ source: RowSource; row: number; name: string } | null>(null);
+  // 選択は「同じ条件で読んだ一覧」に結び付ける。保存の後に同じ条件で読み直しても（行の入れ物は作り直される）外さない
+  const scope: unknown = resetKey ?? source;
+  const [selected, setSelected] = useState<{ scope: unknown; row: number; name: string } | null>(null);
   const table = useColumnTable(columns, sort, onSortChange);
   const layout = useColumnLayout(table, columns);
   const sourceRows = useSyncExternalStore(source.subscribe, () => source.rowCount);
@@ -185,17 +187,17 @@ export function Grid({
     reveal({ row, column });
   }, [target?.serial, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 検索し直したら行の選択は外す。列は並べ替えても同じ列を選び続ける
+  // 条件を変えて検索し直したら行の選択は外す。列は並べ替えても同じ列を選び続ける
   const active = useMemo((): CellPosition | null => {
     if (!selected || selected.row >= rowCount) return null;
-    if (selected.row !== HEADER_ROW && selected.source !== source) return null;
+    if (selected.row !== HEADER_ROW && selected.scope !== scope) return null;
     const column = placed.findIndex((x) => x.column.name === selected.name);
     return column < 0 ? null : { row: selected.row, column };
-  }, [selected, source, placed, rowCount]);
+  }, [selected, scope, placed, rowCount]);
 
   const select = (position: CellPosition | null) => {
     setEditing(null);
-    setSelected(position && { source, row: position.row, name: placed[position.column]!.column.name });
+    setSelected(position && { scope, row: position.row, name: placed[position.column]!.column.name });
   };
   const activeId = active && active.row !== HEADER_ROW ? idOf(active.row) : undefined;
   const onActiveChange = edit?.onActiveChange;
