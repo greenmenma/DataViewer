@@ -62,9 +62,27 @@ export async function apiSend<T>(
   body?: unknown,
   options: Pick<RequestInit, 'signal' | 'keepalive'> = {},
 ): Promise<T> {
+  return parse<T>(await sendWithToken(method, path, body, options));
+}
+
+/** 応答をファイルとして受け取る。ファイル名は Content-Disposition から取る。 */
+export async function apiDownload(path: string, body?: unknown): Promise<{ blob: Blob; fileName: string }> {
+  const response = await sendWithToken('POST', path, body, {});
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  return { blob: await response.blob(), fileName: encoded ? decodeURIComponent(encoded) : (plain ?? 'download') };
+}
+
+async function sendWithToken(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body: unknown,
+  options: Pick<RequestInit, 'signal' | 'keepalive'>,
+): Promise<Response> {
   const send = () => {
     const isForm = body instanceof FormData;
-    return request<T>(path, {
+    return fetchChecked(path, {
       ...options,
       method,
       // FormData の Content-Type は、区切りの文字を含めてブラウザーが付ける
@@ -85,6 +103,15 @@ export async function apiSend<T>(
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
+  return parse<T>(await fetchChecked(path, init));
+}
+
+async function parse<T>(response: Response): Promise<T> {
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+/** 失敗の応答は ApiError にする。 */
+async function fetchChecked(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(new URL(path, document.baseURI), init);
@@ -104,5 +131,5 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
     }
     throw new ApiError(response.status, problem.code, problem.traceId, problem.detail, problem.errors, problem);
   }
-  return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  return response;
 }

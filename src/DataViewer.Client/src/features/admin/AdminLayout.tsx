@@ -11,6 +11,7 @@ import { PermissionCheckPage } from './permission-check/PermissionCheckPage';
 import { PermissionsPage } from './permissions/PermissionsPage';
 import { ScreensPage } from './screens/ScreensPage';
 import { SystemPage } from './system/SystemPage';
+import { TransferPage } from './transfer/TransferPage';
 import { UserSourcePage } from './user-source/UserSourcePage';
 
 const SECTIONS: { path: string; name: string; element: ReactElement; hasItems?: boolean }[] = [
@@ -23,6 +24,7 @@ const SECTIONS: { path: string; name: string; element: ReactElement; hasItems?: 
   { path: 'access', name: '利用許可', element: <AccessPage /> },
   { path: 'permissions', name: '権限の割り当て', element: <PermissionsPage />, hasItems: true },
   { path: 'permission-check', name: '権限の確認', element: <PermissionCheckPage /> },
+  { path: 'transfer', name: '移行・バックアップ', element: <TransferPage /> },
   { path: 'history', name: '履歴と記録', element: <HistoryPage /> },
 ];
 

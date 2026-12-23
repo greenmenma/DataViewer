@@ -1,0 +1,288 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { ApiError, apiDownload, apiSend } from '../../../api/client';
+import { Check } from '../../../ui/Field';
+import { useFeedback } from '../../../ui/Feedback';
+import { Loaded } from '../../../ui/Loaded';
+import { useAdminQuery } from '../shared/api';
+import { ImportResult } from './ImportResult';
+import { IMPORT_FORMATS, type Backups, type ImportPreview } from './transferTypes';
+
+/** 設定の書き出しと取り込み、自動バックアップの状況。 */
+export function TransferPage() {
+  return (
+    <div className="settings-form">
+      <header className="settings-head">
+        <h2>移行・バックアップ</h2>
+      </header>
+      <ExportSection />
+      <ImportSection />
+      <BackupSection />
+    </div>
+  );
+}
+
+const messageOf = (error: unknown) =>
+  error instanceof ApiError ? error.message : '処理できませんでした。もう一度お試しください。';
+
+function ExportSection() {
+  const [includeUserViews, setIncludeUserViews] = useState(true);
+  const [isBusy, setIsBusy] = useState(false);
+  const [result, setResult] = useState<{ text: string; isError: boolean }>();
+  return (
+    <section aria-labelledby="transfer-export">
+      <h3 id="transfer-export" className="settings-subhead">
+        設定の書き出し
+      </h3>
+      <p className="settings-lead">全設定を 1 つのファイルに書き出します。パスワードと認証の設定は含みません。</p>
+      <Check
+        label="利用者が保存した条件と表示設定も含める"
+        checked={includeUserViews}
+        onChange={setIncludeUserViews}
+      />
+      <p>
+        <button
+          type="button"
+          className="btn"
+          disabled={isBusy}
+          onClick={async () => {
+            setIsBusy(true);
+            setResult(undefined);
+            try {
+              const { blob, fileName } = await apiDownload('api/admin/transfer/export', { includeUserViews });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = fileName;
+              link.click();
+              URL.revokeObjectURL(url);
+              setResult({ text: `書き出しました：${fileName}`, isError: false });
+            } catch (error) {
+              setResult({ text: messageOf(error), isError: true });
+            } finally {
+              setIsBusy(false);
+            }
+          }}
+        >
+          {isBusy ? '書き出し中…' : '書き出す'}
+        </button>
+      </p>
+      {result && (
+        <p className={result.isError ? 'notice notice-error' : undefined} role={result.isError ? 'alert' : 'status'}>
+          {result.text}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ImportSection() {
+  const fileId = useId();
+  const formatId = useId();
+  const feedback = useFeedback();
+  const queryClient = useQueryClient();
+  const [format, setFormat] = useState<string>('json');
+  const [file, setFile] = useState<File>();
+  const [preview, setPreview] = useState<ImportPreview>();
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState<string>();
+  const [isBusy, setIsBusy] = useState(false);
+  const accept = IMPORT_FORMATS.find((x) => x.value === format)?.accept;
+
+  const formOf = (extra: Record<string, string> = {}) => {
+    const form = new FormData();
+    form.append('format', format);
+    form.append('file', file!);
+    for (const [key, value] of Object.entries(extra)) {
+      form.append(key, value);
+    }
+    return form;
+  };
+
+  const run = async (action: () => Promise<void>) => {
+    setIsBusy(true);
+    setError(undefined);
+    setDone(undefined);
+    try {
+      await action();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const check = () =>
+    run(async () => {
+      setPreview(undefined);
+      setPreview(await apiSend<ImportPreview>('POST', 'api/admin/transfer/import/preview', formOf()));
+    });
+
+  const apply = async (current: ImportPreview) => {
+    const deleted = current.summary.reduce((sum, x) => sum + x.deleted, 0);
+    const isOk = await feedback.confirm({
+      title: '設定を置き換えますか？',
+      body: `今の設定を、このファイルの内容に置き換えます。削除 ${deleted} 件を含みます。変更前の設定は、「履歴と記録」から戻せます。`,
+      action: '置き換える',
+      isDanger: true,
+    });
+    if (!isOk) {
+      return;
+    }
+    await run(async () => {
+      const send = (confirmed: boolean) =>
+        apiSend('POST', 'api/admin/transfer/import/apply', formOf({
+          baseRevision: String(current.baseRevision),
+          ...(confirmed && { confirmed: 'true' }),
+        }));
+      try {
+        await send(false);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'self_lockout') {
+          if (e instanceof ApiError && e.code === 'settings_changed') {
+            setPreview(undefined);
+          }
+          throw e;
+        }
+        const isConfirmed = await feedback.confirm({
+          title: '設定画面に入れなくなります',
+          body: e.message,
+          action: 'それでも反映する',
+          isDanger: true,
+        });
+        if (!isConfirmed) {
+          return;
+        }
+        await send(true);
+      }
+      const needsPassword = current.notes.some((x) => x.message.includes('パスワード'));
+      setPreview(undefined);
+      setDone(needsPassword ? '取り込みました。接続のパスワードを入力し直してください。' : '取り込みました。');
+      // 設定画面の一覧を読み直す
+      await queryClient.invalidateQueries({ queryKey: ['admin'] });
+    });
+  };
+
+  return (
+    <section aria-labelledby="transfer-import">
+      <h3 id="transfer-import" className="settings-subhead">
+        取り込み
+      </h3>
+      <p className="settings-lead">
+        書き出したファイルを取り込むと、今の設定はファイルの内容に置き換わります（ファイルにない設定は削除します）。認証の設定は変わりません。反映する前に、変わる内容を確かめられます。
+      </p>
+      <div className="field">
+        <label className="field-label" htmlFor={formatId}>
+          形式
+        </label>
+        <select
+          id={formatId}
+          className="input input-long"
+          value={format}
+          onChange={(e) => {
+            setFormat(e.target.value);
+            setPreview(undefined);
+          }}
+        >
+          {IMPORT_FORMATS.map((x) => (
+            <option key={x.value} value={x.value}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label className="field-label" htmlFor={fileId}>
+          ファイル
+        </label>
+        <input
+          id={fileId}
+          type="file"
+          accept={accept}
+          onChange={(e) => {
+            setFile(e.target.files?.[0]);
+            setPreview(undefined);
+          }}
+        />
+      </div>
+      <p>
+        <button type="button" className="btn" disabled={!file || isBusy} onClick={() => void check()}>
+          {isBusy && !preview ? '確認中…' : '確認する'}
+        </button>
+      </p>
+      {error && (
+        <p className="notice notice-error" role="alert">
+          {error}
+        </p>
+      )}
+      {done && <p role="status">{done}</p>}
+      {preview && (
+        <>
+          <ImportResult preview={preview} />
+          <p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!preview.canApply || isBusy}
+              onClick={() => void apply(preview)}
+            >
+              {isBusy ? '反映中…' : '反映する'}
+            </button>
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+const sizeOf = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const dateOf = (name: string) => `${name.slice(0, 4)}/${name.slice(4, 6)}/${name.slice(6, 8)}`;
+
+function BackupSection() {
+  return (
+    <section aria-labelledby="transfer-backup">
+      <h3 id="transfer-backup" className="settings-subhead">
+        自動バックアップ
+      </h3>
+      <Loaded query={useAdminQuery<Backups>('transfer/backups')}>
+        {(backups) => (
+          <>
+            {!backups.enabled ? (
+              <p className="notice notice-warn">自動バックアップは無効です（サーバーの設定 Backup:Enabled）。</p>
+            ) : backups.provider === 'sqlServer' ? (
+              <p className="settings-lead">
+                SQL Server の DB は、SQL Server のバックアップで守ってください。暗号化の鍵だけを毎日写し、{backups.generations} 世代残します。
+              </p>
+            ) : (
+              <p className="settings-lead">
+                毎日 1 回、DB と暗号化の鍵を写し、{backups.generations} 世代残します。場所は、データの置き場所の backups フォルダーです。戻し方は発行手順書を見てください。
+              </p>
+            )}
+            {backups.items.length === 0 ? (
+              <p>バックアップはまだありません。アプリの起動から 1 分後に、最初のバックアップを作ります。</p>
+            ) : (
+              <table className="table" aria-label="バックアップ">
+                <thead>
+                  <tr>
+                    <th scope="col">日付</th>
+                    <th scope="col">大きさ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backups.items.map((x) => (
+                    <tr key={x.name}>
+                      <td>{dateOf(x.name)}</td>
+                      <td className="cell-number">{sizeOf(x.sizeBytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+      </Loaded>
+    </section>
+  );
+}
