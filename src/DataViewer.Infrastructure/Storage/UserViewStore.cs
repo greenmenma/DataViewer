@@ -102,6 +102,13 @@ public sealed class UserViewStore(Func<AppDbContext> open)
     /// <summary>全員の全件を置き換える。設定の取り込みに使う。</summary>
     public async Task ReplaceAllAsync(IReadOnlyList<UserViewRecord> views, CancellationToken ct)
     {
+        // SQL Server では一時的な失敗のときに丸ごとやり直す
+        await using var probe = open();
+        await probe.Database.CreateExecutionStrategy().ExecuteAsync(() => ReplaceAllOnceAsync(views, ct));
+    }
+
+    private async Task ReplaceAllOnceAsync(IReadOnlyList<UserViewRecord> views, CancellationToken ct)
+    {
         await using var db = open();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.UserViews.ExecuteDeleteAsync(ct);

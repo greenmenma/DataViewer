@@ -67,7 +67,9 @@ public static class AppDatabase
         if (target.Provider == StorageProvider.SqlServer)
         {
             return new SqlServerAppDbContext(new DbContextOptionsBuilder<SqlServerAppDbContext>()
-                .UseSqlServer(target.ConnectionString)
+                // Azure SQL の一時的な失敗（フェイルオーバー、一時停止からの再開など）を数回やり直す。
+                // 自分で始めるトランザクションは、CreateExecutionStrategy で包んで丸ごとやり直す
+                .UseSqlServer(target.ConnectionString, x => x.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null))
                 .Options);
         }
 

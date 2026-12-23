@@ -108,6 +108,26 @@ public sealed class SqlServerAppStorageTests(SqlServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public void Azure_SQLの一時的な接続の失敗をやり直す()
+    {
+        using var db = AppDatabase.Open(Target);
+
+        Assert.True(db.Database.CreateExecutionStrategy().RetriesOnFailure);
+    }
+
+    [Fact]
+    public async Task やり直しを有効にしても利用者の条件をまとめて置き換えられる()
+    {
+        CreateStore();
+        var views = new UserViewStore(() => AppDatabase.Open(Target));
+        await views.CreateAsync(new UserViewScope("U1", "s1", UserViewKind.Filter), "古い", "{}", Ct);
+
+        await views.ReplaceAllAsync([new UserViewRecord("U2", "s1", UserViewKind.Filter, "新しい", "{}")], Ct);
+
+        Assert.Equal(["新しい"], (await views.ListAllAsync(Ct)).Select(x => x.Name));
+    }
+
+    [Fact]
     public async Task 削除した後に同じIDで作り直すと版番号が続く()
     {
         var store = CreateStore();

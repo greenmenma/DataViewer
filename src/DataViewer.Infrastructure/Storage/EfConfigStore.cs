@@ -39,6 +39,14 @@ public sealed class EfConfigStore(
     public async Task<ConfigSnapshot> ApplyAsync(
         IReadOnlyList<ConfigChange> changes, string changedBy, CancellationToken ct)
     {
+        // SQL Server では一時的な失敗のときに丸ごとやり直す。やり直すたびに新しい DbContext で読み直す
+        await using var probe = open();
+        return await probe.Database.CreateExecutionStrategy().ExecuteAsync(() => ApplyOnceAsync(changes, changedBy, ct));
+    }
+
+    private async Task<ConfigSnapshot> ApplyOnceAsync(
+        IReadOnlyList<ConfigChange> changes, string changedBy, CancellationToken ct)
+    {
         await using var db = open();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // 更新番号の行を書き換えて、書き込みのロックを取る。以降にほかの保存は入らない。
