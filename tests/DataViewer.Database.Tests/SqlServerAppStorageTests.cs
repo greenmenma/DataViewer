@@ -108,6 +108,20 @@ public sealed class SqlServerAppStorageTests(SqlServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task 全角と半角やかなの違うユーザーIDは別の人として扱う()
+    {
+        CreateStore();
+        var views = new UserViewStore(() => AppDatabase.Open(Target));
+        var scope = new UserViewScope("U1", "s1", UserViewKind.Filter);
+
+        // 大文字・小文字は区別しないが、全角・半角とひらがな・カタカナは区別する（SQLite の NOCASE と同じ考え方）
+        Assert.NotNull(await views.CreateAsync(scope, "今月", "{}", Ct));
+        Assert.NotNull(await views.CreateAsync(scope with { UserId = "Ｕ１" }, "今月", "{}", Ct));
+        Assert.NotNull(await views.CreateAsync(scope with { UserId = "やまだ" }, "今月", "{}", Ct));
+        Assert.NotNull(await views.CreateAsync(scope with { UserId = "ヤマダ" }, "今月", "{}", Ct));
+    }
+
+    [Fact]
     public void Azure_SQLの一時的な接続の失敗をやり直す()
     {
         using var db = AppDatabase.Open(Target);

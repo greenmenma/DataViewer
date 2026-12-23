@@ -16,7 +16,7 @@ partial class SqlServerAppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223114042_SqlServerInitial";
+    public override string LastMigrationId => "20261223131257_UserIdCollationKsWs";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -254,7 +254,7 @@ partial class SqlServerAppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(256)
                     .HasColumnType("nvarchar(256)")
-                    .UseCollation("Latin1_General_100_CI_AS");
+                    .UseCollation("Latin1_General_100_CI_AS_KS_WS");
 
                 b.HasKey("Id");
 
