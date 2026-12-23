@@ -56,7 +56,7 @@ export function ResultPane(props: Props) {
   const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session, filter } = props;
   const { source, count, totals, ganttRange, rowIdOf, rowKeyOf } = search;
   const { edit } = screen;
-  const { isEditing, isSaving, buffer, target, setSelectedId } = session;
+  const { isEditing, isSaving, buffer, target, setSelectedId, rowsShifted } = session;
   const gridEdit = useMemo(
     (): GridEditProps | undefined =>
       isEditing && edit
@@ -70,9 +70,10 @@ export function ResultPane(props: Props) {
             isLocked: isSaving,
             target,
             onActiveChange: setSelectedId,
+            selectionKey: rowsShifted,
           }
         : undefined,
-    [isEditing, isSaving, edit, buffer, rowIdOf, rowKeyOf, target, setSelectedId],
+    [isEditing, isSaving, edit, buffer, rowIdOf, rowKeyOf, target, setSelectedId, rowsShifted],
   );
   const isPaged = screen.paging.mode === 'page';
   const total = count.data?.count;

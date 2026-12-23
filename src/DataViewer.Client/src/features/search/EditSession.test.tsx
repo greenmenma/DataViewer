@@ -473,3 +473,25 @@ it('二重になるおそれを承知して保存し、ログインし直して�
   await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(3));
   expect(screen.queryByRole('dialog', { name: '前の保存が確定しているかもしれません' })).toBeNull();
 });
+
+it('行を追加して保存したら、行の位置がずれるため選択を外す', async () => {
+  let saved = false;
+  const app = open({
+    [`${API}/changes`]: () => {
+      saved = true;
+      return { rows: [savedRow('new:1', null)], reload: true };
+    },
+    [`${API}/rows`]: (body: object) => rowsOf(saved ? 51 : 50)(body),
+    [`${API}/count`]: () => ({ count: saved ? 51 : 50 }),
+  });
+  await start();
+  await userEvent.click(screen.getByRole('button', { name: '行を追加' }));
+  await userEvent.keyboard('N99{Tab}7{Enter}');
+  await userEvent.click(cellAt(3, 1));
+  await userEvent.click(saveButton());
+  await screen.findByText('51 件');
+  await waitFor(() => expect(app.of(`${API}/rows`).length).toBeGreaterThan(1));
+
+  // 追加した行が先頭から消えて詰まるため、同じ位置は別の行になる
+  expect(screen.getAllByRole('gridcell').filter((x) => x.getAttribute('aria-selected') === 'true')).toHaveLength(0);
+});

@@ -54,6 +54,8 @@ export interface GridEditProps {
   target?: { id: RowId; column: string | null; serial: number };
   /** 選んでいる行が変わったときに呼ぶ。 */
   onActiveChange?: (id: RowId | undefined) => void;
+  /** 変わったら行の選択を外す（行の位置がずれる保存の後など）。 */
+  selectionKey?: number;
 }
 
 /** 列の名前ごとの、値から表示名への対応。 */
@@ -136,7 +138,8 @@ export function Grid({
   const gridId = useId();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   // 選択は「同じ条件で読んだ一覧」に結び付ける。保存の後に同じ条件で読み直しても（行の入れ物は作り直される）外さない
-  const scope: unknown = resetKey ?? source;
+  // 行の追加・削除を保存した後は、同じ位置が別の行になるため外す
+  const scope: unknown = resetKey === undefined ? source : `${resetKey}|${edit?.selectionKey ?? 0}`;
   const [selected, setSelected] = useState<{ scope: unknown; row: number; name: string } | null>(null);
   const table = useColumnTable(columns, sort, onSortChange);
   const layout = useColumnLayout(table, columns);

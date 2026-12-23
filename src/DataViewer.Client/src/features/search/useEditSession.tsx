@@ -53,6 +53,8 @@ export interface EditSession {
   target: EditTarget | undefined;
   /** 一覧で選んでいる行。 */
   selectedId: RowId | undefined;
+  /** 行の位置がずれる保存（追加・削除）をした回数。変わったら一覧の選択を外す。 */
+  rowsShifted: number;
   setSelectedId: (id: RowId | undefined) => void;
   start(): void;
   save(): Promise<SaveResult>;
@@ -89,6 +91,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
   const [conflicts, setConflicts] = useState<ChangeRowResult[] | null>(null);
   const [target, setTarget] = useState<EditTarget>();
   const [selectedId, setSelectedId] = useState<RowId>();
+  const [rowsShifted, setRowsShifted] = useState(0);
   const isBusy = useRef(false);
   /** 前の保存が確定したか分からない。そのまま送り直すと、追加した行が二重に入ることがある。 */
   const isUncertain = useRef(false);
@@ -179,6 +182,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
       const result = await apiSend<{ rows: ChangeRowResult[]; reload: boolean }>('POST', path, body);
       buffer.remove(edits.map((x) => x.id));
       isUncertain.current = false;
+      if (body.inserts.length > 0 || body.deletes.length > 0) setRowsShifted((x) => x + 1);
       patchRows(new Map(result.rows.flatMap((x) => (x.values && !x.clientId.startsWith('new:') ? [[x.clientId, x.values]] : []))));
       toast(`保存しました（${edits.length.toLocaleString()} 行）`);
       // 行が増えたり減ったりしたとき、版の列が変わったときは、同じ条件で読み直す
@@ -316,6 +320,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     conflicts,
     target,
     selectedId,
+    rowsShifted,
     setSelectedId: useCallback((id: RowId | undefined) => setSelectedId(id), []),
     start: () => setIsEditing(true),
     // 引数（承知の印）を外から渡させない（クリックのイベントを渡されても、承知したことにしない）
