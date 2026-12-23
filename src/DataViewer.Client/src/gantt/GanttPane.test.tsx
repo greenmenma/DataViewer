@@ -56,15 +56,19 @@ interface Options {
   unit?: GanttUnit;
   edit?: GridEditProps;
   total?: number;
+  gantt?: GanttInfo;
 }
 
-async function open({ range = { start: dayOf('2026-11-24')!, end: dayOf('2027-01-10')! }, unit = 'day', edit, total }: Options = {}) {
+async function open({ range: initialRange = { start: dayOf('2026-11-24')!, end: dayOf('2027-01-10')! }, unit = 'day', edit, total, gantt = GANTT }: Options = {}) {
   const source = sourceOf(total);
+  let changeRange: (range: GanttRange) => void = () => {};
   let requestToday: () => void = () => {};
   function Host() {
     const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
     const [todayRequest, setTodayRequest] = useState(0);
+    const [range, setRange] = useState(initialRange);
     requestToday = () => setTodayRequest((x) => x + 1);
+    changeRange = setRange;
     const reader = useRowReader(source, edit);
     return (
       <>
@@ -81,7 +85,7 @@ async function open({ range = { start: dayOf('2026-11-24')!, end: dayOf('2027-01
           onScroller={setScroller}
         />
         <GanttPane
-          gantt={GANTT}
+          gantt={gantt}
           columns={COLUMNS}
           reader={reader}
           scroller={scroller}
@@ -99,7 +103,7 @@ async function open({ range = { start: dayOf('2026-11-24')!, end: dayOf('2027-01
   await act(async () => {});
   const grid = screen.getByRole('grid', { name: '工程' });
   const pane = screen.getByRole('group', { name: 'ガントチャート' });
-  return { source, grid, pane, requestToday: () => act(() => requestToday()) };
+  return { source, grid, pane, requestToday: () => act(() => requestToday()), setRange: (x: GanttRange) => act(() => changeRange(x)) };
 }
 
 const bar = (name: string | RegExp) => screen.getByRole('img', { name });
@@ -226,3 +230,48 @@ it('セルの日付を変えると線がすぐ動く', async () => {
   expect(moved.style.width).toBe(px(5 * 28));
   expect(moved).toHaveClass('gantt-changed');
 });
+
+it('参照のみなら、見えている行に線がなくても左右キーで横に動く', async () => {
+  const { pane } = await open({ total: 0 });
+  const scroller = pane.querySelector<HTMLElement>('.gantt-scroller')!;
+  const left = scroller.scrollLeft;
+
+  act(() => pane.focus());
+  fireEvent.keyDown(pane, { key: 'ArrowRight' });
+
+  expect(scroller.scrollLeft).toBeGreaterThan(left);
+});
+
+it('線のラベルは一覧と同じ書式で出す', async () => {
+  const { pane } = await open({ gantt: { ...GANTT, bars: [{ ...GANTT.bars[0]!, label: 'S' }] } });
+
+  expect(pane.querySelector('.gantt-bar[data-row="0"]')).toHaveTextContent('2026/12/01');
+});
+
+it('表示期間が前に広がっても、見えている日はずれない', async () => {
+  const { pane, setRange } = await open();
+  const scroller = pane.querySelector<HTMLElement>('.gantt-scroller')!;
+  await act(async () => {
+    scroller.scrollLeft = 280;
+    fireEvent.scroll(scroller);
+  });
+
+  await setRange({ start: dayOf('2026-11-21')!, end: dayOf('2027-01-10')! });
+
+  expect(scroller.scrollLeft).toBe(280 + 3 * 28);
+});
+
+it('一覧をスクロールしても、見えたままの行は描き直さない', async () => {
+  const { grid } = await open();
+  const parse = vi.spyOn(JSON, 'parse');
+
+  await act(async () => {
+    grid.scrollTop = 30;
+    fireEvent.scroll(grid);
+  });
+
+  // 新しく見えた 1 行だけを描く（見えている行は約 10 行）
+  expect(parse.mock.calls.length).toBeLessThanOrEqual(2);
+  parse.mockRestore();
+});
+

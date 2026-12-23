@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { GanttInfo, SearchColumn } from '../features/search/types';
 import type { EditBuffer } from '../grid/edit/EditBuffer';
 import { HEADER_HEIGHT, ROW_HEIGHT } from '../grid/layout';
@@ -29,6 +29,8 @@ export interface GanttProps {
   buffer?: EditBuffer;
   /** 編集中だけある。なければ参照のみ。 */
   edit?: GanttEditProps;
+  /** 編集を始められる人か。false なら、線を押しても編集の案内をしない。 */
+  canStartEditing?: boolean;
   /** 変わるたびに、今日が中央に来るよう横に動かす。 */
   todayRequest?: number;
   /** 期間を計算できなかったときに、計算し直す。 */
@@ -69,7 +71,7 @@ const MAX_ROW_SEARCH = 500;
 
 /** 一覧の右側に出すガント。縦のスクロールバーは持たず、一覧の位置に合わせて同じ行を同じ高さに描く。 */
 export function GanttPane(props: GanttProps) {
-  const { gantt, columns, reader, scroller, range, unit, today, bottom, buffer, edit, todayRequest, onRetry, isFailed } = props;
+  const { gantt, columns, reader, scroller, range, unit, today, bottom, buffer, edit, canStartEditing = true, todayRequest, onRetry, isFailed } = props;
   const baseId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState<HTMLDivElement | null>(null);
@@ -147,11 +149,19 @@ export function GanttPane(props: GanttProps) {
   useLayoutEffect(() => {
     if (todayRequest) centerOn(today);
   }, [todayRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 表示期間が前に広がったら（線を前へ動かしたときなど）、見えている日が動かないよう横の位置を足す
+  const previousStart = useRef<{ start: Day; dayWidth: number } | null>(null);
+  useLayoutEffect(() => {
+    const previous = previousStart.current;
+    previousStart.current = range ? { start: range.start, dayWidth } : null;
+    if (!own || !range || !previous || previous.dayWidth !== dayWidth || previous.start === range.start) return;
+    scrollLeftTo(own.scrollLeft + (previous.start - range.start) * dayWidth);
+  }, [range?.start, dayWidth]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (range && horizontal.width > 0) center.current = range.start + (horizontal.left + horizontal.width / 2) / dayWidth - 0.5;
   }, [horizontal, range, dayWidth]);
 
-  const labelOf = (name: string) => columns.find((x) => x.name === name)?.label ?? name;
+  const labelOf = useCallback((name: string) => columns.find((x) => x.name === name)?.label ?? name, [columns]);
   const valueOfRow = (row: number) => (name: string) => reader.valueOf(row, name) ?? null;
   const itemDays = (row: number, item: number) => (reader.isLoaded(row) ? daysOf(gantt, item, valueOfRow(row)) : null);
   const drawableItems = (row: number) =>
@@ -190,7 +200,7 @@ export function GanttPane(props: GanttProps) {
 
   /** 日付を動かして控えに書く。動かせなければ理由を読み上げる。 */
   const move = ({ row, item }: Position, part: DragPart, delta: number) => {
-    const reason = blockedReason(part, columnsOf(gantt, item, part), row, reader, edit);
+    const reason = blockedReason(part, columnsOf(gantt, item, part), row, reader, edit, canStartEditing);
     if (reason) {
       announce(reason);
       return;
@@ -226,9 +236,14 @@ export function GanttPane(props: GanttProps) {
     }
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
+    const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+    // 参照のみの左右キーは、線を選んでいなくても横に動かす
+    if (!edit && !event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      if (own) scrollLeftTo(own.scrollLeft + step * SCROLL_STEP);
+      return;
+    }
     const current = active ?? firstVisible();
     if (!current) return;
-    const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       for (let row = current.row + step, n = 0; row >= 0 && row < reader.count && n < MAX_ROW_SEARCH; row += step, n++) {
         const items = drawableItems(row);
@@ -244,10 +259,7 @@ export function GanttPane(props: GanttProps) {
       if (next !== undefined) select({ row: current.row, item: next });
       return;
     }
-    if (!edit) {
-      if (own) scrollLeftTo(own.scrollLeft + step * SCROLL_STEP);
-      return;
-    }
+    if (!edit) return;
     setActive(current);
     move(current, event.shiftKey && current.item < gantt.bars.length ? 'end' : 'move', step);
   };
@@ -274,7 +286,7 @@ export function GanttPane(props: GanttProps) {
     const handle = (event.target as Element).closest('.gantt-handle-start, .gantt-handle-end');
     const part: DragPart = handle?.classList.contains('gantt-handle-start') ? 'start' : handle ? 'end' : 'move';
     setActive(position);
-    const reason = blockedReason(part, columnsOf(gantt, position.item, part), position.row, reader, edit);
+    const reason = blockedReason(part, columnsOf(gantt, position.item, part), position.row, reader, edit, canStartEditing);
     if (reason) {
       announce(reason);
       return;
@@ -353,7 +365,7 @@ export function GanttPane(props: GanttProps) {
                   today={today}
                   top={vertical.top}
                   height={vertical.height}
-                  labelOf={labelOf}
+                  columns={columns}
                   active={activeExists ? active : null}
                   preview={drag}
                 />

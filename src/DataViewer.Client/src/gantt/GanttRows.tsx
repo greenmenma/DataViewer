@@ -1,5 +1,6 @@
 import { memo, useMemo, type ReactNode } from 'react';
-import type { GanttInfo } from '../features/search/types';
+import type { GanttInfo, SearchColumn } from '../features/search/types';
+import { formatCell } from '../grid/cells';
 import type { EditBuffer, RowEdit } from '../grid/edit/EditBuffer';
 import { ROW_HEIGHT } from '../grid/layout';
 import type { RowReader } from '../grid/rowReader';
@@ -38,14 +39,15 @@ interface RowsProps {
   today: Day;
   top: number;
   height: number;
-  labelOf: (name: string) => string;
+  /** 型、表示名、書式。参照が変わらなければ、行を描き直さない。 */
+  columns: SearchColumn[];
   active: { row: number; item: number } | null;
   preview: DragPreview | null;
 }
 
 /** 見えている行だけを描く。選んでいる行は、見えていなくても残す（読み上げの対象をなくさない）。 */
 export function Rows(props: RowsProps) {
-  const { baseId, gantt, reader, buffer, edit, range, dayWidth, today, top, height, labelOf, active, preview } = props;
+  const { baseId, gantt, reader, buffer, edit, range, dayWidth, today, top, height, columns, active, preview } = props;
   const names = useMemo(() => columnsOfGantt(gantt), [gantt]);
   const first = Math.max(0, Math.floor(top / ROW_HEIGHT));
   const last = Math.min(reader.count, Math.ceil((top + height) / ROW_HEIGHT) + 1);
@@ -77,7 +79,7 @@ export function Rows(props: RowsProps) {
         range={range}
         dayWidth={dayWidth}
         today={today}
-        labelOf={labelOf}
+        columns={columns}
       />,
     );
   }
@@ -98,11 +100,19 @@ interface GanttRowProps {
   range: GanttRange;
   dayWidth: number;
   today: Day;
-  labelOf: (name: string) => string;
+  columns: SearchColumn[];
 }
 
 const GanttRow = memo(function GanttRow(props: GanttRowProps) {
-  const { baseId, row, values, edit, errors, writable, activeItem, preview, gantt, range, dayWidth, today, labelOf } = props;
+  const { baseId, row, values, edit, errors, writable, activeItem, preview, gantt, range, dayWidth, today, columns } = props;
+  const columnOf = (name: string) => columns.find((x) => x.name === name);
+  const labelOf = (name: string) => columnOf(name)?.label ?? name;
+  const isNumber = (name: string) => columnOf(name)?.type === 'number';
+  const textOf = (name: string) => {
+    const value = valueOf(name);
+    const column = columnOf(name);
+    return column ? formatCell(value, column) : (value ?? '');
+  };
   const parsed = JSON.parse(values) as Record<string, string | null>;
   const valueOf = (name: string) => parsed[name] ?? null;
   const lanes = Math.max(1, gantt.bars.length);
@@ -147,8 +157,8 @@ const GanttRow = memo(function GanttRow(props: GanttRowProps) {
           left={(from - range.start) * dayWidth}
           width={(to - from + 1) * dayWidth}
           isReversed={isReversed}
-          color={colorOf(bar.color, bar.colorRules, valueOf)}
-          label={bar.label ? (valueOf(bar.label) ?? '') : ''}
+          color={colorOf(bar.color, bar.colorRules, valueOf, isNumber)}
+          label={bar.label ? textOf(bar.label) : ''}
           canStart={flags[item]!.includes('s') && !isReversed}
           canEnd={flags[item]!.includes('e')}
         />,
@@ -164,7 +174,7 @@ const GanttRow = memo(function GanttRow(props: GanttRowProps) {
           aria-label={name}
           data-row={row}
           data-item={item}
-          data-color={colorOf(milestone.color, milestone.colorRules, valueOf)}
+          data-color={colorOf(milestone.color, milestone.colorRules, valueOf, isNumber)}
           style={{ left: (clip(days.start) - range.start + 0.5) * dayWidth }}
         />,
       );

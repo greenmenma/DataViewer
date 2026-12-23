@@ -153,3 +153,12 @@ it('ドラッグの結果を保存すると、日付の列の変更として送�
     deletes: [],
   });
 });
+
+it('編集できない人が線を押すと、参照のみと伝える', async () => {
+  open();
+  const target = await bar();
+
+  fireEvent.pointerDown(target, { button: 0, clientX: 300, pointerId: 1 });
+
+  expect(screen.getByTestId('gantt-status')).toHaveTextContent('この画面では日付を変えられません。');
+});

@@ -291,6 +291,7 @@ function GanttArea({ info, screen, source, edit, scroller, unit, range, hasTotal
       bottom={hasTotals ? TOTALS_HEIGHT : 0}
       buffer={buffer}
       edit={ganttEdit}
+      canStartEditing={!!screen.edit}
       todayRequest={todayRequest}
       isFailed={!!range?.error}
       onRetry={() => void range?.refetch()}

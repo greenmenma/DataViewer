@@ -52,12 +52,13 @@ function sourceOf() {
 
 interface Options {
   isEditing?: boolean;
+  canStartEditing?: boolean;
   editable?: string[];
   isLocked?: boolean;
   prepare?: (buffer: EditBuffer) => void;
 }
 
-async function open({ isEditing = true, editable = ['S', 'E', 'DUE'], isLocked = false, prepare }: Options = {}) {
+async function open({ isEditing = true, canStartEditing = true, editable = ['S', 'E', 'DUE'], isLocked = false, prepare }: Options = {}) {
   const source = sourceOf();
   const buffer = new EditBuffer();
   prepare?.(buffer);
@@ -101,6 +102,7 @@ async function open({ isEditing = true, editable = ['S', 'E', 'DUE'], isLocked =
           bottom={0}
           buffer={isEditing ? buffer : undefined}
           edit={ganttEdit}
+          canStartEditing={canStartEditing}
         />
       </>
     );
@@ -277,5 +279,13 @@ it('終了日が開始日より前の線は、開始日の1日分を描き、終
   drag(reversed, 2 * DAY, 'end');
   expect(valueOf(buffer, 5, 'E')).toBe('2026-12-08T17:30:00');
   expect(valueOf(buffer, 5, 'S')).toBeUndefined();
+});
+
+it('編集できない人が線を押すと、編集を開始する案内ではなく参照のみと伝える', async () => {
+  await open({ isEditing: false, canStartEditing: false });
+
+  drag(barOf('T0'), DAY);
+
+  expect(announced()).toBe('この画面では日付を変えられません。');
 });
 

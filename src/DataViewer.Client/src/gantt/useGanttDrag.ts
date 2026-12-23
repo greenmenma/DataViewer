@@ -41,8 +41,9 @@ export function blockedReason(
   row: number,
   reader: RowReader,
   edit: GanttEditProps | undefined,
+  canStartEditing = true,
 ): string | undefined {
-  if (!edit) return '編集を開始してください。';
+  if (!edit) return canStartEditing ? '編集を開始してください。' : 'この画面では日付を変えられません。';
   if (edit.isLocked) return '保存しています。';
   if (!reader.isLoaded(row)) return 'この行はまだ読み込んでいません。';
   const id = reader.idOf(row);
