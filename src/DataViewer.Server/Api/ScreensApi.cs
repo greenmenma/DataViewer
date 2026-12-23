@@ -65,7 +65,7 @@ public sealed record GanttInfo(GanttUnit Unit, IReadOnlyList<GanttBar> Bars, IRe
 public static partial class ScreensApi
 {
     private const int MaxLimit = 1_000;
-    private const int MaxOptions = 1_000;
+    internal const int MaxOptions = 1_000;
 
     public static void Map(IEndpointRouteBuilder api)
     {
@@ -73,6 +73,7 @@ public static partial class ScreensApi
         group.AddEndpointFilter(TranslateErrorsAsync);
         UserViewsApi.Map(group);
         ChangesApi.Map(group);
+        ExportsApi.Map(group);
 
         group.MapGet("/", async (string id, HttpContext context, CancellationToken ct) =>
         {
@@ -181,12 +182,7 @@ public static partial class ScreensApi
             List<OptionItem> items;
             try
             {
-                var result = await database.QueryAsync(
-                    screen.View.Config.ConnectionId, sql, screen.View.UserParameters, MaxOptions, ct);
-                items = [.. result.Rows
-                    .Select(x => (Value: UserProfileLoader.ToText(x[0]), Label: UserProfileLoader.ToText(x[^1])))
-                    .Where(x => !string.IsNullOrEmpty(x.Value))
-                    .Select(x => new OptionItem(x.Value!, string.IsNullOrEmpty(x.Label) ? x.Value! : x.Label))];
+                items = await OutputRequest.QueryOptionsAsync(screen, sql, database, MaxOptions, ct);
             }
             catch (Exception ex) when (ex is ExternalDatabaseException or SqlTemplateException)
             {
@@ -220,21 +216,12 @@ public static partial class ScreensApi
 
     private static void Check(RowsRequest body, IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort, ScreenView view)
     {
-        if (columns.Any(x => view.FindColumn(x) is null) || sort.Any(x => view.FindColumn(x.Column) is not { Sortable: true }))
-        {
-            throw ScreenRequestException.Changed();
-        }
-
+        OutputRequest.CheckVisible(columns, sort, view);
         var error = body switch
         {
             { Limit: < 1 or > MaxLimit } => new ConfigError("limit", $"行数は 1〜{MaxLimit:#,##0} で指定してください。"),
             { Offset: < 0 } => new("offset", "行の位置が正しくありません。"),
-            _ when columns.Count == 0 => new("columns", "表示する列を 1 つ以上選んでください。"),
-            _ when columns.Distinct().Count() < columns.Count => new("columns", "同じ列が重なっています。"),
-            _ when sort.Count > ScreenValidator.MaxSortKeys
-                => new("sort", $"並べ替えは {ScreenValidator.MaxSortKeys} 列までにしてください。"),
-            _ when sort.DistinctBy(x => x.Column).Count() < sort.Count => new("sort", "並べ替えに同じ列が重なっています。"),
-            _ => null,
+            _ => OutputRequest.Validate(columns, sort),
         };
         if (error is not null)
         {

@@ -10,6 +10,7 @@ using DataViewer.Server.Access;
 using DataViewer.Server.Api;
 using DataViewer.Server.Api.Admin;
 using DataViewer.Server.Authentication;
+using DataViewer.Server.Exporting;
 using DataViewer.Server.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,6 +36,8 @@ builder.Services.AddSingleton(x => new RowKeyProtector(
 builder.Services.AddSingleton<IScreenWriter, ScreenWriter>();
 builder.Services.AddSingleton<DataChangeLogStore>();
 builder.Services.AddSingleton<UserViewStore>();
+builder.Services.AddSingleton(x => new ExportStore(Path.Combine(dataDirectory, "exports"), x.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService<ExportSweeper>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
