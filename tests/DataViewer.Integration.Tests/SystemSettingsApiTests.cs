@@ -73,6 +73,42 @@ public class SystemSettingsApiTests
     }
 
     [Theory]
+    [InlineData("infinite", 100, 30, HttpStatusCode.OK)]
+    [InlineData("page", 10, 1, HttpStatusCode.OK)]
+    [InlineData("page", 500, 300, HttpStatusCode.OK)]
+    [InlineData("page", 9, 30, HttpStatusCode.BadRequest)]
+    [InlineData("page", 501, 30, HttpStatusCode.BadRequest)]
+    [InlineData("page", 100, 0, HttpStatusCode.BadRequest)]
+    [InlineData("page", 100, 301, HttpStatusCode.BadRequest)]
+    public async Task 新しい検索画面の既定は検索画面と同じ範囲で保存できる(string mode, int pageSize, int timeout, HttpStatusCode expected)
+    {
+        using var app = CreateApp();
+        var client = app.CreateClient();
+        var body = new
+        {
+            value = new { systemName = "名前", showConfidential = false, confidentialText = "", defaultPagingMode = mode, defaultPageSize = pageSize, defaultTimeoutSeconds = timeout },
+            version = 0,
+        };
+
+        Assert.Equal(expected, (await client.PutWithTokenAsync(Path, body)).StatusCode);
+        if (expected == HttpStatusCode.OK)
+        {
+            var value = (await client.GetJsonAsync(Path)).GetProperty("value");
+            Assert.Equal((mode, pageSize, timeout), (value.GetProperty("defaultPagingMode").GetString(), value.GetProperty("defaultPageSize").GetInt32(), value.GetProperty("defaultTimeoutSeconds").GetInt32()));
+        }
+    }
+
+    [Fact]
+    public async Task 新しい検索画面の既定は前からの設定では一覧を続きで読み30秒にする()
+    {
+        using var app = CreateApp();
+
+        var value = (await app.CreateClient().GetJsonAsync(Path)).GetProperty("value");
+
+        Assert.Equal(("infinite", 100, 30), (value.GetProperty("defaultPagingMode").GetString(), value.GetProperty("defaultPageSize").GetInt32(), value.GetProperty("defaultTimeoutSeconds").GetInt32()));
+    }
+
+    [Theory]
     [InlineData(true, HttpStatusCode.BadRequest)]
     [InlineData(false, HttpStatusCode.OK)]
     public async Task 機密表示の文字は表示するときだけ必須(bool showConfidential, HttpStatusCode expected)

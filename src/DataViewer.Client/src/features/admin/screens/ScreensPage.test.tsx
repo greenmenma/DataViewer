@@ -57,6 +57,10 @@ const open = (routes = {}, value: object = orders, path = '/admin/screens/s1') =
     [`POST ${PATH}/preview`]: () => preview,
     'GET /api/admin/connections': () => [{ id: 'c1', version: 1, value: { name: '基幹DB', provider: 'oracle' } }],
     'GET /api/admin/groups': () => [{ id: 'g1', version: 1, value: { name: '派遣社員', description: '', rules: [] } }],
+    'GET /api/admin/settings/system': () => ({
+      value: { defaultPagingMode: 'infinite', defaultPageSize: 100, defaultTimeoutSeconds: 30 },
+      version: 0,
+    }),
     ...routes,
   });
 
@@ -235,4 +239,22 @@ it('検索画面がないときは先に接続が要ることも案内する', a
 
   expect(await screen.findByText('検索画面がまだありません')).toBeVisible();
   expect(screen.getByText('先に「接続」を追加してから、「検索画面を追加」で表やビューを選ぶか SQL を書くと、条件で探せる一覧の画面ができます。')).toBeVisible();
+});
+
+it('新しい検索画面はシステムの設定の既定で始まる', async () => {
+  open(
+    {
+      'GET /api/admin/settings/system': () => ({
+        value: { defaultPagingMode: 'page', defaultPageSize: 50, defaultTimeoutSeconds: 60 },
+        version: 1,
+      }),
+    },
+    orders,
+    '/admin/screens/new',
+  );
+
+  expect(await screen.findByLabelText('制限時間（秒）')).toHaveValue('60');
+  await goTo('一覧とガント');
+  expect(screen.getByRole('radio', { name: 'ページを切り替える' })).toBeChecked();
+  expect(screen.getByLabelText('1 ページの行数')).toHaveValue('50');
 });

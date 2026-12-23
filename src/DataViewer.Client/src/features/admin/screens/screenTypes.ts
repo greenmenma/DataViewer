@@ -225,14 +225,31 @@ export const newEdit = (): ScreenEdit => ({
 /** 編集の設定。段階 3 までに保存した定義にはないことがある。 */
 export const editOf = (config: ScreenConfig): ScreenEdit => config.edit ?? newEdit();
 
-export const newScreen = (): ScreenConfig => ({
+/** 新しい検索画面の既定。システムの設定で変えられる。 */
+export interface ScreenDefaults {
+  defaultPagingMode: ScreenConfig['paging']['mode'];
+  defaultPageSize: number;
+  defaultTimeoutSeconds: number;
+}
+
+export const SCREEN_DEFAULTS: ScreenDefaults = { defaultPagingMode: 'infinite', defaultPageSize: 100, defaultTimeoutSeconds: 30 };
+
+export const newScreen = (defaults: ScreenDefaults = SCREEN_DEFAULTS): ScreenConfig => ({
   name: '',
   path: '/',
   connectionId: '',
-  source: { mode: 'table', schema: null, table: null, withClause: '', sql: '', timeoutSeconds: 30, keyColumns: [] },
+  source: {
+    mode: 'table',
+    schema: null,
+    table: null,
+    withClause: '',
+    sql: '',
+    timeoutSeconds: defaults.defaultTimeoutSeconds,
+    keyColumns: [],
+  },
   columns: [],
   initialSort: [],
-  paging: { mode: 'infinite', pageSize: 100 },
+  paging: { mode: defaults.defaultPagingMode, pageSize: defaults.defaultPageSize },
   showTotals: false,
   restrictions: [],
   schemaVersion: 1,

@@ -13,6 +13,20 @@ public sealed partial class ScreenValidator : IConfigValidator
     public const int MaxColumns = 300;
     public const int MaxSortKeys = 5;
 
+    public const int MinPageSize = 10;
+
+    public const int MaxPageSize = 500;
+
+    /// <summary>新しい検索画面の 1 ページの行数。システムの設定で変えられる。</summary>
+    public const int DefaultPageSize = 100;
+
+    public const int MinTimeoutSeconds = 1;
+
+    public const int MaxTimeoutSeconds = 300;
+
+    /// <summary>新しい検索画面の制限時間。システムの設定で変えられる。</summary>
+    public const int DefaultTimeoutSeconds = 30;
+
     /// <summary>接続先の DB の種類によって、SQL の検査が変わる。</summary>
     public static IEnumerable<ConfigError> ValidateInput(ScreenConfig screen, ConfigSnapshot snapshot)
     {
@@ -50,9 +64,9 @@ public sealed partial class ScreenValidator : IConfigValidator
             yield return new("initialSort", "初期ソートには、並べ替えできる列を選んでください。");
         }
 
-        if (screen.Paging.PageSize is < 10 or > 500)
+        if (screen.Paging.PageSize is < MinPageSize or > MaxPageSize)
         {
-            yield return new("paging.pageSize", "1 ページの行数は 10〜500 で入力してください。");
+            yield return new("paging.pageSize", $"1 ページの行数は {MinPageSize}〜{MaxPageSize} で入力してください。");
         }
     }
 
@@ -113,9 +127,9 @@ public sealed partial class ScreenValidator : IConfigValidator
             }
         }
 
-        if (source.TimeoutSeconds is < 1 or > 300)
+        if (source.TimeoutSeconds is < MinTimeoutSeconds or > MaxTimeoutSeconds)
         {
-            yield return new("source.timeoutSeconds", "制限時間は 1〜300 秒で入力してください。");
+            yield return new("source.timeoutSeconds", $"制限時間は {MinTimeoutSeconds}〜{MaxTimeoutSeconds} 秒で入力してください。");
         }
 
         if (source.KeyColumns.Any(x => !columns.Contains(x)))

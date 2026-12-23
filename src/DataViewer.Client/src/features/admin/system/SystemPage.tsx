@@ -13,17 +13,35 @@ interface SystemSettings {
   timeZone: string;
   printLimit: number;
   csvFormulaGuard: boolean;
+  defaultPagingMode: "infinite" | "page";
+  defaultPageSize: number;
+  defaultTimeoutSeconds: number;
 }
 
 const MIN_PRINT_LIMIT = 100;
 const MAX_PRINT_LIMIT = 20_000;
+// 検索画面の欄と同じ範囲（サーバーの ScreenValidator と合わせる）
+const MIN_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 500;
+const MIN_TIMEOUT = 1;
+const MAX_TIMEOUT = 300;
 
-const validate = (value: SystemSettings): FieldErrors =>
-  value.printLimit >= MIN_PRINT_LIMIT && value.printLimit <= MAX_PRINT_LIMIT
-    ? {}
-    : {
-        printLimit: `印刷の上限は ${MIN_PRINT_LIMIT}〜${MAX_PRINT_LIMIT.toLocaleString("ja-JP")} 行で入力してください。`,
-      };
+const isIn = (value: number, min: number, max: number) => value >= min && value <= max;
+
+const validate = (value: SystemSettings): FieldErrors => ({
+  ...(!isIn(value.printLimit, MIN_PRINT_LIMIT, MAX_PRINT_LIMIT) && {
+    printLimit: `印刷の上限は ${MIN_PRINT_LIMIT}〜${MAX_PRINT_LIMIT.toLocaleString("ja-JP")} 行で入力してください。`,
+  }),
+  ...(!isIn(value.defaultPageSize, MIN_PAGE_SIZE, MAX_PAGE_SIZE) && {
+    defaultPageSize: `1 ページの行数は ${MIN_PAGE_SIZE}〜${MAX_PAGE_SIZE} 行で入力してください。`,
+  }),
+  ...(!isIn(value.defaultTimeoutSeconds, MIN_TIMEOUT, MAX_TIMEOUT) && {
+    defaultTimeoutSeconds: `制限時間は ${MIN_TIMEOUT}〜${MAX_TIMEOUT} 秒で入力してください。`,
+  }),
+});
+
+/** 数字だけを残して数にする。 */
+const digitsOf = (text: string, length: number) => Number(text.replace(/\D/g, "").slice(0, length));
 
 const PATH = "settings/system";
 
@@ -115,11 +133,7 @@ function Editor({ source }: { source: Versioned<SystemSettings> }) {
           className="input input-short"
           inputMode="numeric"
           value={value.printLimit ? String(value.printLimit) : ""}
-          onChange={(e) =>
-            change({
-              printLimit: Number(e.target.value.replace(/\D/g, "").slice(0, 6)),
-            })
-          }
+          onChange={(e) => change({ printLimit: digitsOf(e.target.value, 6) })}
         />
       </Field>
       <div className="field">
@@ -130,6 +144,50 @@ function Editor({ source }: { source: Versioned<SystemSettings> }) {
           onChange={(csvFormulaGuard) => change({ csvFormulaGuard })}
         />
       </div>
+      <h3 className="settings-subhead">新しい検索画面の既定</h3>
+      <p className="settings-lead">
+        検索画面を追加したときの初めの値です。作った後の検索画面は、それぞれの設定で変えられます。
+      </p>
+      <Field name="defaultPagingMode" label="続きの表示">
+        <select
+          className="input"
+          value={value.defaultPagingMode}
+          onChange={(e) =>
+            change({
+              defaultPagingMode: e.target.value as SystemSettings["defaultPagingMode"],
+            })
+          }
+        >
+          <option value="infinite">スクロールで続きを読む</option>
+          <option value="page">ページを切り替える</option>
+        </select>
+      </Field>
+      <Field
+        name="defaultPageSize"
+        label="1 ページの行数"
+        required
+        hint={`${MIN_PAGE_SIZE}〜${MAX_PAGE_SIZE} 行。ページを切り替えるときに使います。`}
+      >
+        <input
+          className="input input-short"
+          inputMode="numeric"
+          value={value.defaultPageSize ? String(value.defaultPageSize) : ""}
+          onChange={(e) => change({ defaultPageSize: digitsOf(e.target.value, 4) })}
+        />
+      </Field>
+      <Field
+        name="defaultTimeoutSeconds"
+        label="制限時間（秒）"
+        required
+        hint={`${MIN_TIMEOUT}〜${MAX_TIMEOUT} 秒。超えると検索を止めて、条件を絞るよう案内します。`}
+      >
+        <input
+          className="input input-short"
+          inputMode="numeric"
+          value={value.defaultTimeoutSeconds ? String(value.defaultTimeoutSeconds) : ""}
+          onChange={(e) => change({ defaultTimeoutSeconds: digitsOf(e.target.value, 4) })}
+        />
+      </Field>
     </SettingsForm>
   );
 }

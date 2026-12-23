@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { apiSend } from '../../../api/client';
 import type { FieldErrors } from '../../../ui/Field';
@@ -8,17 +8,15 @@ import { useAdminQuery } from '../shared/api';
 import { EmptyItems, ItemList } from '../shared/ItemList';
 import { SettingsForm } from '../shared/SettingsForm';
 import { useRemove } from '../shared/useRemove';
-import { useVersionedForm } from '../shared/useVersionedForm';
+import { useVersionedForm, type Versioned } from '../shared/useVersionedForm';
 import { ColumnsTab } from './ColumnsTab';
 import { EditTab } from './EditTab';
 import { ListTab } from './ListTab';
 import { RestrictionsTab } from './RestrictionsTab';
-import { newScreen, type ScreenConfig, type ScreenItem } from './screenTypes';
+import { newScreen, SCREEN_DEFAULTS, type ScreenConfig, type ScreenDefaults, type ScreenItem } from './screenTypes';
 import { SourceTab } from './SourceTab';
 
 const BASE = '/admin/screens';
-
-const NEW: ScreenItem = { id: '', version: 0, value: newScreen() };
 
 const TABS = ['source', 'columns', 'list', 'restrictions', 'edit'] as const;
 type Tab = (typeof TABS)[number];
@@ -48,10 +46,22 @@ function tabOf(field: string): Tab | undefined {
 
 export function ScreensPage() {
   const { id } = useParams();
+  const isNew = id === 'new';
+  // 新しい画面の既定は、システムの設定で決める（読めなければ元からの既定で始める）
+  const system = useAdminQuery<Versioned<ScreenDefaults>>('settings/system', isNew);
+  const isWaiting = isNew && system.isPending;
+  const defaults = system.data?.value;
+  const created = useMemo<ScreenItem>(
+    () => ({ id: '', version: 0, value: newScreen({ ...SCREEN_DEFAULTS, ...defaults }) }),
+    [defaults],
+  );
   return (
     <Loaded query={useAdminQuery<ScreenItem[]>('screens')}>
       {(items) => {
-        const selected = id === 'new' ? NEW : items.find((x) => x.id === id);
+        if (isWaiting) {
+          return null;
+        }
+        const selected = isNew ? created : items.find((x) => x.id === id);
         if (!selected && items[0]) {
           return <Navigate to={`${BASE}/${items[0].id}`} replace />;
         }

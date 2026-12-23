@@ -8,7 +8,7 @@ afterEach(closeApp);
 
 /** 版番号を確かめる、実際と同じ動きのサーバー。 */
 function openSystem(put?: (body: { version: number }) => unknown) {
-  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo', printLimit: 5000, csvFormulaGuard: false }, version: 1 };
+  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo', printLimit: 5000, csvFormulaGuard: false, defaultPagingMode: 'infinite', defaultPageSize: 100, defaultTimeoutSeconds: 30 }, version: 1 };
   return {
     ...openApp('/admin/system', {
       'GET /api/session': () => ({ ...session, ...stored.value }),
@@ -216,4 +216,30 @@ it('入力の誤りを出したら直前の「保存しました」を消す', a
 
   expect(await screen.findByText('システム名は 1〜100 文字で入力してください。')).toBeVisible();
   expect(screen.queryByText('保存しました')).toBeNull();
+});
+
+it('新しい検索画面の既定を保存できる', async () => {
+  const app = openSystem();
+  await userEvent.selectOptions(await screen.findByLabelText('続きの表示'), 'page');
+  const size = screen.getByLabelText('1 ページの行数');
+  await userEvent.clear(size);
+  await userEvent.type(size, '50');
+  const timeout = screen.getByLabelText('制限時間（秒）');
+  await userEvent.clear(timeout);
+  await userEvent.type(timeout, '60');
+  await save();
+
+  await screen.findByText('保存しました');
+  expect(app.of(`PUT ${PATH}`)[0]!.body).toMatchObject({ value: { defaultPagingMode: 'page', defaultPageSize: 50, defaultTimeoutSeconds: 60 } });
+});
+
+it('新しい検索画面の既定は範囲を外れると保存しない', async () => {
+  const app = openSystem();
+  const timeout = await screen.findByLabelText('制限時間（秒）');
+  await userEvent.clear(timeout);
+  await userEvent.type(timeout, '301');
+  await save();
+
+  expect(await screen.findByText('制限時間は 1〜300 秒で入力してください。')).toBeVisible();
+  expect(app.of(`PUT ${PATH}`)).toHaveLength(0);
 });

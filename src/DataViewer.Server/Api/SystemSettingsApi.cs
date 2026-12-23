@@ -1,3 +1,4 @@
+using DataViewer.Core.Screens;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Server.Authentication;
@@ -25,7 +26,10 @@ public static class SystemSettingsApi
                 body.Value?.ConfidentialText?.Trim()!,
                 body.Value?.TimeZone ?? SystemSettings.DefaultTimeZone,
                 body.Value?.PrintLimit ?? SystemSettings.DefaultPrintLimit,
-                body.Value?.CsvFormulaGuard ?? false);
+                body.Value?.CsvFormulaGuard ?? false,
+                body.Value?.DefaultPagingMode ?? PagingMode.Infinite,
+                body.Value?.DefaultPageSize ?? ScreenValidator.DefaultPageSize,
+                body.Value?.DefaultTimeoutSeconds ?? ScreenValidator.DefaultTimeoutSeconds);
             if (Validate(value, body.Version) is { } error)
             {
                 throw new ConfigValidationException([error]);
