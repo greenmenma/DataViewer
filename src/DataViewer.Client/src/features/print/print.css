@@ -13,8 +13,24 @@
   margin-bottom: 16px;
 }
 
+/* 読み込めないときの知らせ。ほかの画面の誤りの帯と同じく、枠と見出しで目立たせる */
 .print-error {
+  max-width: 40em;
+  margin: 48px auto;
+  padding: 16px 20px;
+  border: 1px solid var(--red);
+  border-left-width: 4px;
+  border-radius: 4px;
+}
+
+.print-error h1 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
   color: var(--red);
+}
+
+.print-error p {
+  margin: 0;
 }
 
 .print-table {

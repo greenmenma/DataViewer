@@ -135,4 +135,7 @@ it('印刷の内容がなければ理由を出す', async () => {
   });
 
   expect(await screen.findByText('印刷の内容が見つかりません。検索画面からもう一度印刷してください。')).toBeVisible();
+  // タブを見分けられるようにし、見出しの付いた枠で知らせる
+  expect(screen.getByRole('heading', { name: '印刷できません' })).toBeVisible();
+  expect(document.title).toBe('印刷できません');
 });

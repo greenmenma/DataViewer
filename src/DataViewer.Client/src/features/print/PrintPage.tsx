@@ -26,14 +26,17 @@ export function PrintPage() {
 
   useEffect(() => {
     if (query.data) document.title = `${query.data.screenName} の印刷|${query.data.systemName}`;
-  }, [query.data]);
+    // 読み込めないときも、ほかのタブと見分けられる名前にする
+    else if (query.error) document.title = '印刷できません';
+  }, [query.data, query.error]);
 
   if (query.error) {
     return (
       <main className="print-page">
-        <p role="alert" className="print-error">
-          {query.error instanceof ApiError ? query.error.message : '印刷の内容を読み込めませんでした。'}
-        </p>
+        <section role="alert" className="print-error">
+          <h1>印刷できません</h1>
+          <p>{query.error instanceof ApiError ? query.error.message : '印刷の内容を読み込めませんでした。'}</p>
+        </section>
       </main>
     );
   }
