@@ -93,14 +93,18 @@ function PrintTable({ job, group, available, gantt, valueOfRows }: TableProps) {
   const columns = group.columns.map((x) => byName.get(x)!);
   const types = new Map([...job.columns, ...job.ganttColumns].map((x) => [x.name, x]));
   const width = columns.reduce((sum, x) => sum + Math.round(x.column.width * group.scale), 0) + (gantt?.width ?? 0);
-  const span = columns.length + (gantt ? 1 : 0);
+  // 列が用紙より狭いときは、見出しを用紙の幅で出すため、余りを見えない詰め物の列に回す
+  const hasFiller = width < available;
+  const filler = hasFiller ? <td className="print-filler" aria-hidden="true" /> : null;
+  const span = columns.length + (gantt ? 1 : 0) + (hasFiller ? 1 : 0);
   return (
-    <table className="print-table" style={{ width: Math.min(width, available) }}>
+    <table className="print-table" style={{ width: hasFiller ? available : width }}>
       <colgroup>
         {columns.map(({ column }) => (
           <col key={column.name} style={{ width: Math.round(column.width * group.scale) }} />
         ))}
         {gantt && <col style={{ width: gantt.width }} />}
+        {hasFiller && <col />}
       </colgroup>
       <thead>
         <tr>
@@ -124,6 +128,7 @@ function PrintTable({ job, group, available, gantt, valueOfRows }: TableProps) {
             </th>
           ))}
           {gantt && <PrintGanttHead range={gantt.range} />}
+          {filler}
         </tr>
       </thead>
       <tbody>
@@ -146,6 +151,7 @@ function PrintTable({ job, group, available, gantt, valueOfRows }: TableProps) {
                 }}
               />
             )}
+            {filler}
           </tr>
         ))}
       </tbody>

@@ -66,6 +66,16 @@ it('列のまとまりごとに表を分ける', async () => {
   expect(within(tables[1]!).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['番号', '列B']);
 });
 
+it('列の少ない表でも見出しは用紙の幅いっぱいに出し、列は指定の幅のままにする', async () => {
+  open({ ...JOB, orientation: 'portrait', columns: [col('ID', '番号', { width: 80 })], rows: [['1']] });
+
+  const table = await screen.findByRole('table');
+  // A4 縦の用紙の幅。余りは見えない詰め物の列が受け持つ
+  expect(table).toHaveStyle({ width: '718px' });
+  expect(table.querySelector('col')).toHaveStyle({ width: '80px' });
+  expect(within(table).getAllByRole('columnheader').map((x) => x.textContent)).toEqual(['番号']);
+});
+
 it('ガント付きならガントを描く', async () => {
   open({
     ...JOB,

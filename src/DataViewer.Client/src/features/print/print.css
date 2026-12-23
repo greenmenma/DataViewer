@@ -50,7 +50,17 @@
   text-align: left;
 }
 
+.print-table td {
+  /* 値がすべて空の行もつぶれないようにする（表のセルでは最小の高さになる） */
+  height: 1.6em;
+}
+
+.print-table .print-filler {
+  border: 0;
+}
+
 .print-table td.print-header {
+  height: auto;
   padding: 0 0 6px;
   border: 0;
   font-size: 11px;

@@ -10,6 +10,8 @@ export const SEARCH = 'http://localhost:5184';
 export const EDIT = 'http://localhost:5185';
 /** ガントのテスト専用。 */
 export const GANTT = 'http://localhost:5186';
+/** 出力と印刷のテスト専用。 */
+export const OUTPUT = 'http://localhost:5187';
 
 const server = (url: string, userId: string) => ({
   command: `node server.mjs ${new URL(url).port} ${userId}`,
@@ -31,5 +33,5 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
-  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001'), server(EDIT, 'U1001'), server(GANTT, 'U1001')],
+  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001'), server(EDIT, 'U1001'), server(GANTT, 'U1001'), server(OUTPUT, 'U1001')],
 });

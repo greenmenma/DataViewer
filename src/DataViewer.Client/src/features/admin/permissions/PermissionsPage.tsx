@@ -149,8 +149,6 @@ function Editor({ resource, name, groups, source }: TargetProps & { source: Perm
       <p className="settings-lead">
         欄を押すたびに「許可」「拒否」「未設定」と切り替わります。どこにも設定がない人は利用できません。
         {!resource.endsWith(':*') && 'かっこ付きの文字は、上位から引き継いだ設定です。'}
-        {resource.startsWith('Screen:') &&
-          '出力、印刷は、それぞれの機能ができてから使われます。今は設定だけできます。'}
       </p>
       {subjects.length > 0 && (
         <div className="table-scroll">
