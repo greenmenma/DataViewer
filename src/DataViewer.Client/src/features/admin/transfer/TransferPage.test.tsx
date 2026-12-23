@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeApp, openApp, problem } from '../../../test/fakeApi';
 import type { ImportPreview } from './transferTypes';
@@ -31,7 +31,7 @@ function openTransfer(routes: Record<string, (body: unknown) => unknown> = {}) {
       items: [{ name: '20261223', createdAt: '2026-12-23T00:01:00Z', sizeBytes: 2_500_000 }],
     }),
     [PREVIEW]: () => preview(),
-    [APPLY]: () => ({ revision: 13 }),
+    [APPLY]: () => ({ revision: 13, savedAs: 'before-import_20261223_100000.json' }),
     ...routes,
   });
 }
@@ -70,7 +70,7 @@ it('反映の前に削除の件数を示して確かめる', async () => {
   expect(within(dialog).getByText(/削除 2 件を含みます/)).toBeVisible();
   await userEvent.click(within(dialog).getByRole('button', { name: '置き換える' }));
 
-  expect(await screen.findByText('取り込みました。接続のパスワードを入力し直してください。')).toBeVisible();
+  expect(await screen.findByText(/^取り込みました。接続のパスワードを入力し直してください。/)).toBeVisible();
   const sent = app.of(APPLY)[0]!.body as FormData;
   expect([sent.get('format'), sent.get('baseRevision')]).toEqual(['json', '12']);
 });
@@ -145,4 +145,53 @@ it('設定の左に移行・バックアップがある', async () => {
   openTransfer();
 
   expect(await screen.findByRole('link', { name: '移行・バックアップ' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('反映したら置き換える前の設定を残したことを知らせ画面全体を読み直す', async () => {
+  const app = openTransfer();
+  await check();
+  await userEvent.click(await screen.findByRole('button', { name: '反映する' }));
+  const dialog = await screen.findByRole('dialog', { name: '設定を置き換えますか？' });
+  expect(dialog).toHaveTextContent('置き換える前の設定は、データの場所の backups フォルダーにファイルで残します。そのファイルを取り込むと元に戻せます。');
+  expect(dialog).not.toHaveTextContent('履歴と記録');
+  const sessions = app.of('GET /api/session').length;
+  await userEvent.click(within(dialog).getByRole('button', { name: '置き換える' }));
+
+  const done = await screen.findByText(/置き換える前の設定は backups フォルダーの before-import_20261223_100000\.json に残しました。/);
+  // ヘッダのシステム名なども新しい設定で出し直す
+  await waitFor(() => expect(app.of('GET /api/session').length).toBeGreaterThan(sessions));
+  // ボタンが消えても、結果の文にフォーカスを移す
+  expect(document.activeElement).toBe(done);
+});
+
+it('削除がなければ確認で削除の件数を言わない', async () => {
+  openTransfer({ [PREVIEW]: () => preview({ summary: [{ type: 'menu', added: 1, changed: 0, deleted: 0, unchanged: 0 }] }) });
+  await check();
+  await userEvent.click(await screen.findByRole('button', { name: '反映する' }));
+
+  expect(await screen.findByRole('dialog', { name: '設定を置き換えますか？' })).not.toHaveTextContent('削除');
+});
+
+it('確認した後は結果の見出しにフォーカスを移す', async () => {
+  openTransfer();
+  await check();
+
+  const heading = await screen.findByRole('heading', { name: '取り込むと変わる内容' });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
+it('書き出した後は結果の文にフォーカスを移す', async () => {
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => undefined;
+  openTransfer({ 'POST /api/admin/transfer/export': () => new Response('{}', { headers: { 'Content-Disposition': 'attachment; filename=a.json' } }) });
+  await userEvent.click(await screen.findByRole('button', { name: '書き出す' }));
+
+  const result = await screen.findByText(/書き出しました/);
+  await waitFor(() => expect(document.activeElement).toBe(result));
+});
+
+it('旧システムの XML はまだ選べない', async () => {
+  openTransfer();
+
+  expect(await screen.findByRole('option', { name: '旧システムの設定（XML・準備中）' })).toBeDisabled();
 });

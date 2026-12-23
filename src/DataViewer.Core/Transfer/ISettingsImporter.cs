@@ -46,5 +46,5 @@ public sealed class LegacyXmlSettingsImporter : ISettingsImporter
     public string Format => "xml";
 
     public Task<ImportSource> ReadAsync(Stream file, CancellationToken ct)
-        => throw new ImportFormatException("旧システムの設定（XML）の変換は、XML の実物を確かめてから作ります。今は取り込めません。");
+        => throw new ImportFormatException("旧システムの設定（XML）は、まだ取り込めません。このシステムで書き出した JSON ファイルを選んでください。");
 }

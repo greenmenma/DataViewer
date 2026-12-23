@@ -98,7 +98,7 @@ public sealed class SettingsPackageJsonTests
         var ex = await Assert.ThrowsAsync<ImportFormatException>(
             () => new LegacyXmlSettingsImporter().ReadAsync(new MemoryStream("<root />"u8.ToArray()), Ct));
 
-        Assert.Equal("旧システムの設定（XML）の変換は、XML の実物を確かめてから作ります。今は取り込めません。", ex.Message);
+        Assert.Equal("旧システムの設定（XML）は、まだ取り込めません。このシステムで書き出した JSON ファイルを選んでください。", ex.Message);
     }
 
     [Fact]

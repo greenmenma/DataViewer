@@ -188,3 +188,12 @@ it('印刷の上限が範囲の外なら理由を出して保存しない', asyn
   expect(await screen.findByText('印刷の上限は 100〜20,000 行で入力してください。')).toBeVisible();
   expect(app.of(`PUT ${PATH}`)).toHaveLength(0);
 });
+
+it('保存ボタンで保存した後もフォーカスを見失わない', async () => {
+  openSystem();
+  await typeName('新しい名前');
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await screen.findByText('保存しました');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'システム' })));
+});

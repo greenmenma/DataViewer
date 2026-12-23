@@ -42,6 +42,7 @@ export interface Backups {
 }
 
 export const IMPORT_FORMATS = [
-  { value: 'json', label: 'このシステムの設定（JSON）', accept: '.json' },
-  { value: 'xml', label: '旧システムの設定（XML）', accept: '.xml' },
+  { value: 'json', label: 'このシステムの設定（JSON）', accept: '.json', disabled: false },
+  // 変換は旧システムの XML の実物を確かめてから作る
+  { value: 'xml', label: '旧システムの設定（XML・準備中）', accept: '.xml', disabled: true },
 ] as const;

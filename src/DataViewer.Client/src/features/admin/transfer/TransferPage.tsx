@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, apiDownload, apiSend } from '../../../api/client';
 import { Check } from '../../../ui/Field';
 import { useFeedback } from '../../../ui/Feedback';
@@ -22,6 +22,17 @@ export function TransferPage() {
   );
 }
 
+/** 値が出たら、その要素にフォーカスを移す。押したボタンが処理中に無効になっても、場所を見失わない。 */
+function useFocusWhenShown<T extends HTMLElement>(value: unknown) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (value) {
+      ref.current?.focus();
+    }
+  }, [value]);
+  return ref;
+}
+
 const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : '処理できませんでした。もう一度お試しください。';
 
@@ -29,6 +40,7 @@ function ExportSection() {
   const [includeUserViews, setIncludeUserViews] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; isError: boolean }>();
+  const resultRef = useFocusWhenShown<HTMLParagraphElement>(result);
   return (
     <section aria-labelledby="transfer-export">
       <h3 id="transfer-export" className="settings-subhead">
@@ -68,7 +80,12 @@ function ExportSection() {
         </button>
       </p>
       {result && (
-        <p className={result.isError ? 'notice notice-error' : undefined} role={result.isError ? 'alert' : 'status'}>
+        <p
+          ref={resultRef}
+          tabIndex={-1}
+          className={result.isError ? 'notice notice-error' : undefined}
+          role={result.isError ? 'alert' : 'status'}
+        >
           {result.text}
         </p>
       )}
@@ -87,6 +104,8 @@ function ImportSection() {
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<string>();
   const [isBusy, setIsBusy] = useState(false);
+  const errorRef = useFocusWhenShown<HTMLParagraphElement>(error);
+  const doneRef = useFocusWhenShown<HTMLParagraphElement>(done);
   const accept = IMPORT_FORMATS.find((x) => x.value === format)?.accept;
 
   const formOf = (extra: Record<string, string> = {}) => {
@@ -122,7 +141,8 @@ function ImportSection() {
     const deleted = current.summary.reduce((sum, x) => sum + x.deleted, 0);
     const isOk = await feedback.confirm({
       title: '設定を置き換えますか？',
-      body: `今の設定を、このファイルの内容に置き換えます。削除 ${deleted} 件を含みます。変更前の設定は、「履歴と記録」から戻せます。`,
+      body: `今の設定を、このファイルの内容に置き換えます。${deleted > 0 ? `削除 ${deleted} 件を含みます。` : ''}`
+        + '置き換える前の設定は、データの場所の backups フォルダーにファイルで残します。そのファイルを取り込むと元に戻せます。',
       action: '置き換える',
       isDanger: true,
     });
@@ -131,12 +151,13 @@ function ImportSection() {
     }
     await run(async () => {
       const send = (confirmed: boolean) =>
-        apiSend('POST', 'api/admin/transfer/import/apply', formOf({
+        apiSend<{ savedAs: string }>('POST', 'api/admin/transfer/import/apply', formOf({
           baseRevision: String(current.baseRevision),
           ...(confirmed && { confirmed: 'true' }),
         }));
+      let result: { savedAs: string };
       try {
-        await send(false);
+        result = await send(false);
       } catch (e) {
         if (!(e instanceof ApiError) || e.code !== 'self_lockout') {
           if (e instanceof ApiError && e.code === 'settings_changed') {
@@ -153,13 +174,16 @@ function ImportSection() {
         if (!isConfirmed) {
           return;
         }
-        await send(true);
+        result = await send(true);
       }
       const needsPassword = current.notes.some((x) => x.message.includes('パスワード'));
       setPreview(undefined);
-      setDone(needsPassword ? '取り込みました。接続のパスワードを入力し直してください。' : '取り込みました。');
-      // 設定画面の一覧を読み直す
-      await queryClient.invalidateQueries({ queryKey: ['admin'] });
+      setDone(
+        `取り込みました。${needsPassword ? '接続のパスワードを入力し直してください。' : ''}`
+          + `置き換える前の設定は backups フォルダーの ${result.savedAs} に残しました。`,
+      );
+      // ヘッダのシステム名やメニューも含め、すべて読み直す
+      await queryClient.invalidateQueries();
     });
   };
 
@@ -185,7 +209,7 @@ function ImportSection() {
           }}
         >
           {IMPORT_FORMATS.map((x) => (
-            <option key={x.value} value={x.value}>
+            <option key={x.value} value={x.value} disabled={x.disabled}>
               {x.label}
             </option>
           ))}
@@ -211,11 +235,15 @@ function ImportSection() {
         </button>
       </p>
       {error && (
-        <p className="notice notice-error" role="alert">
+        <p ref={errorRef} tabIndex={-1} className="notice notice-error" role="alert">
           {error}
         </p>
       )}
-      {done && <p role="status">{done}</p>}
+      {done && (
+        <p ref={doneRef} tabIndex={-1} role="status">
+          {done}
+        </p>
+      )}
       {preview && (
         <>
           <ImportResult preview={preview} />

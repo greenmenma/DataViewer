@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { TYPES } from '../history/historyTypes';
 import type { ImportNote, ImportPreview } from './transferTypes';
 
@@ -9,8 +10,14 @@ export function ImportResult({ preview }: { preview: ImportPreview }) {
     preview.icons > 0 && `アイコン ${preview.icons} 件`,
     preview.userViews !== null && `利用者が保存した条件と表示設定 ${preview.userViews} 件`,
   ].filter(Boolean);
+  // 確認した後、結果の先頭に移る（押したボタンは処理中に無効になり、フォーカスが外れるため）
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <>
+      <h4 ref={heading} tabIndex={-1} className="settings-subhead">
+        取り込むと変わる内容
+      </h4>
       <table className="table" aria-label="取り込むと変わる設定">
         <thead>
           <tr>

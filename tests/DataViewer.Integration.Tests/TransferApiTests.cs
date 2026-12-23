@@ -278,7 +278,7 @@ public sealed class TransferApiTests : IDisposable
         var response = await client.SendWithTokenAsync(HttpMethod.Post, Preview, Form("<root />", format: "xml"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains("XML の実物を確かめてから", (await response.ReadJsonAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
+        Assert.Contains("まだ取り込めません", (await response.ReadJsonAsync()).GetProperty("detail").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -28,13 +28,22 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
   // 送信した後、最初の誤りへ移動する。入力中に誤りが減ったときは動かさない
   const [submitCount, setSubmitCount] = useState(0);
   const focused = useRef<Element>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const invalid = ref.current!.querySelector<HTMLElement>('[aria-invalid="true"]');
     if (invalid) {
       invalid.focus();
-    } else if (document.activeElement === document.body && focused.current instanceof HTMLElement) {
-      // 保存中に外れたフォーカスを、元の欄に戻す
-      focused.current.focus();
+    } else {
+      // 保存中に外れたフォーカスを、元の欄に戻す。戻す先が無効になった保存ボタンなら、見出しに移す
+      // （ブラウザーは無効になったボタンからフォーカスを外し、キーボードで操作する人が場所を見失う）
+      const active = document.activeElement;
+      const isLost = active === document.body || (active instanceof HTMLButtonElement && active.disabled);
+      const back = focused.current;
+      if (isLost && back instanceof HTMLElement && back.isConnected && !(back instanceof HTMLButtonElement && back.disabled)) {
+        back.focus();
+      } else if (isLost) {
+        heading.current?.focus();
+      }
     }
   }, [submitCount]);
 
@@ -50,7 +59,9 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
       }}
     >
       <header className="settings-head">
-        <h2>{title}</h2>
+        <h2 ref={heading} tabIndex={-1}>
+          {title}
+        </h2>
         {isDirty && <span className="settings-dirty">未保存の変更があります</span>}
         <div className="settings-actions">
           {actions}
