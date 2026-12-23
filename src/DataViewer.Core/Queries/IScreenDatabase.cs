@@ -31,6 +31,17 @@ public interface IScreenDatabase
     Task<ScreenResult> ExecuteAsync(
         string connectionId, SqlStatement statement, int timeoutSeconds, bool withKeyInfo, CancellationToken ct);
 
+    /// <summary>行を 1 行ずつ onRow に渡す（出力のため、行をまとめて持たない）。値の形は ExecuteAsync と同じ。</summary>
+    /// <param name="limit">全件を読み終えるまでの制限時間。</param>
+    /// <param name="onRow">行ごとに新しい配列を渡す。例外を投げたら読むのをやめ、問い合わせを止めて、その例外をそのまま投げる。</param>
+    /// <returns>結果の列。</returns>
+    /// <exception cref="ExternalDatabaseException">接続できない。</exception>
+    /// <exception cref="QueryTimeoutException">時間切れ。</exception>
+    /// <exception cref="QueryFailedException">SQL の誤り。</exception>
+    Task<IReadOnlyList<ScreenResultColumn>> StreamAsync(
+        string connectionId, SqlStatement statement, TimeSpan limit, Func<IReadOnlyList<string?>, CancellationToken, ValueTask> onRow,
+        CancellationToken ct);
+
     /// <summary>SQL を実行せずに、結果の列と元の表の情報を読む（更新方法の判定に使う）。</summary>
     /// <exception cref="ExternalDatabaseException">接続できない。</exception>
     /// <exception cref="QueryTimeoutException">時間切れ。</exception>

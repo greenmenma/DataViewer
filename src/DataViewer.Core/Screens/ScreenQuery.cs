@@ -60,6 +60,17 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
             body => _syntax.Page(string.Join(", ", selected.Select(_syntax.Quote)), body + orderBy, offset > 0));
     }
 
+    /// <summary>出力のため、Rows と同じ条件と並び順（キーを足したもの）で、件数の上限を付けずに全件を取る。</summary>
+    /// <param name="columns">取り出す列。並べ替えに使う列は加えない。</param>
+    public SqlStatement All(IReadOnlyList<string> columns, IReadOnlyList<SortKey> sort)
+    {
+        var fullSort = FullSort(sort);
+        var orderBy = fullSort.Count == 0
+            ? ""
+            : "\nORDER BY " + string.Join(", ", fullSort.Select(x => _syntax.OrderBy(SortExpression(x.Column), x.Direction)));
+        return Build(string.Join(", ", columns.Select(Column)), null, [], body => body + orderBy);
+    }
+
     /// <summary>定義の SQL が返す列をすべて、先頭から取り出す。</summary>
     public SqlStatement Preview(int limit)
     {

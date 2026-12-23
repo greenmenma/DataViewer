@@ -281,4 +281,31 @@ public sealed class ScreenQueryTests
         Assert.Null(GanttRange.From([null], [null]));
         Assert.Equal(new GanttRange("2026-12-01", "2026-12-01"), GanttRange.From(["2026-12-01"], [null]));
     }
+
+    [Theory]
+    [InlineData(DatabaseProvider.SqlServer)]
+    [InlineData(DatabaseProvider.Oracle)]
+    [InlineData(DatabaseProvider.PostgreSql)]
+    public void 全件はRowsと同じ条件と並び順で件数の上限を付けない(DatabaseProvider provider)
+    {
+        var view = View(provider, rowFilters: ["AREA = 1"], keys: ["ID"]);
+        var query = new ScreenQuery(view, And(When("NAME", FilterOperator.Contains, "a")), Today);
+        SortKey[] sort = [new("DAY", SortDirection.Desc)];
+
+        var all = query.All(["NAME"], sort);
+        var rows = query.Rows(["NAME"], sort, 0, 10, null);
+
+        var text = Flat(all.Text);
+        Assert.DoesNotContain("OFFSET", text);
+        Assert.DoesNotContain("FETCH", text);
+        Assert.DoesNotContain("ROWNUM", text);
+        Assert.DoesNotContain("LIMIT", text);
+        // キーを足した並び順で、条件と行の制限は Rows と同じ
+        Assert.Matches(@"ORDER BY .*DAY.* DESC.*, .*ID", text);
+        Assert.Contains("(AREA = 1 )", text);
+        Assert.Equal(rows.Parameters.Where(x => x.Name is not (SqlSyntax.OffsetName or SqlSyntax.LimitName)), all.Parameters);
+        // 並べ替えに使う列は取り出さない（出す列だけ）
+        Assert.StartsWith("SELECT", text);
+        Assert.DoesNotContain("DAY", text[..text.IndexOf("FROM", StringComparison.Ordinal)]);
+    }
 }

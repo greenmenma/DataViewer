@@ -18,6 +18,33 @@ public sealed class FakeScreenDatabase : IScreenDatabase
         return OnExecute(statement, ct);
     }
 
+    /// <summary>全件の読み出し。既定は、ExecuteAsync と同じ結果を 1 行ずつ渡す。</summary>
+    public Func<SqlStatement, Func<IReadOnlyList<string?>, CancellationToken, ValueTask>, CancellationToken, Task<IReadOnlyList<ScreenResultColumn>>>? OnStream
+    {
+        get;
+        set;
+    }
+
+    public async Task<IReadOnlyList<ScreenResultColumn>> StreamAsync(
+        string connectionId, SqlStatement statement, TimeSpan limit, Func<IReadOnlyList<string?>, CancellationToken, ValueTask> onRow,
+        CancellationToken ct)
+    {
+        Statements.Enqueue(statement);
+        if (OnStream is { } stream)
+        {
+            return await stream(statement, onRow, ct);
+        }
+
+        var result = await OnExecute(statement, ct);
+        foreach (var row in result.Rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            await onRow(row, ct);
+        }
+
+        return result.Columns;
+    }
+
     /// <summary>元の表を調べる問い合わせへの応答。既定は、列の情報なし。</summary>
     public Func<SqlStatement, IReadOnlyList<ScreenResultColumn>> OnDescribe { get; set; } = _ => [];
 
