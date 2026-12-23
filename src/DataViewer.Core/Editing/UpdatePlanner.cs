@@ -113,8 +113,10 @@ public static class UpdatePlanner
                     || column.BaseSchema.Equals(target.Schema, StringComparison.OrdinalIgnoreCase));
         var known = described.Where(x => !string.IsNullOrEmpty(x.BaseTable)).ToList();
         var canTell = known.Any(IsTarget);
+        // キーの列は外さない（1 対 1 で結合した表のキーは、等しい値で結んでいるため、更新先のキーとして使える）
         bool IsOtherTable(string name)
-            => canTell && known.FirstOrDefault(x => x.Name == name) is { } column && !IsTarget(column);
+            => canTell && !config.Source.KeyColumns.Contains(name)
+                && known.FirstOrDefault(x => x.Name == name) is { } column && !IsTarget(column);
 
         // 大文字と小文字の扱いが DB ごとに違うため、名前は区別せずに対応付け、表の側の書き方を使う
         return config.Columns

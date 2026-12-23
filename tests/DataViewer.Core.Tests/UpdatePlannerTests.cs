@@ -144,6 +144,19 @@ public sealed class UpdatePlannerTests
     }
 
     [Fact]
+    public void 結合した表のキーの列は更新先の表のキーとして対応付ける()
+    {
+        // SELECT c.ORDER_NO, x.NOTE FROM HEADERS c JOIN ORDERS x ON x.ORDER_NO = c.ORDER_NO で、更新先を ORDERS にしたとき
+        var config = Config(UpdateMode.Table, Orders, keys: ["ORDER_NO"], columns: ["ORDER_NO", "NOTE"]);
+        ScreenResultColumn[] described = [Described("ORDER_NO", table: "HEADERS"), Described("NOTE")];
+
+        var plan = UpdatePlanner.Plan(config, described, OrdersInfo);
+
+        Assert.True(plan.CanEdit, string.Join(" ", plan.Reasons));
+        Assert.Equal("ORDER_NO", plan.ColumnMap["ORDER_NO"]);
+    }
+
+    [Fact]
     public void ビューから読んで元の表を指定したときは名前で対応付ける()
     {
         // 元の表としてビューの名前が返り、更新先の表がどの列の元にもないときは、見分けられないため外さない
