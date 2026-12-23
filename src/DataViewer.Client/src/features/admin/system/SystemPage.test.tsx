@@ -8,7 +8,7 @@ afterEach(closeApp);
 
 /** 版番号を確かめる、実際と同じ動きのサーバー。 */
 function openSystem(put?: (body: { version: number }) => unknown) {
-  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo' }, version: 1 };
+  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo', printLimit: 5000, csvFormulaGuard: false }, version: 1 };
   return {
     ...openApp('/admin/system', {
       'GET /api/session': () => ({ ...session, ...stored.value }),
@@ -162,4 +162,29 @@ it('一度も保存していなくても、変えるまで保存ボタンを押�
   });
   await screen.findByLabelText('システム名');
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+});
+
+it('印刷の上限とCSVの数式対策を保存する', async () => {
+  const app = openSystem();
+  const limit = await screen.findByLabelText('印刷の上限');
+  expect(limit).toHaveValue('5000');
+
+  await userEvent.clear(limit);
+  await userEvent.type(limit, '8000');
+  await userEvent.click(screen.getByRole('checkbox', { name: /数式として動かないようにする/ }));
+  await save();
+
+  await screen.findByText('保存しました');
+  expect(app.of(`PUT ${PATH}`)[0]?.body).toMatchObject({ value: { printLimit: 8000, csvFormulaGuard: true } });
+});
+
+it('印刷の上限が範囲の外なら理由を出して保存しない', async () => {
+  const app = openSystem();
+  const limit = await screen.findByLabelText('印刷の上限');
+  await userEvent.clear(limit);
+  await userEvent.type(limit, '99');
+  await save();
+
+  expect(await screen.findByText('印刷の上限は 100〜20,000 行で入力してください。')).toBeVisible();
+  expect(app.of(`PUT ${PATH}`)).toHaveLength(0);
 });

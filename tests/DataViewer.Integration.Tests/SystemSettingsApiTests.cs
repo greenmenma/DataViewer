@@ -117,4 +117,64 @@ public class SystemSettingsApiTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
+
+    [Fact]
+    public async Task 印刷の上限とCSVの数式対策を保存して読める()
+    {
+        using var app = CreateApp();
+        var client = app.CreateClient();
+        var body = new { value = new { systemName = "受注", showConfidential = false, confidentialText = "", printLimit = 12_000, csvFormulaGuard = true }, version = 0 };
+
+        var response = await client.PutWithTokenAsync(Path, body);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var value = (await client.GetJsonAsync(Path)).GetProperty("value");
+        Assert.Equal(12_000, value.GetProperty("printLimit").GetInt32());
+        Assert.True(value.GetProperty("csvFormulaGuard").GetBoolean());
+    }
+
+    [Theory]
+    [InlineData(99, HttpStatusCode.BadRequest)]
+    [InlineData(100, HttpStatusCode.OK)]
+    [InlineData(20_000, HttpStatusCode.OK)]
+    [InlineData(20_001, HttpStatusCode.BadRequest)]
+    public async Task 印刷の上限が範囲の外なら保存しない(int printLimit, HttpStatusCode expected)
+    {
+        using var app = CreateApp();
+        var body = new { value = new { systemName = "受注", showConfidential = false, confidentialText = "", printLimit }, version = 0 };
+
+        var response = await app.CreateClient().PutWithTokenAsync(Path, body);
+
+        Assert.Equal(expected, response.StatusCode);
+        if (expected == HttpStatusCode.BadRequest)
+        {
+            Assert.Contains("印刷の上限は 100〜20,000 行で入力してください。", await response.Content.ReadAsStringAsync(Ct));
+        }
+    }
+
+    [Fact]
+    public async Task 前の段階の設定は既定値で読む()
+    {
+        using var app = CreateApp();
+        var client = app.CreateClient();
+        Assert.Equal(5_000, (await client.GetJsonAsync(Path)).GetProperty("value").GetProperty("printLimit").GetInt32());
+
+        // 段階 5 までの画面が送る形（新しい項目がない）でも保存でき、既定値になる
+        await client.PutWithTokenAsync(Path, Body("前の形"));
+
+        var value = (await client.GetJsonAsync(Path)).GetProperty("value");
+        Assert.Equal(5_000, value.GetProperty("printLimit").GetInt32());
+        Assert.False(value.GetProperty("csvFormulaGuard").GetBoolean());
+    }
+
+    [Fact]
+    public async Task セッションの応答に印刷の上限を返す()
+    {
+        using var app = CreateApp();
+        var client = app.CreateClient();
+        await client.PutWithTokenAsync(
+            Path, new { value = new { systemName = "受注", showConfidential = false, confidentialText = "", printLimit = 300 }, version = 0 });
+
+        Assert.Equal(300, (await client.GetJsonAsync("/api/session")).GetProperty("printLimit").GetInt32());
+    }
 }

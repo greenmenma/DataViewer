@@ -26,7 +26,9 @@ public static class SystemSettingsApi
                 body.Value?.SystemName?.Trim() ?? "",
                 body.Value?.ShowConfidential ?? true,
                 body.Value?.ConfidentialText?.Trim()!,
-                body.Value?.TimeZone ?? SystemSettings.DefaultTimeZone);
+                body.Value?.TimeZone ?? SystemSettings.DefaultTimeZone,
+                body.Value?.PrintLimit ?? SystemSettings.DefaultPrintLimit,
+                body.Value?.CsvFormulaGuard ?? false);
             if (Validate(value, body.Version) is { } error)
             {
                 throw new ConfigValidationException([error]);
@@ -45,6 +47,10 @@ public static class SystemSettingsApi
                 => new("confidentialText", $"機密表示の文字は {ConfidentialTextMaxLength} 文字以内で入力してください。"),
             { ShowConfidential: true, ConfidentialText.Length: 0 } => new("confidentialText", "機密表示の文字を入力してください。"),
             _ when !TimeZoneInfo.TryFindSystemTimeZoneById(value.TimeZone, out var _) => new("timeZone", "地域を一覧から選んでください。"),
+            { PrintLimit: < SystemSettings.MinPrintLimit or > SystemSettings.MaxPrintLimit }
+                => new("printLimit", string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"印刷の上限は {SystemSettings.MinPrintLimit:N0}〜{SystemSettings.MaxPrintLimit:N0} 行で入力してください。")),
             _ when version < 0 => new("version", "版番号が正しくありません。画面を開き直してください。"),
             _ => null,
         };

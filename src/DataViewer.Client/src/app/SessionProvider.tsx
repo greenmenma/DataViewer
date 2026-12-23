@@ -13,6 +13,8 @@ export interface Session {
   confidentialText: string;
   isAdministrator: boolean;
   csrfToken: string;
+  /** 印刷できる行数の上限。 */
+  printLimit: number;
 }
 
 const SessionContext = createContext<Session | null>(null);

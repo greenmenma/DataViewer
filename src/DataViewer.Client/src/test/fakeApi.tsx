@@ -11,6 +11,7 @@ export const session: Session = {
   confidentialText: 'Confidential',
   isAdministrator: true,
   csrfToken: 'token-1',
+  printLimit: 5000,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
