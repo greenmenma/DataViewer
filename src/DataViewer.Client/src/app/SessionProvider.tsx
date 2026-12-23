@@ -46,7 +46,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refetch]);
 
   if (error instanceof ApiError && error.status === 403) {
-    return <StatusPage kind="denied" />;
+    const userId = error.details['userId'];
+    return <StatusPage kind="denied" userId={typeof userId === 'string' ? userId : undefined} />;
   }
   if (data) {
     return <SessionContext value={data}>{children}</SessionContext>;

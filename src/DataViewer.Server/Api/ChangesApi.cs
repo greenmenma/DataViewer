@@ -1,3 +1,4 @@
+using DataViewer.Server.Hosting;
 using System.Diagnostics;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -179,7 +180,7 @@ public static partial class ChangesApi
         ];
     }
 
-    private static string Number(HttpContext context) => Activity.Current?.TraceId.ToHexString()[..8] ?? context.TraceIdentifier;
+    private static string Number(HttpContext context) => InquiryNumber.Of(context);
 
     private static ILogger Logger(HttpContext context)
         => context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ChangesApi));

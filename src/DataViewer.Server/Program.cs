@@ -46,7 +46,9 @@ builder.Services.AddHttpClient(AuthenticationSettingsApi.MetadataClient, x => x.
 builder.Services.AddSingleton<ISettingsImporter, JsonSettingsImporter>();
 builder.Services.AddSingleton<ISettingsImporter, LegacyXmlSettingsImporter>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));
-builder.Services.AddProblemDetails();
+// 画面に出す問い合わせ番号を、ログの各行と同じ短い形にそろえる
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context => context.ProblemDetails.Extensions["traceId"] = InquiryNumber.Of(context.HttpContext));
 // 開発環境でも、本文の形が違うときは例外ではなく 400 にする
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 Csrf.Add(builder.Services);

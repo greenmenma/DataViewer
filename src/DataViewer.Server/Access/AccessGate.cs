@@ -22,7 +22,8 @@ public sealed class AccessGate(RequestDelegate next, AccessLogger logger)
         if (!access.System.IsAllowed)
         {
             await logger.DeniedAsync(userId, context.Request.Path, ApiProblems.AccessDenied);
-            await ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AccessDenied).ExecuteAsync(context);
+            // 管理者に許可を頼むときに伝えられるよう、変換した後の本人の ID だけを返す（システムの情報は返さない）
+            await ApiProblems.Create(StatusCodes.Status403Forbidden, ApiProblems.AccessDenied, null, "userId", userId).ExecuteAsync(context);
             return;
         }
 

@@ -67,12 +67,16 @@ public static class StorageStartup
             protection.ProtectKeysWithDpapi(protectToLocalMachine: true);
         }
 
+        // 問い合わせ番号（Number）を括弧で書き、画面に出した番号で探せるようにする
+        const string template = "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] ({Number}) {Message:lj}{NewLine}{Exception}";
         builder.Services.AddSerilog((services, logger) => logger
             .ReadFrom.Configuration(builder.Configuration)
             .ReadFrom.Services(services)
-            .WriteTo.Console(formatProvider: null)
+            .Enrich.With<InquiryNumberEnricher>()
+            .WriteTo.Console(outputTemplate: template, formatProvider: null)
             .WriteTo.File(
                 Path.Combine(directory, "logs", "dataviewer-.log"),
+                outputTemplate: template,
                 formatProvider: null,
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 30,

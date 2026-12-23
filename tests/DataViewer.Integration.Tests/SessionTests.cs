@@ -53,6 +53,27 @@ public class SessionTests
         Assert.DoesNotContain(nameof(ThrowingAccess), body);
     }
 
+    [Fact]
+    public async Task 画面に出す問い合わせ番号でログを探せる()
+    {
+        using var app = TestApp.SignedInAs("U1001", administrator: "U1001",
+            s => s.AddSingleton<IUserAccessService, ThrowingAccess>());
+
+        var response = await app.CreateClient().GetAsync("/api/session", Ct);
+
+        var number = (await response.ReadJsonAsync()).GetProperty("traceId").GetString()!;
+        Assert.Matches("^[0-9a-f]{8}$", number);
+        var log = string.Concat(Directory.GetFiles(Path.Combine(app.DataDirectory, "logs")).Select(ReadShared));
+        Assert.Contains($"({number})", log, StringComparison.Ordinal);
+        Assert.Contains(ThrowingAccess.Message, log, StringComparison.Ordinal);
+
+        static string ReadShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return new StreamReader(stream).ReadToEnd();
+        }
+    }
+
     private sealed class ThrowingAccess : IUserAccessService
     {
         public const string Message = "internal-detail";

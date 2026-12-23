@@ -1,3 +1,4 @@
+using DataViewer.Server.Hosting;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -285,7 +286,7 @@ public static partial class ScreensApi
         }
         catch (Exception ex) when (ex is QueryFailedException or SqlTemplateException)
         {
-            var number = Activity.Current?.TraceId.ToHexString()[..8] ?? http.TraceIdentifier;
+            var number = InquiryNumber.Of(http);
             LogQueryFailed(Logger(http), number, ex.Message);
             // 出力と印刷も同じ扱いにまとめているため、文言だけ操作に合わせる
             var action = http.Request.Path.Value switch

@@ -22,6 +22,16 @@ public class AccessGateTests
         Assert.DoesNotContain("データビュアー", await response.Content.ReadAsStringAsync(Ct));
     }
 
+    [Fact]
+    public async Task 許可のない人には変換した後の本人のユーザーIDを返す()
+    {
+        using var app = TestApp.SignedInAs("U9999", administrator: "U1001");
+
+        var response = await app.CreateClient().GetAsync("/api/session", Ct);
+
+        Assert.Equal("U9999", (await response.ReadJsonAsync()).GetProperty("userId").GetString());
+    }
+
     [Theory]
     [InlineData("/api/session")]
     [InlineData("/api/admin/settings/system")]

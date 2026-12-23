@@ -84,6 +84,13 @@ it('長い表示名は全文を確かめられる', async () => {
   expect(await screen.findByText(displayName)).toHaveAttribute('title', displayName);
 });
 
+it('利用できない画面に本人のユーザー ID を出す', async () => {
+  fetchMock.mockResolvedValue(Response.json({ code: 'system_access_denied', userId: 'U9999' }, { status: 403 }));
+  open('/');
+
+  expect(await screen.findByText('あなたのユーザー ID：U9999')).toBeVisible();
+});
+
 it('403 のときは利用できない画面だけを表示する', async () => {
   fetchMock.mockResolvedValue(Response.json({ code: 'system_access_denied' }, { status: 403 }));
   open('/sales/orders');
