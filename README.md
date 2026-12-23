@@ -69,6 +69,12 @@ docker run -d --name ora11 -p 15211:1521 -e ORACLE_PASSWORD=Test-Passw0rd-7 -e A
 ORACLE11G=localhost:15211/XE dotnet test tests/DataViewer.Database.Tests
 ```
 
+取り消しと時間切れで DB 側の問い合わせも止まったかを確かめるため、`app` にセッションの一覧を読む権限を付けます（付けなければ、その確認だけを省きます）。23ai のコンテナーには、テストが自動で付けます。
+
+```bash
+printf 'GRANT SELECT ON V_$SESSION TO app;\nGRANT SELECT ON V_$SQL TO app;\n' | docker exec -i ora11 bash -lc 'sqlplus -s / as sysdba'
+```
+
 Oracle のドライバー（Oracle.ManagedDataAccess.Core 23 系）は、Oracle 社の公式な対応が 19c 以降です。11g R2 の実物で全テストが通ることは確かめていますが、運用で問題が出たら、11g R2 に公式対応する 2.19 系に替えてください。
 
 ### 画面のテスト

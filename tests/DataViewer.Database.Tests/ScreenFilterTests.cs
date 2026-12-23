@@ -136,6 +136,12 @@ public abstract class ScreenFilterTests
     {
         await Assert.ThrowsAsync<QueryFailedException>(() => ExecuteAsync(new("SELECT X FROM NO_SUCH_TABLE", [])));
         await Assert.ThrowsAsync<QueryTimeoutException>(() => ExecuteAsync(new(_fixture.SlowSql, []), timeoutSeconds: 2));
+        if (_fixture.RunningSql is { } running)
+        {
+            // 時間切れのときも、DB 側で止まっている
+            await Task.Delay(1_500, Ct);
+            Assert.Equal("0", (await ExecuteAsync(new(running, []))).Rows[0][0]);
+        }
     }
 
     [Fact]

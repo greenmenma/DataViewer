@@ -11,6 +11,10 @@ public sealed class OracleDialect : SqlDialect
 {
     public static OracleDialect Instance { get; } = new();
 
+    // 取り消しと時間切れの知らせを、TCP の緊急データ（帯域外）ではなく通常のデータで送る。
+    // 緊急データはファイアウォールや NAT、ポートの転送で落ちることがあり、落ちると DB 側で問い合わせが動き続ける
+    static OracleDialect() => OracleConfiguration.DisableOOB = true;
+
     // 23ai より前の Oracle は FROM を省略できない
     public override string TestSql => "SELECT 1 FROM DUAL";
 

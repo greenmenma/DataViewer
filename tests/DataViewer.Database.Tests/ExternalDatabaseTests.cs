@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -45,7 +46,34 @@ public sealed class SqlServerFixture : DatabaseFixture
 
 public class OracleFixture : DatabaseFixture
 {
+    private const string Running =
+        "SELECT COUNT(*) FROM V$SESSION WHERE STATUS = 'ACTIVE' AND SQL_ID IN (SELECT SQL_ID FROM V$SQL WHERE SQL_TEXT LIKE 'SELECT COUNT(*) FROM ALL_OBJECTS a, %')";
+
+    private bool _canSeeSessions;
+
     public override string SlowSql => "SELECT COUNT(*) FROM ALL_OBJECTS a, ALL_OBJECTS b, ALL_OBJECTS c";
+
+    // セッションの一覧を読む権限がなければ調べない（11g の環境では README の手順で付ける）
+    public override string? RunningSql => _canSeeSessions ? Running : null;
+
+    protected override async Task PrepareAsync(IContainer? container)
+    {
+        if (container is not null)
+        {
+            await container.ExecAsync(["bash", "-c",
+                "printf 'ALTER SESSION SET CONTAINER = FREEPDB1;\nGRANT SELECT ON V_$SESSION TO app;\nGRANT SELECT ON V_$SQL TO app;\n' | sqlplus -s / as sysdba"]);
+        }
+
+        try
+        {
+            await ExecuteAsync(Running);
+            _canSeeSessions = true;
+        }
+        catch (DbException)
+        {
+            _canSeeSessions = false;
+        }
+    }
 
     protected override ColumnTypes Types { get; } = new("NUMBER", "DATE", "TIMESTAMP(9)", "NUMBER(1)", "VARCHAR2(100)", "NVARCHAR2(100)");
 
@@ -222,6 +250,17 @@ public abstract class ExternalDatabaseTests
         await Assert.ThrowsAsync<ExternalDatabaseException>(() => QueryAsync(_fixture.SlowSql));
 
         Assert.InRange(watch.Elapsed.TotalSeconds, 8, 13);
+        await AssertStoppedAsync();
+    }
+
+    /// <summary>待つのをやめただけでなく、DB 側でも止まっている。</summary>
+    private async Task AssertStoppedAsync()
+    {
+        if (_fixture.RunningSql is { } running)
+        {
+            await Task.Delay(1_500, Ct);
+            Assert.Equal("0", (await QueryAsync(running)).Rows[0][0]?.ToString());
+        }
     }
 
     [Fact]

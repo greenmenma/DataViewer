@@ -51,6 +51,9 @@ public abstract class DatabaseFixture : IAsyncLifetime
 
     protected abstract ConnectionConfig Describe(IContainer? container);
 
+    /// <summary>表を作る前の準備（権限の付与など）。</summary>
+    protected virtual Task PrepareAsync(IContainer? container) => Task.CompletedTask;
+
     /// <summary>前回の表が残っている DB で、作り直せるようにする。</summary>
     protected virtual string[] CleanUpSql => [];
 
@@ -83,6 +86,7 @@ public abstract class DatabaseFixture : IAsyncLifetime
 
         var config = Describe(_container);
         Config = config with { Read = Account(config.Read!.UserName, Password) };
+        await PrepareAsync(_container);
         await CreateTableAsync();
     }
 
