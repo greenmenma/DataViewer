@@ -161,6 +161,11 @@ test('日本語を1文字目から入力して確定できる', async ({ browser
   await cdp.send('Input.imeSetComposition', { text: 'やまだ', selectionStart: 3, selectionEnd: 3 });
   await expect(page.getByRole('textbox', { name: '得意先' })).toHaveClass(/grid-editor-open/);
   await expect(page.getByRole('textbox', { name: '得意先' })).toHaveValue('やまだ');
+  // 変換中の Enter（IME が受け取る。ブラウザーには keyCode 229 の keydown が届く）では、セルの編集を確定しない
+  await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 });
+  await expect(page.getByRole('textbox', { name: '得意先' })).toHaveClass(/grid-editor-open/);
+  await expect(page.getByRole('textbox', { name: '得意先' })).toHaveValue('やまだ');
   await cdp.send('Input.insertText', { text: '山田' });
   await page.keyboard.press('Enter');
   await expect(cell(page, row, COLUMN.customer)).toHaveText('山田');

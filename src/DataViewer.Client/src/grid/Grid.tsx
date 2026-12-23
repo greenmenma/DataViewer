@@ -210,7 +210,9 @@ export function Grid({
   const blockedReason = (row: number, name: string): string | undefined => {
     const id = idOf(row);
     if (edit?.isLocked) return '保存しています。';
-    if (!edit || id === undefined || !valuesOf(row)) return 'この行はまだ読み込んでいません。';
+    if (!edit || !valuesOf(row)) return 'この行はまだ読み込んでいません。';
+    // 追加だけを許された人には、既存の行の印が返らない
+    if (id === undefined) return 'この行は編集できません。';
     const kind = edit.buffer.rowOf(id)?.kind;
     if (kind === 'delete') return '削除する行は編集できません。';
     if (kind === 'insert') return edit.insertColumns.has(name) ? undefined : 'この列は、追加する行には入力できません。';

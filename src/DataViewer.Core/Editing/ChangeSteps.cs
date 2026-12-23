@@ -18,7 +18,8 @@ public static class ChangeSteps
             var key = keys[row.ClientId];
             steps.Add(new(row.ClientId, compiler.Delete(row, key),
                 CheckBefore: restricted ? compiler.IsVisible(key) : null,
-                ReadCurrent: isTable ? compiler.ReadCurrent(key, ConflictColumns(row)) : null));
+                ReadCurrent: isTable ? compiler.ReadCurrent(key, ConflictColumns(row)) : null,
+                Lock: restricted && isTable ? compiler.Lock(key) : null));
         }
 
         foreach (var row in changes.Updates)

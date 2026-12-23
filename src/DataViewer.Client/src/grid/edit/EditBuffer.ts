@@ -14,6 +14,8 @@ export interface RowEdit {
   row?: Readonly<Record<string, string | null>>;
   /** 保存に使う行の印。既存の行だけ。 */
   key?: string;
+  /** 削除の印を付ける前の変更。削除の印を外すと戻す。 */
+  before?: Record<string, CellChange>;
 }
 
 export interface EditError {
@@ -82,7 +84,8 @@ export class EditBuffer {
     const cells = { ...existing?.cells };
     const kind = existing?.kind ?? 'update';
     // 追加した行は、元の値がない
-    if (kind === 'insert' ? next === null : next === first) {
+    // 空文字の元の値は、空の入力（NULL）と同じとみなす
+    if (kind === 'insert' ? next === null : next === (first === '' ? null : first)) {
       delete cells[column];
     } else {
       cells[column] = { value: next, original: kind === 'insert' ? null : first };
@@ -150,7 +153,10 @@ export class EditBuffer {
     } else {
       const rowKey = key ?? existing?.key;
       const snapshot = existing?.row ?? row;
-      this.#rows.set(id, { id, kind: 'delete', cells: {}, ...(snapshot && { row: snapshot }), ...(rowKey && { key: rowKey }) });
+      const before = existing?.kind === 'update' ? existing.cells : undefined;
+      this.#rows.set(id, {
+        id, kind: 'delete', cells: {}, ...(snapshot && { row: snapshot }), ...(rowKey && { key: rowKey }), ...(before && { before }),
+      });
     }
     this.#errors.delete(id);
     this.#changed();
@@ -158,8 +164,14 @@ export class EditBuffer {
 
   /** 削除の印を外す。 */
   restoreRow(id: RowId): void {
-    if (this.#rows.get(id)?.kind !== 'delete') return;
-    this.#rows.delete(id);
+    const row = this.#rows.get(id);
+    if (row?.kind !== 'delete') return;
+    if (row.before && Object.keys(row.before).length > 0) {
+      const { before, ...rest } = row;
+      this.#rows.set(id, { ...rest, kind: 'update', cells: before });
+    } else {
+      this.#rows.delete(id);
+    }
     this.#errors.delete(id);
     this.#changed();
   }

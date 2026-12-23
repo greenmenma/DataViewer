@@ -22,13 +22,15 @@ public enum ChangeOutcome
 /// <param name="CheckAfter">実行の後に 1 以上を返すべき件数の SQL。</param>
 /// <param name="ReadCurrent">影響した行がないとき、今の値を読む SQL。行がなければ削除済み。</param>
 /// <param name="ReadAfter">保存した後の値を読む SQL。</param>
+/// <param name="Lock">CheckBefore の前に行をロックする SQL（確かめてから実行するまでに、ほかの人が行を変えないように）。</param>
 public sealed record WriteStep(
     string ClientId,
     SqlStatement Statement,
     SqlStatement? CheckBefore = null,
     SqlStatement? CheckAfter = null,
     SqlStatement? ReadCurrent = null,
-    SqlStatement? ReadAfter = null);
+    SqlStatement? ReadAfter = null,
+    SqlStatement? Lock = null);
 
 /// <param name="Current">ReadCurrent で読んだ今の値。</param>
 /// <param name="Saved">ReadAfter で読んだ保存後の値。</param>

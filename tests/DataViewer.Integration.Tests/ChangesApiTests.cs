@@ -392,4 +392,28 @@ public sealed class ChangesApiTests : IDisposable
         Assert.Equal(("NAME", "元", "相手"), (column.GetProperty("name").GetString(), column.GetProperty("original").GetString(), column.GetProperty("current").GetString()));
         Assert.Equal(JsonValueKind.Null, column.GetProperty("yours").ValueKind);
     }
+
+    [Fact]
+    public async Task 何も入力していない追加の行は止める()
+    {
+        await SetUpAsync(config: Config() with { Edit = Config().Edit with { Plan = Plan with { GeneratedColumns = ["ID"] } } });
+
+        var response = await SaveAsync(inserts: [Insert("n1", ("NAME", null))]);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("値を入力してください。", await response.Content.ReadAsStringAsync(Ct));
+        Assert.Empty(_writer.Calls);
+    }
+
+    [Fact]
+    public async Task 行の制限がある人の削除は_確かめる前に行をロックする()
+    {
+        await SetUpAsync(restriction: new("g", [], RowFilterSql: "OWNER = :userId"));
+
+        await SaveAsync(deletes: [Delete("d1", "7")]);
+
+        var step = Assert.Single(Assert.Single(_writer.Calls));
+        Assert.Contains("UPDLOCK", step.Lock!.Text);
+        Assert.Contains("ID", step.Lock.Text);
+    }
 }

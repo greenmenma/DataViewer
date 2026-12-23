@@ -106,7 +106,7 @@ public abstract class ScreenWriterTests
     }
 
     /// <summary>試し実行、更新方法の判定、検索を、画面と同じ手順で行う。</summary>
-    private async Task<Session> OpenAsync(string[]? rowFilters = null, Func<ScreenEdit, ScreenEdit>? edit = null)
+    private async Task<Session> OpenAsync(string[]? rowFilters = null, Func<ScreenEdit, ScreenEdit>? edit = null, int limit = 100)
     {
         var screens = _fixture.CreateScreenDatabase();
         var provider = _fixture.Config.Provider;
@@ -128,7 +128,7 @@ public abstract class ScreenWriterTests
         var view = new ScreenView("s", config, provider, columns, rowFilters ?? [], new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["userId"] = "U1" });
         var names = columns.Select(x => x.Name).ToList();
         var result = await screens.ExecuteAsync("c", new ScreenQuery(view with { RowFilters = [] }, new FilterGroup(FilterOp.And, []), DateOnly.MinValue)
-            .Rows(names, [], 0, 100, null), 30, false, Ct);
+            .Rows(names, [], 0, limit, null), 30, false, Ct);
         var rows = result.Rows.ToDictionary(
             x => int.Parse(x[0]!, System.Globalization.CultureInfo.InvariantCulture),
             x => (names.Index().ToDictionary(c => c.Item, c => x[c.Index]),
@@ -373,5 +373,33 @@ public abstract class ScreenWriterTests
 
         await Task.Delay(TimeSpan.FromSeconds(4), Ct);
         Assert.Equal("遅い確定", (await NamesAsync())[1]);
+    }
+
+    [Fact]
+    public async Task 空白だけの固定長の文字も_相手が変えていなければ競合にしない()
+    {
+        await SetUpAsync(1);
+        await _fixture.ExecuteAsync("UPDATE DV_EDIT_SAVE SET CODE = '     ' WHERE ID = 1");
+        var s = await OpenAsync();
+
+        AssertSaved(await SaveAsync(s, new([], [Update(s, 1, ("CODE", "B"))], [])));
+    }
+
+    [Fact]
+    public async Task 行の制限がある人の千行の変更を_制限時間の中で保存する()
+    {
+        var ids = Enumerable.Range(1, 1_000).ToArray();
+        await SetUpAsync();
+        await _fixture.ExecuteAsync(ids.Select(x => Seed(x, "A")));
+        var s = await OpenAsync(rowFilters: ["OWNER = 'A'"], limit: 1_000);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = await SaveAsync(s, new([], [.. ids.Select(x => Update(s, x, ("NOTE", "千行")))], []), timeoutSeconds: 120);
+
+        AssertSaved(result);
+        TestContext.Current.SendDiagnosticMessage($"{_fixture.Config.Provider}: 行の制限付きで 1,000 行の変更 {watch.ElapsedMilliseconds}ms");
+        Assert.SkipWhen(_fixture.TimingUnreliable is not null, _fixture.TimingUnreliable ?? "");
+        // 画面の既定の制限時間（30 秒）に十分収まる
+        Assert.InRange(watch.ElapsedMilliseconds, 0, 15_000);
     }
 }

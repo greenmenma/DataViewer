@@ -49,6 +49,12 @@ public static class ChangeValidator
         var updatable = UpdatableColumns(view, plan, readOnlyColumns).ToHashSet(StringComparer.Ordinal);
         foreach (var row in changes.Inserts)
         {
+            if (row.Values.Values.All(string.IsNullOrEmpty))
+            {
+                errors.Add(new(row.ClientId, null, "値を入力してください。"));
+                continue;
+            }
+
             CheckValues(row, insertable, view, errors);
             // 空の値は CheckValues で示すため、ここでは省略された列だけを示す。キーの値がなければ行を特定できない
             var keys = view.Config.Source.KeyColumns;

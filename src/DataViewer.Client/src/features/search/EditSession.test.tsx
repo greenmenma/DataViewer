@@ -343,3 +343,14 @@ it('削除した行が競合したら、削除をやめるか、そのまま削�
   await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(2));
   expect(app.of(`${API}/changes`)[1]!.body).toMatchObject({ deletes: [{ clientId: 'id-1', original: { PRICE: '1000', NAME: '相手' } }] });
 });
+
+it('追加だけを許された人には、既存の行を編集できない理由を伝える', async () => {
+  // 行の印は返らない
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rows = (body: any) => ({ ...rowsOf(50)(body), rowKeys: undefined, rowIds: undefined });
+  open({ [`${API}/rows`]: rows }, { ...SCREEN, edit: { ...EDIT, canEdit: false, canDelete: false } });
+  await start();
+  await userEvent.click(cellAt(3, 1));
+  await userEvent.keyboard('9');
+  expect(screen.getAllByRole('status').some((x) => x.textContent === 'この行は編集できません。')).toBe(true);
+});

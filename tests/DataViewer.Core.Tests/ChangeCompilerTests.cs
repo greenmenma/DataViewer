@@ -89,7 +89,8 @@ public sealed class ChangeCompilerTests
     {
         var statement = Compiler().Update(Change(new() { ["CODE"] = "B" }, new() { ["CODE"] = "A  " }), Key);
 
-        Assert.EndsWith("""RTRIM("CODE") = RTRIM(:c0)""", Flat(statement.Text));
+        // Oracle は空白だけの値の RTRIM が NULL になるため、空白 1 つとして比べる
+        Assert.EndsWith("""NVL(RTRIM("CODE"), ' ') = NVL(RTRIM(:c0), ' ')""", Flat(statement.Text));
         // 固定長の型のパラメーターは、末尾が空白で埋まって比べられなくなる
         Assert.Equal("c0=A  :", Values(statement).Split(", ")[^1]);
     }

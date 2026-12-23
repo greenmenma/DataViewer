@@ -79,6 +79,16 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
             parameters);
     }
 
+    /// <summary>行をロックする。行の制限を確かめてから実行するまでに、ほかの人が行を範囲の外へ動かさないように。</summary>
+    public SqlStatement Lock(RowKey key)
+    {
+        var parameters = new List<SqlValue>();
+        var where = KeyCondition(key, parameters);
+        return view.Provider == DatabaseProvider.SqlServer
+            ? new($"SELECT 1 FROM {Table()} WITH (UPDLOCK, ROWLOCK)\nWHERE {where}", parameters)
+            : new($"SELECT 1 FROM {Table()}\nWHERE {where}\nFOR UPDATE", parameters);
+    }
+
     /// <summary>その行が、検索の定義と行の制限の中にあるか。1 行目 1 列目に件数を返す。</summary>
     public SqlStatement IsVisible(RowKey key) => Count(KeyValues(key));
 
@@ -133,8 +143,12 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
         var definition = ColumnOf(column);
         if (definition.Type == ColumnType.Text && DbTypeName.IsFixedText(dbType))
         {
-            // 固定長の型のパラメーターは、末尾が空白で埋まって比べられなくなる
-            return $"RTRIM({expression}) = RTRIM({Add(parameters, name, column, value, dbType: null)})";
+            // 固定長の型のパラメーターは、末尾が空白で埋まって比べられなくなる。
+            // 空文字のない Oracle では、空白だけの値の RTRIM が NULL になるため、空白 1 つとして比べる
+            var parameter = Add(parameters, name, column, value, dbType: null);
+            return _syntax.HasEmptyString
+                ? $"RTRIM({expression}) = RTRIM({parameter})"
+                : $"NVL(RTRIM({expression}), ' ') = NVL(RTRIM({parameter}), ' ')";
         }
 
         if (definition.Type == ColumnType.Text && !DbTypeName.IsText(dbType))

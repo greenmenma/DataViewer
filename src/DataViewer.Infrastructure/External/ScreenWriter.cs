@@ -98,6 +98,12 @@ public sealed partial class ScreenWriter(IConfigStore store, ConnectionSecrets s
 
         async Task<StepResult> RunStepAsync(WriteStep step)
         {
+            if (step.Lock is { } locking)
+            {
+                // 行がなくても進める（削除済みかは、この後の確認で見分ける）
+                await ReadAsync(locking);
+            }
+
             if (step.CheckBefore is { } before && await CountAsync(before) == 0)
             {
                 return step.ReadCurrent is { } read && await ReadAsync(read) is null

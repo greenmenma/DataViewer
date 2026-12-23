@@ -36,9 +36,24 @@ it('変更してから削除した行は削除だけを送る', () => {
   const buffer = new EditBuffer();
   buffer.setCell('k1', 'NAME', '山田', '田中');
   buffer.deleteRow('k1');
-  expect(buffer.edits()).toEqual([{ id: 'k1', kind: 'delete', cells: {} }]);
-  // 削除を取り消すと、行の変更もなくなる
+  expect(buffer.edits()).toMatchObject([{ id: 'k1', kind: 'delete', cells: {} }]);
+  // 削除を取り消すと、削除の前の変更に戻る
   buffer.restoreRow('k1');
+  expect(buffer.edits()).toMatchObject([{ id: 'k1', kind: 'update', cells: { NAME: { value: '山田', original: '田中' } } }]);
+});
+
+it('変更していない行の削除を取り消すと、控えから消える', () => {
+  const buffer = new EditBuffer();
+  buffer.deleteRow('k1');
+  buffer.restoreRow('k1');
+  expect(buffer.size).toBe(0);
+});
+
+it('元の値が空文字のセルを空に戻すと、変更として残らない', () => {
+  const buffer = new EditBuffer();
+  buffer.setCell('k1', 'NOTE', 'あ', '');
+  expect(buffer.size).toBe(1);
+  buffer.setCell('k1', 'NOTE', '', 'あ');
   expect(buffer.size).toBe(0);
 });
 
