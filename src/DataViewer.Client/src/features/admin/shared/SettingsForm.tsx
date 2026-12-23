@@ -62,7 +62,7 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
         <h2 ref={heading} tabIndex={-1}>
           {title}
         </h2>
-        {isDirty && <span className="settings-dirty">未保存の変更があります</span>}
+        {isDirty && <span className="settings-dirty">保存していない変更があります</span>}
         <div className="settings-actions">
           {actions}
           <button type="submit" className="btn btn-primary" disabled={isSaving || !(isDirty || isNew)}>

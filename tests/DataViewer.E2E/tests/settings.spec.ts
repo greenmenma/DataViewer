@@ -29,7 +29,7 @@ async function save(page: Page) {
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByText('保存しました')).toBeVisible();
   // 前の保存の通知が残っていることがあるため、保存できた状態も確かめる
-  await expect(page.getByText('未保存の変更があります')).toHaveCount(0);
+  await expect(page.getByText('保存していない変更があります')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
 }
 

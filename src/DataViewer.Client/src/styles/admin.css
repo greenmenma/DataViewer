@@ -1,7 +1,7 @@
 /* 設定画面。左の項目の一覧は固定し、右の内容だけがスクロールする */
 .admin {
   display: grid;
-  grid-template-columns: 148px minmax(0, 1fr);
+  grid-template-columns: 164px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -14,6 +14,8 @@
 .admin > nav a {
   display: block;
   padding: 7px 16px;
+  /* 選んで太字になったときに 2 行に折れないようにする */
+  white-space: nowrap;
   color: inherit;
   text-decoration: none;
 }
@@ -224,6 +226,11 @@
   border-color: var(--red);
 }
 
+.notice-success {
+  border-color: var(--green);
+  background: var(--band);
+}
+
 .notice-warn {
   border-color: var(--amber-strong);
   background: var(--amber);
@@ -390,7 +397,8 @@ fieldset.field {
 
 /* 最小の画面幅でも 1 行に収まる幅 */
 .subject-adder .input {
-  width: 160px;
+  /* 「グループはすべて追加済み」が切れない幅 */
+  width: 200px;
 }
 
 .checks {

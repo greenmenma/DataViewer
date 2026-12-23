@@ -195,3 +195,38 @@ it('旧システムの XML はまだ選べない', async () => {
 
   expect(await screen.findByRole('option', { name: '旧システムの設定（XML・準備中）' })).toBeDisabled();
 });
+
+it('取り込みが終わったら成功の帯で知らせる', async () => {
+  openTransfer();
+  await check();
+  await userEvent.click(await screen.findByRole('button', { name: '反映する' }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '置き換える' }));
+
+  expect(await screen.findByText(/^取り込みました。/)).toHaveClass('notice', 'notice-success');
+});
+
+it('バックアップの戻し方は配置の手順書を案内する', async () => {
+  openTransfer();
+
+  expect(await screen.findByText(/戻し方は、配置の手順書（IIS・App Service）の「バックアップから戻す」を見てください。/)).toBeVisible();
+});
+
+it('件数が 0 のものは取り込むものとして挙げない', async () => {
+  openTransfer({ [PREVIEW]: () => preview({ icons: 0, userViews: 0 }) });
+  await check();
+
+  await screen.findByRole('table', { name: '取り込むと変わる設定' });
+  expect(screen.queryByText(/も取り込みます/)).toBeNull();
+  expect(screen.getByText('利用者が保存した条件と表示設定は、すべて削除されます（ファイルに含まれていません）。')).toBeVisible();
+});
+
+it('20MB を超えるファイルは送る前に断る', async () => {
+  const app = openTransfer();
+  const big = new File(['x'], 'big.json', { type: 'application/json' });
+  Object.defineProperty(big, 'size', { value: 20 * 1024 * 1024 + 1 });
+  await userEvent.upload(await screen.findByLabelText('ファイル'), big);
+  await userEvent.click(screen.getByRole('button', { name: '確認する' }));
+
+  expect(await screen.findByText('ファイルが大きすぎます。20MB までのファイルを選んでください。')).toBeVisible();
+  expect(app.of(PREVIEW)).toHaveLength(0);
+});

@@ -40,7 +40,7 @@ export function Layout({ screenName, crumbs, children }: LayoutProps) {
       <main className="app-main">{children}</main>
       <footer className="app-footer">
         <dl>
-          <UserInfo label="ユーザID" value={session.userId} />
+          <UserInfo label="ユーザー ID" value={session.userId} />
           <UserInfo label="表示名" value={session.displayName} />
           <UserInfo label="所属名" value={session.department || '未設定'} />
         </dl>

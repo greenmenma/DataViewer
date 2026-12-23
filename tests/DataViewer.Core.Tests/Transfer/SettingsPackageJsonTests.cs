@@ -64,7 +64,7 @@ public sealed class SettingsPackageJsonTests
 
     [Theory]
     [InlineData("これは JSON ではない", "設定ファイルとして読めませんでした。このシステムで書き出した JSON ファイルを選んでください。")]
-    [InlineData("""{ "format": "other", "formatVersion": 1, "settings": [] }""", "このシステムの設定ファイルではありません。")]
+    [InlineData("""{ "format": "other", "formatVersion": 1, "settings": [] }""", "このシステムの設定ファイルではありません。「書き出す」で作った .json ファイルを選んでください。")]
     [InlineData("""{ "format": "dataviewer-settings", "formatVersion": 2, "settings": [] }""", "新しい版のアプリで書き出したファイルです。アプリを更新してから取り込んでください。")]
     [InlineData("""{ "format": "dataviewer-settings", "formatVersion": 1 }""", "設定の一覧がありません。ファイルが途中で切れていないか確かめてください。")]
     public void 形式が違うファイルは理由を示して断る(string json, string message)

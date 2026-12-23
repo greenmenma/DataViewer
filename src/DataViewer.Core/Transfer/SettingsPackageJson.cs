@@ -56,12 +56,12 @@ public static class SettingsPackageJson
 
         if (raw.Format != SettingsPackage.FormatName)
         {
-            throw new ImportFormatException("このシステムの設定ファイルではありません。");
+            throw new ImportFormatException("このシステムの設定ファイルではありません。「書き出す」で作った .json ファイルを選んでください。");
         }
 
         if (raw.FormatVersion is not { } version || version < 1)
         {
-            throw new ImportFormatException("このシステムの設定ファイルではありません。");
+            throw new ImportFormatException("このシステムの設定ファイルではありません。「書き出す」で作った .json ファイルを選んでください。");
         }
 
         if (version > SettingsPackage.CurrentVersion)

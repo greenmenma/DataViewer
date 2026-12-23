@@ -76,7 +76,7 @@ export function RestrictionsTab({ value, change }: ScreenTabProps) {
           disabled={rest.length === 0}
           onChange={(e) => setGroupId(e.target.value)}
         >
-          <option value="">{rest.length === 0 ? '追加できるグループなし' : 'グループを選ぶ…'}</option>
+          <option value="">{rest.length === 0 ? 'グループはすべて追加済み' : 'グループを選ぶ…'}</option>
           {rest.map((x) => (
             <option key={x.id} value={x.id}>
               {x.value.name}

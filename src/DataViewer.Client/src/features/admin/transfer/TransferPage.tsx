@@ -33,8 +33,13 @@ function useFocusWhenShown<T extends HTMLElement>(value: unknown) {
   return ref;
 }
 
+/** 取り込むファイルの上限。サーバーの TransferApi.MaxFileBytes と同じ。 */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
 const messageOf = (error: unknown) =>
-  error instanceof ApiError ? error.message : '処理できませんでした。もう一度お試しください。';
+  error instanceof ApiError || (error instanceof Error && error.message.startsWith('ファイルが大きすぎます'))
+    ? error.message
+    : '処理できませんでした。もう一度お試しください。';
 
 function ExportSection() {
   const [includeUserViews, setIncludeUserViews] = useState(true);
@@ -67,7 +72,8 @@ function ExportSection() {
               link.href = url;
               link.download = fileName;
               link.click();
-              URL.revokeObjectURL(url);
+              // すぐに消すと、ダウンロードが始まる前に URL が無効になるブラウザーがある
+              setTimeout(() => URL.revokeObjectURL(url), 10_000);
               setResult({ text: `書き出しました：${fileName}`, isError: false });
             } catch (error) {
               setResult({ text: messageOf(error), isError: true });
@@ -133,6 +139,10 @@ function ImportSection() {
 
   const check = () =>
     run(async () => {
+      // サーバーやIIS の上限で理由の分からない誤りにならないよう、送る前に断る
+      if (file!.size > MAX_FILE_BYTES) {
+        throw new Error(`ファイルが大きすぎます。${MAX_FILE_BYTES / 1024 / 1024}MB までのファイルを選んでください。`);
+      }
       setPreview(undefined);
       setPreview(await apiSend<ImportPreview>('POST', 'api/admin/transfer/import/preview', formOf()));
     });
@@ -240,7 +250,7 @@ function ImportSection() {
         </p>
       )}
       {done && (
-        <p ref={doneRef} tabIndex={-1} role="status">
+        <p ref={doneRef} tabIndex={-1} role="status" className="notice notice-success">
           {done}
         </p>
       )}
@@ -285,7 +295,7 @@ function BackupSection() {
               </p>
             ) : (
               <p className="settings-lead">
-                毎日 1 回、DB と暗号化の鍵を写し、{backups.generations} 世代残します。場所は、データの置き場所の backups フォルダーです。戻し方は発行手順書を見てください。
+                毎日 1 回、DB と暗号化の鍵を写し、{backups.generations} 世代残します。場所は、データの置き場所の backups フォルダーです。戻し方は、配置の手順書（IIS・App Service）の「バックアップから戻す」を見てください。
               </p>
             )}
             {backups.items.length === 0 ? (

@@ -68,7 +68,7 @@ it('フッタにユーザ情報を表示し、空の所属名は「未設定」�
 
   const footer = within(await screen.findByRole('contentinfo'));
   for (const [label, value] of [
-    ['ユーザID', 'U1001'],
+    ['ユーザー ID', 'U1001'],
     ['表示名', '青木 花子'],
     ['所属名', '未設定'],
   ] as const) {

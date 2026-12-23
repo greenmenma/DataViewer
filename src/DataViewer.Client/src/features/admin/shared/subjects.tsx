@@ -62,7 +62,7 @@ export function SubjectAdder({ groups, existing, onAdd }: SubjectAdderProps) {
         disabled={rest.length === 0}
         onChange={(e) => setGroupId(e.target.value)}
       >
-        <option value="">{rest.length === 0 ? '追加できるグループなし' : 'グループを選ぶ…'}</option>
+        <option value="">{rest.length === 0 ? 'グループはすべて追加済み' : 'グループを選ぶ…'}</option>
         {rest.map(({ id, value }) => (
           <option key={id} value={id}>
             {value.name}

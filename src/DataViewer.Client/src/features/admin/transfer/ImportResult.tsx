@@ -8,7 +8,7 @@ export function ImportResult({ preview }: { preview: ImportPreview }) {
   const unsupported = preview.notes.filter((x) => x.level === 'unsupported');
   const extras = [
     preview.icons > 0 && `アイコン ${preview.icons} 件`,
-    preview.userViews !== null && `利用者が保存した条件と表示設定 ${preview.userViews} 件`,
+    (preview.userViews ?? 0) > 0 && `利用者が保存した条件と表示設定 ${preview.userViews} 件`,
   ].filter(Boolean);
   // 確認した後、結果の先頭に移る（押したボタンは処理中に無効になり、フォーカスが外れるため）
   const heading = useRef<HTMLHeadingElement>(null);
@@ -41,7 +41,13 @@ export function ImportResult({ preview }: { preview: ImportPreview }) {
         </tbody>
       </table>
       {extras.length > 0 && <p>{extras.join('、')}も取り込みます。</p>}
-      {preview.userViews !== null && <p>利用者が保存した条件と表示設定は、ファイルの内容に置き換わります。</p>}
+      {preview.userViews !== null && (
+        <p>
+          {preview.userViews > 0
+            ? '利用者が保存した条件と表示設定は、ファイルの内容に置き換わります。'
+            : '利用者が保存した条件と表示設定は、すべて削除されます（ファイルに含まれていません）。'}
+        </p>
+      )}
       {preview.errors.length > 0 && (
         <div className="notice notice-error" role="alert">
           <p>次の誤りがあるため、反映できません。ファイルを直してから、もう一度確認してください。</p>

@@ -32,7 +32,7 @@ async function openSection(page: Page, name: string) {
 async function save(page: Page) {
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByText('保存しました')).toBeVisible();
-  await expect(page.getByText('未保存の変更があります')).toHaveCount(0);
+  await expect(page.getByText('保存していない変更があります')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
 }
 

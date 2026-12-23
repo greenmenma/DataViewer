@@ -48,11 +48,11 @@ it('保存に成功すると通知し、変更なしの状態に戻る', async (
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
 
   await typeName('新しい名前');
-  expect(screen.getByText('未保存の変更があります')).toBeVisible();
+  expect(screen.getByText('保存していない変更があります')).toBeVisible();
   await save();
 
   expect(await screen.findByText('保存しました')).toBeVisible();
-  expect(screen.queryByText('未保存の変更があります')).toBeNull();
+  expect(screen.queryByText('保存していない変更があります')).toBeNull();
   expect(screen.getByLabelText('システム名')).toHaveValue('新しい名前');
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
 });
