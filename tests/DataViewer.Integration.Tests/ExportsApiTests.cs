@@ -329,6 +329,26 @@ public sealed class ExportsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 一覧にない古い一時ファイルも掃除で消し書きかけのファイルは残す()
+    {
+        await SetUpAsync();
+        (await _app.CreateClient().GetAsync("/api/session", Ct)).Dispose();
+        Directory.CreateDirectory(ExportsDirectory);
+        // 取り消しの直後に消せなかったファイル（一覧に登録する前）と、ほかの人が書いている途中のファイル
+        var orphan = Path.Combine(ExportsDirectory, "取り消し.tmp");
+        var writing = Path.Combine(ExportsDirectory, "書きかけ.tmp");
+        await File.WriteAllTextAsync(orphan, "x", Ct);
+        await File.WriteAllTextAsync(writing, "x", Ct);
+        File.SetLastWriteTimeUtc(orphan, _time.GetUtcNow().UtcDateTime - TimeSpan.FromMinutes(21));
+        File.SetLastWriteTimeUtc(writing, _time.GetUtcNow().UtcDateTime - TimeSpan.FromMinutes(5));
+
+        _app.Services.GetRequiredService<DataViewer.Server.Exporting.ExportStore>().Sweep();
+
+        Assert.False(File.Exists(orphan));
+        Assert.True(File.Exists(writing));
+    }
+
+    [Fact]
     public async Task 十万行を出力してもメモリが増え続けない()
     {
         await SetUpAsync();

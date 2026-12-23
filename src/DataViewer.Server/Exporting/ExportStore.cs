@@ -50,7 +50,10 @@ public sealed class ExportStore(string directory, TimeProvider time)
         return _entries.TryRemove(exportId, out var taken) ? taken.Export : null;
     }
 
-    /// <summary>期限を過ぎたものを消す。</summary>
+    /// <summary>
+    /// 期限を過ぎたものを消す。一覧にないファイル（取り消しの直後にほかが開いていて消せなかったものなど）も、
+    /// 最後に書いてから「出力の制限時間 + 受け取りの期限」より古ければ消す。それより新しいものは書いている途中かもしれない。
+    /// </summary>
     public void Sweep()
     {
         var now = time.GetUtcNow();
@@ -61,7 +64,24 @@ public sealed class ExportStore(string directory, TimeProvider time)
                 Remove(id);
             }
         }
+
+        if (!System.IO.Directory.Exists(Directory))
+        {
+            return;
+        }
+
+        var registered = _entries.Values.Select(x => x.Export.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in System.IO.Directory.EnumerateFiles(Directory))
+        {
+            if (!registered.Contains(file) && File.GetLastWriteTimeUtc(file) <= (now - OrphanAge).UtcDateTime)
+            {
+                Delete(file);
+            }
+        }
     }
+
+    /// <summary>一覧にないファイルを消すまでの時間。出力の制限時間（10 分）と受け取りの期限を足した長さ。</summary>
+    private static readonly TimeSpan OrphanAge = TimeSpan.FromMinutes(10) + Lifetime;
 
     /// <summary>前回の起動で残った一時ファイルをすべて消す。</summary>
     public void Clear()
@@ -77,7 +97,7 @@ public sealed class ExportStore(string directory, TimeProvider time)
         }
     }
 
-    /// <summary>消せなくても（ほかが開いているなど）止めない。次の掃除で消える。</summary>
+    /// <summary>消せなくても（ほかが開いているなど）止めない。残ったファイルは、古くなってから Sweep が消す。</summary>
     public static void Delete(string path)
     {
         try

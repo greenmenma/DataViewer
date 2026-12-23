@@ -38,3 +38,14 @@ it('範囲と一覧と空と日数の条件を文にする', () => {
   expect(describeFilter(and(when('AT', 'lt', '2026-12-01T10:30')), columns, labels)).toBe('更新日時 が 2026/12/01 10:30 より前');
   expect(describeFilter(and(when('ON', 'eq', 'true')), columns, labels)).toBe('有効 が はい');
 });
+
+it('長い一覧は 10 件までにして残りの件数を書き、文全体もサーバーの上限（2,000 文字）に収める', () => {
+  const numbers = Array.from({ length: 300 }, (_, i) => `N${String(i + 1).padStart(6, '0')}`);
+  const listed = describeFilter(and(when('NAME', 'in', ...numbers)), columns, labels);
+  expect(listed).toBe(`顧客名 が ${numbers.slice(0, 10).join('、')}…ほか 290 件 のいずれか`);
+
+  const long = 'あ'.repeat(1_500);
+  const text = describeFilter(and(when('NAME', 'contains', long), when('NAME', 'contains', long)), columns, labels);
+  expect(text).toHaveLength(2_000);
+  expect(text.endsWith('…')).toBe(true);
+});

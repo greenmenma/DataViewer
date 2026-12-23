@@ -5,13 +5,21 @@ import type { FilterColumn, FilterGroup, FilterNode } from './types';
 /** 何もないときの文。印刷の見出しに入れる。 */
 export const NO_CONDITION = '条件なし';
 
+/** サーバーが受け取る条件の文の長さの上限（PrintJobsApi と同じ）。 */
+export const MAX_CONDITION_LENGTH = 2_000;
+
+/** 一覧の値を書く数。残りは件数だけにする。 */
+const MAX_LISTED = 10;
+
 /**
  * 条件を文にする。比較の言葉は operators.ts と同じ。印刷の見出しに入れる。
  * 例：「受注日 が 2026/10/01 以降、かつ（顧客名 が 田中 を含む、または 状態 が 未出荷 と等しい）」
  */
 export function describeFilter(filter: FilterGroup, columns: FilterColumn[], optionLabels: OptionLabels): string {
   const byName = new Map(columns.map((x) => [x.name, x]));
-  return describeGroup(filter, byName, optionLabels, true) || NO_CONDITION;
+  const text = describeGroup(filter, byName, optionLabels, true) || NO_CONDITION;
+  // 利用者が書いた文ではないため、長すぎて印刷できないことがないよう末尾を切る
+  return text.length > MAX_CONDITION_LENGTH ? `${text.slice(0, MAX_CONDITION_LENGTH - 1)}…` : text;
 }
 
 function describeGroup(group: FilterGroup, columns: Map<string, FilterColumn>, labels: OptionLabels, isTop: boolean): string {
@@ -42,8 +50,11 @@ function describeNode(node: FilterNode, columns: Map<string, FilterColumn>, labe
       return `${column.label} ${label}`;
     case 'range':
       return `${column.label} が ${value(first)}〜${value(second)} ${label}`;
-    case 'list':
-      return `${column.label} が ${node.values.map(value).join('、')} ${label}`;
+    case 'list': {
+      const shown = node.values.slice(0, MAX_LISTED).map(value).join('、');
+      const rest = node.values.length - MAX_LISTED;
+      return `${column.label} が ${shown}${rest > 0 ? `…ほか ${rest} 件` : ''} ${label}`;
+    }
     default:
       return `${column.label} が ${value(first)} ${label}`;
   }

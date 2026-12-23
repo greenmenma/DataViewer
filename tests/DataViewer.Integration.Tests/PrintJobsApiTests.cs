@@ -26,7 +26,8 @@ public sealed class PrintJobsApiTests : IDisposable
 
     private readonly FakeExternalDatabase _options = new()
     {
-        OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], ["1", "東京"])),
+        // 99 は印刷する行にない（行の制限で見えない）値
+        OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], ["1", "東京"], ["99", "社外秘の地域"])),
     };
 
     private readonly FakeTimeProvider _time = new(DateTimeOffset.Parse("2026-12-23T01:05:00Z", null));
@@ -129,6 +130,18 @@ public sealed class PrintJobsApiTests : IDisposable
         Assert.Equal("""[["設計","1"],["製造","2"]]""",
             JsonSerializer.Serialize(job.GetProperty("rows"), new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         Assert.Equal(("a4", "landscape", true), (job.GetProperty("paper").GetString(), job.GetProperty("orientation").GetString(), job.GetProperty("fitToPaper").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task 選択肢は印刷する行にある値の分だけを渡し行の制限の外の表示名を漏らさない()
+    {
+        await SetUpAsync();
+
+        var job = await PrintAsync(_app.CreateClient(), Body());
+
+        var options = job.GetProperty("columns")[1].GetProperty("options").EnumerateArray()
+            .Select(x => (x.GetProperty("value").GetString(), x.GetProperty("label").GetString())).ToList();
+        Assert.Equal([("1", "東京")], options);
     }
 
     [Fact]

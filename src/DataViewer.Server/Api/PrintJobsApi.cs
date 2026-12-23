@@ -85,7 +85,10 @@ public static partial class PrintJobsApi
             PrintColumn ColumnOf(string name, int index)
             {
                 var definition = opened.View.FindColumn(name)!;
-                var items = labels[index].Options?.Select(x => new OptionItem(x.Key, x.Value)).ToList();
+                // 選択肢は印刷する行にある値の分だけを渡す。全部渡すと、行の制限で見えない値の表示名が漏れる
+                var options = labels[index].Options;
+                var present = options is null ? null : result.Rows.Select(x => x[index]).OfType<string>().ToHashSet((options as Dictionary<string, string>)?.Comparer ?? StringComparer.Ordinal);
+                var items = options?.Where(x => present!.Contains(x.Key)).Select(x => new OptionItem(x.Key, x.Value)).ToList();
                 return new(definition.Name, definition.Label, definition.Type, definition.Format, definition.Width, definition.Pinned, items);
             }
 
