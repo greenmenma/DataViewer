@@ -128,7 +128,10 @@ function keepsPassword(form: ConnectionForm, saved: ConnectionForm, account: 're
 function Editor({ item }: { item: Item<Connection> }) {
   const navigate = useNavigate();
   const remove = useRemove();
-  const [test, setTest] = useState<{ isRunning: true } | { isRunning: false; ok: boolean; message: string }>();
+  // 結果は、確かめたときの入力と一緒に持つ。入力が変わったら当てにならないため出さない
+  const [test, setTest] = useState<
+    { isRunning: true; input: string } | { isRunning: false; input: string; ok: boolean; message: string }
+  >();
   const saved = toForm(item.value);
   const validate = (value: ConnectionForm) => {
     const errors: FieldErrors = {};
@@ -163,23 +166,27 @@ function Editor({ item }: { item: Item<Connection> }) {
   const provider = PROVIDERS[value.provider];
 
   const change = (patch: Partial<ConnectionForm>) => {
-    setTest(undefined);
+    // 確認中の印は残す（結果は、入力が違えば出さない）
+    setTest((x) => (x?.isRunning ? x : undefined));
     form.change(patch);
   };
 
   const runTest = async () => {
-    setTest({ isRunning: true });
+    const input = toInput(value);
+    const key = JSON.stringify(input);
+    setTest({ isRunning: true, input: key });
     try {
       const result = await apiSend<{ ok: boolean; message: string }>('POST', 'api/admin/connections/test', {
         id: item.id || null,
-        value: toInput(value),
+        value: input,
       });
-      setTest({ isRunning: false, ...result });
+      setTest((x) => (x?.input === key ? { isRunning: false, input: key, ...result } : x));
     } catch (error) {
-      setTest(undefined);
+      setTest((x) => (x?.input === key ? undefined : x));
       form.fail(error);
     }
   };
+  const isCurrentTest = test?.input === JSON.stringify(toInput(value));
 
   return (
     <SettingsForm
@@ -296,7 +303,7 @@ function Editor({ item }: { item: Item<Connection> }) {
             {test?.isRunning ? '確認中…' : '接続を確認'}
           </button>
           <span role="status">
-            {test && !test.isRunning && <span className={test.ok ? 'result-ok' : 'result-ng'}>{test.message}</span>}
+            {test && !test.isRunning && isCurrentTest && <span className={test.ok ? 'result-ok' : 'result-ng'}>{test.message}</span>}
           </span>
         </div>
       </div>

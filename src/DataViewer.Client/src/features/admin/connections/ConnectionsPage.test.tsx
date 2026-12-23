@@ -139,3 +139,16 @@ it('自分が入れなくなる接続の変更では、確認してから保存�
   expect(await screen.findByText('保存しました')).toBeVisible();
   expect(app.of(`PUT ${PATH}/c1`)).toHaveLength(2);
 });
+
+it('確認の最中に入力を変えたら、変える前の値での結果は出さない', async () => {
+  let release = () => {};
+  open(undefined, {
+    [`POST ${PATH}/test`]: () => new Promise((resolve) => { release = () => resolve({ ok: true, message: '接続できました。' }); }),
+  });
+  await userEvent.click(await screen.findByRole('button', { name: '接続を確認' }));
+  await userEvent.type(screen.getByLabelText('データベース'), '2');
+  release();
+
+  await waitFor(() => expect(screen.getByRole('button', { name: '接続を確認' })).toBeEnabled());
+  expect(screen.queryByText('接続できました。')).toBeNull();
+});

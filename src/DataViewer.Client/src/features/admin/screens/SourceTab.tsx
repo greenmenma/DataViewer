@@ -135,15 +135,20 @@ interface TableFieldsProps {
 const MAX_TABLES = 200;
 
 function TableFields({ connectionId, source, onChange }: TableFieldsProps) {
-  const [found, setFound] = useState<{ tables?: TableName[]; error?: string; isLoading?: boolean }>({});
+  // 一覧は、探したときの接続と一緒に持つ。接続を変えたら、前の接続の一覧は出さない
+  const [state, setFound] = useState<{ tables?: TableName[]; error?: string; isLoading?: boolean; connectionId?: string }>({});
+  const found = state.connectionId === connectionId ? state : {};
 
   const search = async () => {
-    setFound({ isLoading: true });
+    if (!connectionId || found.isLoading) return;
+    setFound({ isLoading: true, connectionId });
     try {
       const query = new URLSearchParams({ search: source.table ?? '' });
-      setFound({ tables: await apiGet<TableName[]>(`api/admin/connections/${connectionId}/tables?${query}`) });
+      const tables = await apiGet<TableName[]>(`api/admin/connections/${connectionId}/tables?${query}`);
+      setFound((x) => (x.connectionId === connectionId ? { tables, connectionId } : x));
     } catch (error) {
-      setFound({ error: error instanceof Error ? error.message : '一覧を取得できませんでした。' });
+      const message = error instanceof Error ? error.message : '一覧を取得できませんでした。';
+      setFound((x) => (x.connectionId === connectionId ? { error: message, connectionId } : x));
     }
   };
 

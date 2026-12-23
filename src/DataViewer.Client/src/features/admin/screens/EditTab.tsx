@@ -21,13 +21,17 @@ export function EditTab({ value, change, onError }: ScreenTabProps & { onError: 
   const edit = editOf(value);
   const setEdit = (patch: Partial<ScreenEdit>) => change({ edit: { ...edit, ...patch } });
   const hasKey = value.source.keyColumns.length > 0;
-  const [judged, setJudged] = useState<Judged | null>(null);
+  // 結果は、判定したときの定義と一緒に持つ。定義が変わったら古い結果は出さない（判定の最中に変えたときも）
+  const [judged, setJudged] = useState<{ result: Judged; definition: string } | null>(null);
   const [isJudging, setIsJudging] = useState(false);
+  const definition = JSON.stringify({ ...value, edit });
+  const current = judged?.definition === definition ? judged.result : null;
 
   const judge = async () => {
     setIsJudging(true);
     try {
-      setJudged(await apiSend<Judged>('POST', 'api/admin/screens/update-plan', { ...value, edit }));
+      const sent = definition;
+      setJudged({ result: await apiSend<Judged>('POST', 'api/admin/screens/update-plan', { ...value, edit }), definition: sent });
     } catch (error) {
       onError(error);
     } finally {
@@ -138,8 +142,8 @@ export function EditTab({ value, change, onError }: ScreenTabProps & { onError: 
         <button type="button" className="btn" disabled={isJudging || !value.connectionId} onClick={() => void judge()}>
           {isJudging ? '判定しています…' : '判定する'}
         </button>
-        {judged ? (
-          <JudgedResult judged={judged} mode={edit.mode} />
+        {current ? (
+          <JudgedResult judged={current} mode={edit.mode} />
         ) : (
           <p className="field-hint">「判定する」を押すと、この定義で更新できるかを調べます。</p>
         )}

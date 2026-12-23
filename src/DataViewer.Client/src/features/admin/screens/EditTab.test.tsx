@@ -134,3 +134,14 @@ it('列ごとに必須と文字数と範囲を設定できる', async () => {
   expect(saved[1]!.validation).toEqual({ required: true, maxLength: 20, min: null, max: null });
   expect(saved[2]!).toMatchObject({ editable: false, validation: { required: false, maxLength: null, min: '0', max: '1000' } });
 });
+
+it('判定の後に定義を変えたら、古い判定の結果は出さない', async () => {
+  open({ ...orders, edit: { ...edit, enabled: true } });
+  await goTo('編集');
+  await userEvent.click(screen.getByRole('button', { name: '判定する' }));
+  expect(await screen.findByRole('region', { name: '判定の結果' })).toBeVisible();
+
+  await userEvent.click(screen.getByRole('checkbox', { name: '行の追加を許可する' }));
+
+  expect(screen.queryByRole('region', { name: '判定の結果' })).toBeNull();
+});

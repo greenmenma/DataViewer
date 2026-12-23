@@ -28,13 +28,18 @@ interface MembersPreviewProps {
 export function MembersPreview({ id, value, onError }: MembersPreviewProps) {
   const [userId, setUserId] = useState('');
   const [isRunning, setIsRunning] = useState(false);
-  const [result, setResult] = useState<PreviewResult>();
+  // 結果は、確かめたときの条件と ID と一緒に持つ。変わったら古い結果は出さない
+  const [checked, setChecked] = useState<{ result: PreviewResult; input: string }>();
+  const input = JSON.stringify({ id, value, userId });
+  const result = checked?.input === input ? checked.result : undefined;
 
   const run = async () => {
+    if (isRunning) return;
     setIsRunning(true);
-    setResult(undefined);
+    setChecked(undefined);
     try {
-      setResult(await apiSend<PreviewResult>('POST', 'api/admin/groups/members/preview', { id, value, userId }));
+      const sent = input;
+      setChecked({ result: await apiSend<PreviewResult>('POST', 'api/admin/groups/members/preview', { id, value, userId }), input: sent });
     } catch (error) {
       onError(error);
     } finally {
