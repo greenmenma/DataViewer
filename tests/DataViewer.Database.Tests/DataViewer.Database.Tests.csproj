@@ -12,6 +12,8 @@
     <PackageReference Include="Testcontainers.MsSql" />
     <PackageReference Include="Testcontainers.Oracle" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <ProjectReference Include="../../src/DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/DataViewer.Server/DataViewer.Server.csproj" />
   </ItemGroup>
 </Project>

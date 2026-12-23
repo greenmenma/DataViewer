@@ -6,23 +6,29 @@ public static class DataDirectoryResolver
     /// データの置き場所を決める。Windows のパスを Mac のテストでも判定できるよう、
     /// 実行中の OS に依存する Path クラスは使わない。
     /// </summary>
+    /// <param name="home">App Service の永続の領域（環境変数 HOME）。App Service でなければ使わない。</param>
     public static string Resolve(
-        StorageOptions options, string contentRoot, bool isWindows, string? programData, bool isAppService)
+        StorageOptions options, string contentRoot, bool isWindows, string? programData, bool isAppService,
+        string? home = null)
     {
-        if (options.Provider == StorageProvider.SqlServer)
-        {
-            throw new NotSupportedException("Storage:Provider の SqlServer には、まだ対応していません。");
-        }
-
-        if (isAppService)
+        if (isAppService && options.Provider == StorageProvider.Sqlite)
         {
             throw new InvalidOperationException(
-                "App Service では SQLite を使えません。保存領域がネットワーク共有のため、DB が壊れるおそれがあります。");
+                "App Service では SQLite を使えません。保存領域がネットワーク共有のため、DB が壊れるおそれがあります。"
+                + "Storage:Provider に SqlServer を指定してください。");
         }
 
         if (!string.IsNullOrWhiteSpace(options.DataDirectory))
         {
             return Validate(options.DataDirectory.Trim(), isWindows);
+        }
+
+        if (isAppService)
+        {
+            return !string.IsNullOrWhiteSpace(home)
+                ? $@"{home.TrimEnd('\\', '/')}\data\DataViewer"
+                : throw new InvalidOperationException(
+                    "App Service の保存領域（環境変数 HOME）が分かりません。Storage:DataDirectory にデータの置き場所を指定してください。");
         }
 
         if (!isWindows)

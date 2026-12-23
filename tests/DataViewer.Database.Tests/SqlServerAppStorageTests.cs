@@ -1,6 +1,8 @@
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -115,5 +117,34 @@ public sealed class SqlServerAppStorageTests(SqlServerFixture fixture) : IClassF
         var after = await store.ApplyAsync([Save("a", "二", 0)], "U1", Ct);
 
         Assert.Equal(3, after.Find<SystemSettings>(ConfigType.AppSetting, "a")!.Version);
+    }
+
+    [Fact]
+    public async Task SqlServerを保存先にしてアプリが起動する()
+    {
+        Assert.SkipWhen(fixture.Unavailable is not null, fixture.Unavailable ?? "");
+        var directory = Directory.CreateTempSubdirectory("dv-app-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "wwwroot"));
+            File.WriteAllText(Path.Combine(directory.FullName, "wwwroot", "index.html"), """<html><head><base href="/"></head></html>""");
+            await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
+                .UseWebRoot(Path.Combine(directory.FullName, "wwwroot"))
+                .UseSetting("Storage:DataDirectory", directory.FullName)
+                .UseSetting("Storage:Provider", "SqlServer")
+                .UseSetting("ConnectionStrings:AppDatabase", fixture.AppConnectionString(_database))
+                .UseSetting("Authentication:Mode", "Development")
+                .UseSetting("Authentication:DevelopmentUserId", "U1")
+                .UseSetting("Access:BootstrapAdministrators:0", "U1"));
+            using var client = app.CreateClient();
+
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/health", Ct)).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/api/session", Ct)).StatusCode);
+            Assert.False(File.Exists(Path.Combine(directory.FullName, AppDatabase.FileName)));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 }

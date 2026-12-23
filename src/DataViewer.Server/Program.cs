@@ -14,10 +14,11 @@ using DataViewer.Server.Exporting;
 using DataViewer.Server.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-var dataDirectory = StorageStartup.Prepare(builder);
+var storage = StorageStartup.Prepare(builder);
+var dataDirectory = storage.DataDirectory;
 builder.Services.AddSingleton(InstanceId.FromDataDirectory(dataDirectory));
 var authentication = AuthenticationStartup.Add(
-    builder, StorageStartup.ReadStored<AuthenticationSettings>(dataDirectory, AuthenticationSettings.Key));
+    builder, StorageStartup.ReadStored<AuthenticationSettings>(storage, AuthenticationSettings.Key));
 builder.Services.AddSingleton(BootstrapAdministrators.Create);
 builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
 builder.Services.AddSingleton<AccessLogger>();

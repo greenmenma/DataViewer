@@ -11,10 +11,11 @@ public class DataDirectoryResolverTests
         string contentRoot = WindowsRoot,
         bool isWindows = true,
         bool isAppService = false,
-        StorageProvider provider = StorageProvider.Sqlite)
+        StorageProvider provider = StorageProvider.Sqlite,
+        string? home = null)
         => DataDirectoryResolver.Resolve(
             new StorageOptions { DataDirectory = dataDirectory, Provider = provider },
-            contentRoot, isWindows, isWindows ? @"C:\ProgramData" : null, isAppService);
+            contentRoot, isWindows, isWindows ? @"C:\ProgramData" : null, isAppService, home);
 
     [Theory]
     [InlineData(WindowsRoot, @"C:\ProgramData\DataViewer\DataViewer")]
@@ -59,9 +60,26 @@ public class DataDirectoryResolverTests
     }
 
     [Fact]
-    public void SqlServerはまだ使えない()
+    public void SqlServerなら未対応と言わない()
+        => Assert.Equal(@"C:\ProgramData\DataViewer\DataViewer", Resolve(provider: StorageProvider.SqlServer));
+
+    [Fact]
+    public void AppServiceでSqlServerならHOMEの下に置く()
+        => Assert.Equal(
+            @"C:\home\data\DataViewer",
+            Resolve(isAppService: true, provider: StorageProvider.SqlServer, home: @"C:\home\"));
+
+    [Fact]
+    public void AppServiceでも置き場所を指定すればそれを使う()
+        => Assert.Equal(
+            @"D:\local\DataViewer",
+            Resolve(@"D:\local\DataViewer", isAppService: true, provider: StorageProvider.SqlServer, home: @"C:\home"));
+
+    [Fact]
+    public void AppServiceでHOMEが分からなければ指定を求める()
     {
-        var ex = Assert.Throws<NotSupportedException>(() => Resolve(provider: StorageProvider.SqlServer));
-        Assert.Contains("まだ対応していません", ex.Message);
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => Resolve(isAppService: true, provider: StorageProvider.SqlServer));
+        Assert.Contains("Storage:DataDirectory", ex.Message);
     }
 }

@@ -23,7 +23,7 @@ public sealed class StorageStartupTests : IDisposable
 
         var actual = StorageStartup.Prepare(CreateBuilder(path));
 
-        Assert.Equal(path, actual);
+        Assert.Equal(StorageTarget.Sqlite(path), actual);
         Assert.True(File.Exists(Path.Combine(path, "dataviewer.db")));
         Assert.Null(StorageStartup.ReadStored<SystemSettings>(path, SystemSettings.Key));
     }
@@ -60,5 +60,15 @@ public sealed class StorageStartupTests : IDisposable
 
         Assert.Contains(path, ex.Message);
         Assert.Contains("書き込み", ex.Message);
+    }
+
+    [Fact]
+    public void SqlServerで接続文字列がなければ起動しない()
+    {
+        var builder = WebApplication.CreateBuilder([$"--Storage:DataDirectory={_temp.Path}", "--Storage:Provider=SqlServer"]);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => StorageStartup.Prepare(builder));
+
+        Assert.Contains("ConnectionStrings:AppDatabase", ex.Message);
     }
 }
