@@ -11,6 +11,9 @@ export const WRITER = { userName: 'writer', password: 'Write-Passw0rd-7' };
 /** 編集の通しのテストが使う表の行数。E0001〜E0020。奇数の行の担当は U4001。 */
 export const EDIT_COUNT = 20;
 
+/** ガントの通しのテストが使う工程の行数。T0001〜T1000。開始は 12 月 1 日から 20 日、終了は開始の 2 日後の 17:30。 */
+export const PLAN_COUNT = 1_000;
+
 /** 受注の行数。地域が「東京」の行は 24,743 行（4 行に 1 行、97 行に 1 行は地域が空）。 */
 export const ORDER_COUNT = 100_000;
 export const TOKYO_COUNT = 24_743;
@@ -61,6 +64,26 @@ CREATE ROLE ${WRITER.userName} LOGIN PASSWORD '${WRITER.password}';
 GRANT CONNECT ON DATABASE ${DATABASE} TO ${WRITER.userName};
 GRANT USAGE ON SCHEMA public TO ${WRITER.userName};
 GRANT SELECT, INSERT, UPDATE, DELETE ON edit_orders TO ${WRITER.userName};
+CREATE TABLE plan_tasks (
+  task_no  varchar(10) PRIMARY KEY,
+  task     varchar(20) NOT NULL,
+  starts   date,
+  ends     timestamp(0),
+  due      date,
+  progress numeric(3, 0),
+  owner    varchar(10)
+);
+INSERT INTO plan_tasks
+SELECT 'T' || lpad(i::text, 4, '0'),
+       (ARRAY['設計', '部材手配', '加工', '組立', '検査'])[1 + i % 5],
+       date '2026-12-01' + (i % 20),
+       date '2026-12-01' + (i % 20) + 2 + time '17:30',
+       CASE WHEN i % 5 = 0 THEN date '2026-12-01' + (i % 20) + 5 END,
+       i % 101,
+       CASE WHEN i % 2 = 1 THEN 'U4001' ELSE 'U2001' END
+FROM generate_series(1, ${PLAN_COUNT}) AS i;
+GRANT SELECT ON plan_tasks TO ${READER.userName};
+GRANT SELECT, INSERT, UPDATE, DELETE ON plan_tasks TO ${WRITER.userName};
 `;
 
 /** コンテナーを作り直してデータを入れ、接続に使うポートを返す。 */
