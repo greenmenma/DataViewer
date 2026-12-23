@@ -5,7 +5,7 @@ import { apiGet, ApiError } from '../../api/client';
 import { formatCell } from '../../grid/cells';
 import type { GridColumn } from '../../grid/types';
 import { Loading } from '../../ui/Loading';
-import { layoutColumns, paperWidth, type ColumnGroup } from './layout';
+import { layoutColumns, PAGE_MARGIN_MM, paperWidth, type ColumnGroup } from './layout';
 import { PrintGanttCell, PrintGanttHead, printRangeOf, type PrintRange } from './PrintGantt';
 import type { PrintColumn, PrintJob } from './types';
 import './print.css';
@@ -56,8 +56,8 @@ function PrintDocument({ job }: { job: PrintJob }) {
 
   return (
     <main className="print-page">
-      {/* 用紙の大きさと向きは印刷の内容ごとに変わる */}
-      <style>{`@page { size: ${paper} ${job.orientation}; }`}</style>
+      {/* @page はこの画面にだけ効かせる（print.css に書くと、ほかの画面の印刷にも効いてしまう）。余白は layout.ts の PAGE_MARGIN_MM と同じ */}
+      <style>{`@page { size: ${paper} ${job.orientation}; margin: ${PAGE_MARGIN_MM}mm; @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; } }`}</style>
       <div className="print-toolbar">
         <button type="button" className="btn btn-primary" onClick={() => window.print()}>
           印刷
@@ -162,6 +162,10 @@ function PrintTable({ job, group, available, gantt, valueOfRows }: TableProps) {
 /** 一覧と同じ書式。選択肢は表示名にする。 */
 function textOf(value: string | null, column: PrintColumn): string {
   if (value === null) return '';
-  const option = column.options?.find((x) => x.value === value);
+  // 数値の列は「1」と「1.00」を同じ値とみなす（サーバーの比べ方と同じ）
+  const same = column.type === 'number'
+    ? (x: string) => x === value || (Number.isFinite(Number(x)) && Number(x) === Number(value))
+    : (x: string) => x === value;
+  const option = column.options?.find((x) => same(x.value));
   return option ? option.label : formatCell(value, column as unknown as GridColumn);
 }

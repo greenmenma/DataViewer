@@ -309,7 +309,7 @@ test('印刷設定から印刷専用画面を開き、見出しと条件と行�
   await expect(first).toContainText(/出力日時：\d{4}\/\d\d\/\d\d \d\d:\d\d/);
   await expect(first.locator('tbody tr')).toHaveCount(10);
   await expect(first.locator('tbody tr').first()).toContainText('N000010');
-  expect(await print.locator('style').allTextContents()).toContain('@page { size: A4 portrait; }');
+  expect((await print.locator('style').allTextContents()).join('')).toContain('@page { size: A4 portrait; margin: 10mm;');
 
   // ブラウザーの印刷と同じ描き方で PDF にし、見た目を残す
   await print.emulateMedia({ media: 'print' });

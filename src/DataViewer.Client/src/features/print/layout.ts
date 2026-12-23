@@ -69,5 +69,11 @@ export function layoutColumns(columns: LayoutColumn[], available: number, fit: b
   }
 
   const pinnedNames = pinned.map((x) => x.name);
-  return groups.map((group) => ({ columns: [...pinnedNames, ...group.map((x) => x.name)], scale }));
+  const pinnedRaw = pinned.reduce((sum, x) => sum + x.width, 0);
+  return groups.map((group, i) => {
+    // 1 列だけで用紙より広いまとまりは、右側が切れないよう、そのまとまりだけ用紙に合わせて縮める
+    const room = i === groups.length - 1 ? available - reserved : available;
+    const raw = pinnedRaw + group.reduce((sum, x) => sum + x.width, 0);
+    return { columns: [...pinnedNames, ...group.map((x) => x.name)], scale: raw * scale > room ? room / raw : scale };
+  });
 }

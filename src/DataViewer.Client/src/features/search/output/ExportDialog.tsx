@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiSend, ApiError } from '../../../api/client';
 import { Dialog } from '../../../ui/Dialog';
 import { useFeedback } from '../../../ui/Feedback';
@@ -39,6 +39,8 @@ export function ExportDialog({ screen, layout, filter, total, hasUnsaved, format
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // 出力中に画面を離れたら、サーバーの書き出しと DB の問い合わせも止める
+  useEffect(() => () => abort.current?.abort(), []);
 
   const start = async () => {
     const controller = new AbortController();
@@ -92,6 +94,11 @@ export function ExportDialog({ screen, layout, filter, total, hasUnsaved, format
         <Radio name="format" label="CSV" checked={format === 'csv'} onChange={() => setFormat('csv')} />
         {isTooManyForExcel && (
           <p className="field-hint">Excel の 1 シートに入る {EXCEL_MAX_ROWS.toLocaleString()} 行を超えるため、CSV で出力します。</p>
+        )}
+        {format === 'xlsx' && (
+          <p className="field-hint">
+            Excel の 1 つのセルには 32,767 文字までしか入らないため、それより長い値は切れます。切りたくないときは CSV で出力してください。
+          </p>
         )}
       </fieldset>
       {format === 'csv' && (

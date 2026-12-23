@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeApp, openApp, problem } from '../../test/fakeApi';
+import css from './print.css?raw';
 
 afterEach(() => {
   closeApp();
@@ -89,6 +90,43 @@ it('ガント付きならガントを描く', async () => {
   expect(bars).toHaveLength(1);
   expect(bars[0]).toHaveAttribute('aria-label', '設計 2026/12/01〜2026/12/05');
   expect(screen.getByRole('columnheader', { name: /2026年12月/ })).toBeVisible();
+});
+
+it('数値の選択肢は「1」と「1.00」を同じ値とみなして表示名にする', async () => {
+  open({
+    ...JOB,
+    columns: [col('AREA', '地域', { type: 'number', options: [{ value: '1', label: '東京' }] })],
+    rows: [['1.00']],
+  });
+
+  expect(await screen.findByRole('cell', { name: '東京' })).toBeVisible();
+});
+
+it('期間が長いガントは月の目盛りを間引いて重ならないようにする', async () => {
+  open({
+    ...JOB,
+    columns: [col('TASK', '工程')],
+    ganttColumns: [col('S', '開始', { type: 'date' }), col('E', '終了', { type: 'date' })],
+    rows: [['長い工程', '2026-01-01', '2028-12-31']],
+    gantt: { unit: 'day', bars: [{ start: 'S', end: 'E', label: 'TASK', color: 'blue', colorRules: [] }], milestones: [] },
+  });
+
+  const head = await screen.findByRole('columnheader', { name: /年/ });
+  const labels = [...head.querySelectorAll('.print-gantt-months span')].map((x) => x.textContent);
+  expect(labels.length).toBeGreaterThanOrEqual(3);
+  expect(labels.length).toBeLessThanOrEqual(12);
+  expect(labels).toContain('2027年1月');
+});
+
+it('用紙の余白とページ番号は印刷専用画面にだけ効かせる', async () => {
+  // print.css はほかの画面でも読み込まれたままになるため、@page は書かない
+  expect(css).not.toContain('@page');
+  open();
+
+  await screen.findByRole('table');
+  const style = [...document.querySelectorAll('style')].map((x) => x.textContent).join('');
+  expect(style).toContain('margin: 10mm');
+  expect(style).toContain('counter(pages)');
 });
 
 it('印刷の内容がなければ理由を出す', async () => {

@@ -27,24 +27,31 @@ export function printRangeOf(gantt: GanttInfo, valueOfRows: ValueOf[]): PrintRan
   return min === Infinity ? null : { start: min - 1, end: max + 1 };
 }
 
+/** 月の目盛りの文字の数の上限。用紙の幅の 35% に収まる数。 */
+const MAX_MONTH_LABELS = 12;
+const MONTH_STEPS = [1, 2, 3, 6, 12];
+
 const slash = (day: Day) => textOfDay(day).replaceAll('-', '/');
 const percent = (value: number) => `${(value * 100).toFixed(3)}%`;
 
 /** 見出しの月の目盛り。 */
 export function PrintGanttHead({ range }: { range: PrintRange }) {
   const span = range.end - range.start + 1;
-  const months: { day: Day; label: string }[] = [];
+  const months: { day: Day; label: string; month: number }[] = [];
   const first = new Date(range.start * 86_400_000);
   for (let y = first.getUTCFullYear(), m = first.getUTCMonth(); ; m++) {
     const day = Math.max(range.start, Date.UTC(y, m, 1) / 86_400_000);
     if (day > range.end) break;
     const date = new Date(Date.UTC(y, m, 1));
-    months.push({ day, label: `${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月` });
+    months.push({ day, label: `${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月`, month: date.getUTCMonth() });
   }
+  // 期間が長いときは、文字が重ならないよう 2・3・6・12 か月おきにする（1 月にそろえる）
+  const step = MONTH_STEPS.find((x) => months.length / x <= MAX_MONTH_LABELS) ?? 12;
+  const shown = step === 1 ? months : months.filter((x) => x.month % step === 0);
   return (
     <th className="print-gantt-head" scope="col">
       <span className="print-gantt-months">
-        {months.map((x) => (
+        {shown.map((x) => (
           <span key={x.day} style={{ left: percent((x.day - range.start) / span) }}>
             {x.label}
           </span>

@@ -125,6 +125,29 @@ it('出力中に取り消すと要求を止める', async () => {
   expect(within(dialog).getByRole('button', { name: '出力' })).toBeEnabled();
 });
 
+it('出力中に画面を離れると要求を止める', async () => {
+  const app = open(['view', 'export'], 3, { [`${API}/exports`]: () => new Promise(() => {}) });
+  await screen.findByText('3 件');
+  const dialog = await openDialog('CSV で出力');
+  await userEvent.click(within(dialog).getByRole('button', { name: '出力' }));
+  expect(await within(dialog).findByText('出力しています…')).toBeVisible();
+
+  app.unmount();
+
+  expect(app.of(`${API}/exports`)[0]!.signal!.aborted).toBe(true);
+});
+
+it('Excelでは長すぎる文字が切れることを知らせる', async () => {
+  open(['view', 'export'], 3);
+  await screen.findByText('3 件');
+
+  const dialog = await openDialog('Excel で出力');
+  const notice = 'Excel の 1 つのセルには 32,767 文字までしか入らないため、それより長い値は切れます。切りたくないときは CSV で出力してください。';
+  expect(within(dialog).getByText(notice)).toBeVisible();
+  await userEvent.click(within(dialog).getByRole('radio', { name: 'CSV' }));
+  expect(within(dialog).queryByText(notice)).toBeNull();
+});
+
 it('失敗したら理由を出す', async () => {
   open(['view', 'export'], 3, {
     [`${API}/exports`]: () => problem(504, 'query_timeout', '出力が 10 分以内に終わりませんでした。条件を絞ってください。'),

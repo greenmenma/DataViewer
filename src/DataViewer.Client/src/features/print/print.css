@@ -1,13 +1,4 @@
-/* 印刷専用画面。余白は layout.ts の PAGE_MARGIN_MM と合わせる */
-@page {
-  margin: 10mm;
-
-  @bottom-center {
-    content: counter(page) ' / ' counter(pages);
-    font-size: 9pt;
-  }
-}
-
+/* 印刷専用画面。@page（用紙・余白・ページ番号）は PrintPage.tsx がこの画面にだけ書く */
 .print-page {
   padding: 16px;
   background: var(--paper);

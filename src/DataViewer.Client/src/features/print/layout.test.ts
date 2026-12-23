@@ -45,10 +45,12 @@ it('ガントの幅を最後のまとまりに取る', () => {
   ]);
 });
 
-it('1列だけで用紙より広くても1つのまとまりにする', () => {
-  expect(layoutColumns([col('A', 3000)], 1000, false, 0)).toEqual([{ columns: ['A'], scale: 1 }]);
+it('1列だけで用紙より広い列は、そのまとまりだけ用紙に合わせて縮め、右側が切れないようにする', () => {
+  expect(layoutColumns([col('A', 3000)], 1000, false, 0)).toEqual([{ columns: ['A'], scale: 1000 / 3000 }]);
   expect(layoutColumns([col('A', 3000), col('B', 100)], 1000, true, 0)).toEqual([
-    { columns: ['A'], scale: 0.6 },
+    { columns: ['A'], scale: 1000 / 3000 },
     { columns: ['B'], scale: 0.6 },
   ]);
+  // 固定した列も含めて用紙に収める
+  expect(layoutColumns([col('ID', 200, true), col('A', 1800)], 1000, false, 0)).toEqual([{ columns: ['ID', 'A'], scale: 0.5 }]);
 });
