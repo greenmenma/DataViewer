@@ -217,7 +217,7 @@ it('件数が 0 のものは取り込むものとして挙げない', async () =
 
   await screen.findByRole('table', { name: '取り込むと変わる設定' });
   expect(screen.queryByText(/も取り込みます/)).toBeNull();
-  expect(screen.getByText('利用者が保存した条件と表示設定は、すべて削除されます（ファイルに含まれていません）。')).toBeVisible();
+  expect(screen.getByText('ファイルには利用者が保存した条件と表示設定が 1 件もないため、今ある分はすべて削除されます。')).toBeVisible();
 });
 
 it('20MB を超えるファイルは送る前に断る', async () => {

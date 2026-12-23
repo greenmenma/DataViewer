@@ -51,7 +51,8 @@ export function ExportDialog({ screen, layout, filter, total, hasUnsaved, format
       const body = { filter, sort: layout.sort, columns: outputColumns(screen, layout, scope), format, encoding };
       const result = await apiSend<ExportResponse>('POST', `${screenPath(screen.id)}/exports`, body, { signal: controller.signal });
       download(`api/exports/${encodeURIComponent(result.exportId)}`, result.fileName);
-      toast(`${result.rows.toLocaleString()} 件を出力しました`);
+      // 受け取りはブラウザーのダウンロードに任せるため、失敗しても画面からは分からない。「始めた」と言う
+      toast(`${result.rows.toLocaleString()} 件のファイルのダウンロードを始めました。届かないときは、もう一度出力してください。`);
       onClose();
     } catch (e) {
       if (controller.signal.aborted) return;

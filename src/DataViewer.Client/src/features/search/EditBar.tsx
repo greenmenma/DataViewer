@@ -18,7 +18,7 @@ export function EditBar({ session, edit, hasTotals }: Props) {
       <span className="edit-count" aria-live="polite">
         {size > 0 ? `保存していない行：${size.toLocaleString()}` : '変更はありません'}
       </span>
-      {hasTotals && <span className="edit-note">合計に未保存の変更は含まれません</span>}
+      {hasTotals && <span className="edit-note">合計に、保存していない変更は含まれません</span>}
       <span className="search-spacer" />
       <button type="button" className="btn btn-primary" disabled={isSaving || size === 0} onClick={() => void session.save()}>
         {isSaving ? '保存しています…' : '保存'}

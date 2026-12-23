@@ -80,7 +80,7 @@ it('保存すると変更だけを送り、成功したら控えを消して値�
   });
   await start();
   expect(screen.getByText('編集中')).toBeVisible();
-  expect(screen.getByText('合計に未保存の変更は含まれません')).toBeVisible();
+  expect(screen.getByText('合計に、保存していない変更は含まれません')).toBeVisible();
   await editCell(1, 1, '2000');
   expect(cellAt(1, 1)).toHaveClass('grid-changed');
 

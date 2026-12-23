@@ -82,7 +82,7 @@ it('一覧と同じ条件と並び順と列で出力を頼み、終わったら�
     encoding: 'utf8Bom',
   });
   expect(clicked[0]).toEqual({ href: 'http://localhost:3000/api/exports/e1', download: '受注の検索_20261223_1005.xlsx' });
-  expect(await screen.findByText('3 件を出力しました')).toBeVisible();
+  expect(await screen.findByText('3 件のファイルのダウンロードを始めました。届かないときは、もう一度出力してください。')).toBeVisible();
   expect(screen.queryByRole('dialog', { name: '出力' })).toBeNull();
 });
 

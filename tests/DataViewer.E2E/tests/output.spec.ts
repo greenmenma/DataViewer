@@ -149,7 +149,7 @@ test('管理者が出力と印刷を許可し、利用者が10万行をExcelで�
   const bytes = await download(member, dialog);
   testInfo.annotations.push({ type: '10万行の Excel の出力時間', description: `${Date.now() - started}ms` });
 
-  await expect(member.getByText(`${ORDER_COUNT.toLocaleString()} 件を出力しました`)).toBeVisible();
+  await expect(member.getByText(`${ORDER_COUNT.toLocaleString()} 件のファイルのダウンロードを始めました。届かないときは、もう一度出力してください。`)).toBeVisible();
   const path = testInfo.outputPath('orders.xlsx');
   writeFileSync(path, bytes);
   const sheet = execFileSync('unzip', ['-p', path, 'xl/worksheets/sheet1.xml'], { maxBuffer: 512 * 1024 * 1024 }).toString('utf8');
@@ -242,7 +242,7 @@ test('Excelの上限を超える件数はCSVになり、出力中に取り消す
 
   await expect(dialog.getByRole('button', { name: '出力', exact: true })).toBeEnabled();
   await expect.poll(running, { timeout: 10_000 }).toBe('0');
-  await expect(member.getByText(/件を出力しました/)).toHaveCount(0);
+  await expect(member.getByText(/ダウンロードを始めました/)).toHaveCount(0);
 });
 
 test('出力の権限がない人には出力のボタンがなくAPIも断る', async ({ browser }) => {

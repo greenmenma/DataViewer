@@ -45,7 +45,7 @@ export function ImportResult({ preview }: { preview: ImportPreview }) {
         <p>
           {preview.userViews > 0
             ? '利用者が保存した条件と表示設定は、ファイルの内容に置き換わります。'
-            : '利用者が保存した条件と表示設定は、すべて削除されます（ファイルに含まれていません）。'}
+            : 'ファイルには利用者が保存した条件と表示設定が 1 件もないため、今ある分はすべて削除されます。'}
         </p>
       )}
       {preview.errors.length > 0 && (
