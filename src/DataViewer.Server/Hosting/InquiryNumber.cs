@@ -1,28 +1,35 @@
 using System.Diagnostics;
-using Serilog.Core;
-using Serilog.Events;
+using System.Security.Cryptography;
+using Serilog.Context;
 
 namespace DataViewer.Server.Hosting;
 
 /// <summary>
-/// 画面に出す問い合わせ番号。要求ごとのトレース ID の先頭 8 文字で、同じ要求のログのすべての行にも書く。
+/// 画面に出す問い合わせ番号。要求の始まりに 8 文字で決め、同じ要求のログのすべての行にも書く。
 /// 利用者が伝えた番号で、管理者がログを探せる。
 /// </summary>
 public static class InquiryNumber
 {
-    public static string Of(HttpContext context) => Current() ?? context.TraceIdentifier;
+    private const string Key = "DataViewer.InquiryNumber";
 
-    public static string? Current() => Activity.Current?.TraceId.ToHexString()[..8];
-}
+    public static string Of(HttpContext context) => context.Items[Key] as string ?? Create();
 
-/// <summary>ログの各行に、問い合わせ番号（Number）を加える。要求の外では加えない。</summary>
-public sealed class InquiryNumberEnricher : ILogEventEnricher
-{
-    public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
-    {
-        if (InquiryNumber.Current() is { } number)
+    /// <summary>トレース ID があればその先頭 8 文字（外の監視の仕組みとも突き合わせられる）、なければ乱数。</summary>
+    private static string Create()
+        => Activity.Current?.TraceId.ToHexString()[..8] ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4));
+
+    /// <summary>
+    /// 要求ごとに番号を決め、ログの文脈（Number）に入れる。例外の記録より外側に置く。
+    /// トレース（Activity）は監視の設定によって作られないことがあるため、それに頼らない。
+    /// </summary>
+    public static IApplicationBuilder UseInquiryNumber(this IApplicationBuilder app)
+        => app.Use(async (context, next) =>
         {
-            logEvent.AddPropertyIfAbsent(propertyFactory.CreateProperty("Number", number));
-        }
-    }
+            var number = Create();
+            context.Items[Key] = number;
+            using (LogContext.PushProperty("Number", number))
+            {
+                await next(context);
+            }
+        });
 }

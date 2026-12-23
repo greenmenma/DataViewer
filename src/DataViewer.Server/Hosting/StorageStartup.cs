@@ -72,7 +72,7 @@ public static class StorageStartup
         builder.Services.AddSerilog((services, logger) => logger
             .ReadFrom.Configuration(builder.Configuration)
             .ReadFrom.Services(services)
-            .Enrich.With<InquiryNumberEnricher>()
+            .Enrich.FromLogContext()
             .WriteTo.Console(outputTemplate: template, formatProvider: null)
             .WriteTo.File(
                 Path.Combine(directory, "logs", "dataviewer-.log"),
@@ -81,7 +81,9 @@ public static class StorageStartup
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 30,
                 // IIS の再起動時は、新旧の処理が短時間重なって書き込む
-                shared: true));
+                shared: true),
+            // 共有の Log.Logger を使わず、このアプリだけのロガーにする（同じ処理の中で複数のアプリを動かすテストで混ざらない）
+            preserveStaticLogger: true);
         return target;
     }
 

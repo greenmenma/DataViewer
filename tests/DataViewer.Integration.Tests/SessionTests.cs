@@ -63,7 +63,14 @@ public class SessionTests
 
         var number = (await response.ReadJsonAsync()).GetProperty("traceId").GetString()!;
         Assert.Matches("^[0-9a-f]{8}$", number);
-        var log = string.Concat(Directory.GetFiles(Path.Combine(app.DataDirectory, "logs")).Select(ReadShared));
+        // 例外の記録は、応答を返した直後に書かれることがあるため、少し待つ
+        var log = "";
+        for (var i = 0; i < 50 && !log.Contains(ThrowingAccess.Message, StringComparison.Ordinal); i++)
+        {
+            await Task.Delay(100, Ct);
+            log = string.Concat(Directory.GetFiles(Path.Combine(app.DataDirectory, "logs")).Select(ReadShared));
+        }
+
         Assert.Contains($"({number})", log, StringComparison.Ordinal);
         Assert.Contains(ThrowingAccess.Message, log, StringComparison.Ordinal);
 

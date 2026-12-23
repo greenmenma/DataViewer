@@ -55,6 +55,7 @@ Csrf.Add(builder.Services);
 
 var app = builder.Build();
 
+app.UseInquiryNumber();
 app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
