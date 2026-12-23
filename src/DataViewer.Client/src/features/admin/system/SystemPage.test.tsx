@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeApp, openApp, problem, session } from '../../../test/fakeApi';
 
@@ -131,8 +131,9 @@ it('ログインが切れても入力を残し、保存し直せる', async () =
   await typeName('残したい入力');
   await save();
 
-  expect(await screen.findByRole('dialog', { name: 'ログインの有効期限が切れました' })).toBeVisible();
-  expect(screen.getByRole('link', { name: '別のタブでログインし直す' })).toHaveAttribute('target', '_blank');
+  const dialog = await screen.findByRole('dialog', { name: 'ログインの有効期限が切れました' });
+  // 画面の上の帯にも同じ案内が出るため、ダイアログの中で確かめる
+  expect(within(dialog).getByRole('link', { name: '別のタブでログインし直す' })).toHaveAttribute('target', '_blank');
   isExpired = false;
   await userEvent.click(screen.getByRole('button', { name: 'もう一度保存' }));
 

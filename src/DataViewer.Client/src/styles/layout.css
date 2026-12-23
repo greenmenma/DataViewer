@@ -134,3 +134,18 @@
 .status .btn {
   margin-top: 20px;
 }
+
+/* ログインの期限切れの帯。どの画面でも上に出す */
+.signed-out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--red);
+  background: var(--red-bg);
+}
+
+.signed-out p {
+  margin: 0;
+}

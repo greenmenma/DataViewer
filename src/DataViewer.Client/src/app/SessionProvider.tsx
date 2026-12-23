@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
-import { ApiError, apiGet, onAccessChanged, SESSION_PATH, setCsrfToken } from '../api/client';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { ApiError, apiGet, onAccessChanged, onSignedOut, SESSION_PATH, setCsrfToken } from '../api/client';
 import { Loading } from '../ui/Loading';
 import { StatusPage } from './StatusPage';
 
@@ -50,7 +50,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return <StatusPage kind="denied" userId={typeof userId === 'string' ? userId : undefined} />;
   }
   if (data) {
-    return <SessionContext value={data}>{children}</SessionContext>;
+    return (
+      <SessionContext value={data}>
+        <SignedOutBand />
+        {children}
+      </SessionContext>
+    );
   }
   if (isFetching || !error) {
     return <Loading />;
@@ -65,5 +70,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // ログインが切れたときは、画面ごと開き直すとログインへ進む
       onRetry={() => (error.status === 401 ? window.location.reload() : void refetch())}
     />
+  );
+}
+
+/** 使っている途中でログインの期限が切れたことを知らせる帯。次の操作が通れば消える。 */
+function SignedOutBand() {
+  const [isSignedOut, setIsSignedOut] = useState(false);
+  const titleId = useId();
+  useEffect(() => {
+    onSignedOut(setIsSignedOut);
+    return () => onSignedOut(() => {});
+  }, []);
+  if (!isSignedOut) {
+    return null;
+  }
+  return (
+    <div className="signed-out" role="alert" aria-labelledby={titleId}>
+      <strong id={titleId}>ログインの有効期限が切れました</strong>
+      <p>
+        <a href={document.baseURI} target="_blank" rel="noreferrer">
+          別のタブでログインし直す
+        </a>
+        と、この画面のまま続けられます。
+      </p>
+      <button type="button" className="btn" onClick={() => window.location.reload()}>
+        この画面を読み込み直す
+      </button>
+    </div>
   );
 }

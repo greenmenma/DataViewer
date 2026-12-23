@@ -37,6 +37,7 @@ const ACCESS_CHANGED = ['system_access_denied', 'admin_required'];
 
 let csrfToken = '';
 let handleAccessChanged = () => {};
+let handleSignedOut: (isSignedOut: boolean) => void = () => {};
 
 export function setCsrfToken(token: string): void {
   csrfToken = token;
@@ -45,6 +46,11 @@ export function setCsrfToken(token: string): void {
 /** 使っている途中で権限がなくなったときの処理を決める。 */
 export function onAccessChanged(handler: () => void): void {
   handleAccessChanged = handler;
+}
+
+/** ログインの期限が切れたとき（true）と、また使えるようになったとき（false）の処理を決める。 */
+export function onSignedOut(handler: (isSignedOut: boolean) => void): void {
+  handleSignedOut = handler;
 }
 
 /** @param path 先頭に / を付けない。例："api/session" */
@@ -122,6 +128,10 @@ async function fetchChecked(path: string, init: RequestInit): Promise<Response> 
     throw new ApiError(0, undefined, undefined, 'サーバーに接続できません');
   }
 
+  // 保存以外の操作でも期限切れに気づけるよう、まとめて知らせる（セッションの確認そのものは、専用の画面で扱う）
+  if (path !== SESSION_PATH) {
+    handleSignedOut(response.status === 401);
+  }
   if (!response.ok) {
     // 途中の機器が返すエラーなど、JSON でない場合もある
     const problem = (await response.json().catch(() => ({}))) as ProblemDetails;
