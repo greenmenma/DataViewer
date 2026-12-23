@@ -21,6 +21,7 @@ internal static class ConnectionRunner
         => snapshot.Find<ConnectionConfig>(ConfigType.Connection, connectionId)?.Value
             ?? throw new ExternalDatabaseException("接続の設定が見つかりません。");
 
+    /// <param name="tryAbandon">待つのをやめるときに呼ぶ。確定を始めた後なら false を返し、結果不明にする。</param>
     /// <exception cref="Failure">失敗した。文言に接続文字列とパスワードを含めない。</exception>
     public static async Task<T> RunAsync<T>(
         ConnectionSecrets secrets,
@@ -29,7 +30,7 @@ internal static class ConnectionRunner
         TimeSpan limit,
         Func<DbConnection, SqlDialect, CancellationToken, Task<T>> action,
         CancellationToken ct,
-        Func<bool>? isCommitting = null)
+        Func<bool>? tryAbandon = null)
     {
         var password = config.IntegratedSecurity ? "" : secrets.Unprotect(account?.ProtectedPassword);
         var dialect = SqlDialect.For(config.Provider);
@@ -58,7 +59,7 @@ internal static class ConnectionRunner
             _ = work.ContinueWith(x => _ = x.Exception, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             // 確定を始めた後に打ち切ったときは、裏で確定が終わることがあるため、取り消したとは言えない（中止でも同じ）
-            if (isCommitting?.Invoke() == true && ex is not CommitUnknownException)
+            if (tryAbandon?.Invoke() == false && ex is not CommitUnknownException)
             {
                 throw new CommitUnknownException("確定の途中で打ち切りました。");
             }
