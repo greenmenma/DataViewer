@@ -13,6 +13,8 @@ public static class ApiProblems
     public const string ExportLimit = "export_limit";
     public const string ExportBusy = "export_busy";
     public const string ExternalUnavailable = "external_unavailable";
+    public const string ImportFormat = "import_format";
+    public const string ImportTooLarge = "import_too_large";
     public const string InUseCode = "in_use";
     public const string NameExists = "name_exists";
     public const string PageNotFound = "page_not_found";
@@ -23,6 +25,7 @@ public static class ApiProblems
     public const string QueryTimeout = "query_timeout";
     public const string ScreenChanged = "screen_changed";
     public const string SelfLockout = "self_lockout";
+    public const string SettingsChanged = "settings_changed";
     public const string SettingsConflict = "settings_conflict";
     public const string ValidationFailed = "validation_failed";
 

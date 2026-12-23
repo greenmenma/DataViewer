@@ -9,6 +9,9 @@ public sealed record UserViewScope(string UserId, string ScreenId, UserViewKind 
 
 public sealed record UserView(Guid Id, string Name, string Json);
 
+/// <summary>誰の、どの画面の、何か、まで含めた 1 件。</summary>
+public sealed record UserViewRecord(string UserId, string ScreenId, UserViewKind Kind, string Name, string Json);
+
 public enum UserViewResult
 {
     Saved,
@@ -84,6 +87,30 @@ public sealed class UserViewStore(Func<AppDbContext> open)
     {
         await using var db = open();
         return await In(db, scope).Where(x => id == null || x.Id == id).ExecuteDeleteAsync(ct) > 0;
+    }
+
+    /// <summary>全員の全件。設定の書き出しに使う。</summary>
+    public async Task<IReadOnlyList<UserViewRecord>> ListAllAsync(CancellationToken ct)
+    {
+        await using var db = open();
+        return await db.UserViews.AsNoTracking()
+            .OrderBy(x => x.UserId).ThenBy(x => x.ScreenId).ThenBy(x => x.Kind).ThenBy(x => x.Name)
+            .Select(x => new UserViewRecord(x.UserId, x.ScreenId, x.Kind, x.Name, x.Json))
+            .ToListAsync(ct);
+    }
+
+    /// <summary>全員の全件を置き換える。設定の取り込みに使う。</summary>
+    public async Task ReplaceAllAsync(IReadOnlyList<UserViewRecord> views, CancellationToken ct)
+    {
+        await using var db = open();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.UserViews.ExecuteDeleteAsync(ct);
+        db.UserViews.AddRange(views.Select(x => new UserViewEntity
+        {
+            Id = Guid.CreateVersion7(), UserId = x.UserId, ScreenId = x.ScreenId, Kind = x.Kind, Name = x.Name, Json = x.Json,
+        }));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     private static IQueryable<UserViewEntity> In(AppDbContext db, UserViewScope scope)

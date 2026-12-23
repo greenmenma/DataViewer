@@ -46,6 +46,7 @@ public static class ApiEndpoints
         GroupsApi.Map(admin);
         PermissionsApi.Map(admin);
         HistoryApi.Map(admin);
+        TransferApi.Map(admin);
         IconsApi.MapAdmin(admin);
 
         // 存在しない API に、画面の HTML を返さないようにする

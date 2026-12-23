@@ -9,7 +9,7 @@ namespace DataViewer.Server.Api;
 /// <summary>メニューに使う画像の登録と配信。</summary>
 public static class IconsApi
 {
-    private const int MaxBytes = 256 * 1024;
+    internal const int MaxBytes = 256 * 1024;
 
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -94,7 +94,7 @@ public static class IconsApi
     }
 
     /// <summary>拡張子は当てにせず、中身で種類を決める。</summary>
-    private static string? DetectType(byte[] data)
+    internal static string? DetectType(byte[] data)
     {
         if (data.AsSpan().StartsWith(PngSignature))
         {

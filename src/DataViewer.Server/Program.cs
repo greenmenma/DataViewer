@@ -4,6 +4,7 @@ using DataViewer.Core.Identity;
 using DataViewer.Core.Menus;
 using DataViewer.Core.Queries;
 using DataViewer.Core.Screens;
+using DataViewer.Core.Transfer;
 using DataViewer.Infrastructure.External;
 using DataViewer.Infrastructure.Storage;
 using DataViewer.Server.Access;
@@ -41,6 +42,8 @@ builder.Services.AddSingleton(x => new ExportStore(Path.Combine(dataDirectory, "
 builder.Services.AddHostedService<ExportSweeper>();
 builder.Services.AddSingleton<PrintJobStore>();
 builder.Services.AddSingleton<IConfigValidator, ConnectionValidator>();
+builder.Services.AddSingleton<ISettingsImporter, JsonSettingsImporter>();
+builder.Services.AddSingleton<ISettingsImporter, LegacyXmlSettingsImporter>();
 builder.Services.ConfigureHttpJsonOptions(o => ConfigJson.Configure(o.SerializerOptions));
 builder.Services.AddProblemDetails();
 // 開発環境でも、本文の形が違うときは例外ではなく 400 にする
