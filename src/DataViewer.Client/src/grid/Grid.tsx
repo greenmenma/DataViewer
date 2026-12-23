@@ -199,7 +199,9 @@ export function Grid({
     setEditing(null);
     setSelected(position && { scope, row: position.row, name: placed[position.column]!.column.name });
   };
-  const activeId = active && active.row !== HEADER_ROW ? idOf(active.row) : undefined;
+  // 選んだ行がまだ読み込まれていなくても、届いたら行の番号を知らせる（一覧全体は描き直さず、番号が変わったときだけ）
+  const activeRow = active && active.row !== HEADER_ROW ? active.row : null;
+  const activeId = useSyncExternalStore(source.subscribe, () => (activeRow === null ? undefined : idOf(activeRow)));
   const onActiveChange = edit?.onActiveChange;
   useLayoutEffect(() => {
     onActiveChange?.(activeId);

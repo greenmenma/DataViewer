@@ -428,3 +428,13 @@ it('保存して同じ条件で読み直しても、選んでいたセルを保�
   expect(await screen.findByText('N4')).toBeVisible();
   expect(cellAt(4, 1)).toHaveAttribute('aria-selected', 'true');
 });
+
+it('まだ読み込んでいない行へ移っても、読み込んだら行を削除できる', async () => {
+  open({ [`${API}/rows`]: rowsOf(5000), [`${API}/count`]: () => ({ count: 5000 }) });
+  await start();
+  await userEvent.click(cellAt(0, 1));
+  await userEvent.keyboard('{Control>}{End}{/Control}');
+
+  await screen.findByText('N4999');
+  await waitFor(() => expect(screen.getByRole('button', { name: '行を削除' })).toBeEnabled());
+});
