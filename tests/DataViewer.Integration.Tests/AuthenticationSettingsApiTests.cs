@@ -65,6 +65,8 @@ public sealed class AuthenticationSettingsApiTests : IDisposable
             after.GetProperty("value").GetProperty("entraId").GetProperty("tenantId").GetString(),
             after.GetProperty("version").GetInt32()));
         Assert.Equal("development", after.GetProperty("running").GetProperty("mode").GetString());
+        // 設定ファイルで決まった項目を画面で示せるよう、動いている変換規則も返す
+        Assert.Equal("upper", after.GetProperty("running").GetProperty("userIdRule").GetProperty("casing").GetString());
         Assert.False(after.GetProperty("clientSecretConfigured").GetBoolean());
     }
 

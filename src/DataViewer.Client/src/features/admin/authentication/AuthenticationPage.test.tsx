@@ -9,11 +9,18 @@ afterEach(closeApp);
 interface Options {
   mode?: string;
   running?: string;
+  runningRule?: { stripDomain: boolean; stripUpnSuffix: boolean; casing: string };
   overridden?: string[];
   clientSecretConfigured?: boolean;
 }
 
-function openAuthentication({ mode = 'windows', running = 'windows', overridden = [], clientSecretConfigured = false }: Options = {}) {
+function openAuthentication({
+  mode = 'windows',
+  running = 'windows',
+  runningRule = { stripDomain: true, stripUpnSuffix: false, casing: 'upper' },
+  overridden = [],
+  clientSecretConfigured = false,
+}: Options = {}) {
   let stored = {
     value: {
       mode,
@@ -23,14 +30,14 @@ function openAuthentication({ mode = 'windows', running = 'windows', overridden 
     version: 1,
   };
   return openApp('/admin/authentication', {
-    [`GET ${PATH}`]: () => ({ ...stored, running: { mode: running }, overridden, clientSecretConfigured }),
+    [`GET ${PATH}`]: () => ({ ...stored, running: { mode: running, userIdRule: runningRule }, overridden, clientSecretConfigured }),
     [`PUT ${PATH}`]: (body: typeof stored) => {
       stored = { value: body.value, version: body.version + 1 };
       return { version: stored.version };
     },
     [`POST ${PATH}/convert`]: (body: { sample: string; rule: { stripDomain: boolean; casing: string } }) => {
       let id = body.rule.stripDomain ? body.sample.split('\\').pop()! : body.sample;
-      id = body.rule.casing === 'upper' ? id.toUpperCase() : id;
+      id = body.rule.casing === 'upper' ? id.toUpperCase() : body.rule.casing === 'lower' ? id.toLowerCase() : id;
       return { userId: id };
     },
     [`POST ${PATH}/check`]: () => ({ ok: false, message: 'テナントが見つかりません。テナント ID を確かめてください。' }),
@@ -116,7 +123,7 @@ it('本人を指定した設定と合わなくなる変換規則は確かめて�
   const message = '本人を指定した許可・拒否のユーザー ID 1 件が、新しい規則で変換したログイン後の ID と合わなくなります（U9 → u9）。';
   app.routes[`PUT ${PATH}`] = (_body: unknown, url: URL) =>
     url.searchParams.get('confirmed') === 'true' ? { version: 2 } : problem(409, 'user_ids_changed', message);
-  await userEvent.selectOptions(await screen.findByLabelText('文字の大きさ'), 'lower');
+  await userEvent.selectOptions(await screen.findByLabelText('大文字・小文字'), 'lower');
   await userEvent.click(screen.getByRole('button', { name: '保存' }));
 
   const dialog = await screen.findByRole('dialog', { name: 'ユーザー ID が合わなくなる設定があります' });
@@ -131,4 +138,21 @@ it('oid を選ぶとユーザー ID が GUID になることを示す', async ()
   openAuthentication({ mode: 'entraId' });
 
   expect(await screen.findByText(/oid を選ぶと、ユーザー ID は GUID（00000000-0000-0000-0000-000000000000 の形）になります。/)).toBeVisible();
+});
+
+it('設定ファイルで決まっている変換規則の項目は変えられない', async () => {
+  openAuthentication({ overridden: ['userIdRule.casing', 'userIdRule.stripDomain'] });
+
+  const group = await screen.findByRole('group', { name: 'ユーザー ID の変換' });
+  expect(within(group).getByLabelText('大文字・小文字')).toBeDisabled();
+  expect(within(group).getByLabelText('ドメインを除く')).toBeDisabled();
+  expect(within(group).getByLabelText('@ より前を使う')).toBeEnabled();
+  expect(within(group).getByText('サーバーの設定ファイルで決まっている項目は、ここでは変えられません。')).toBeVisible();
+});
+
+it('設定ファイルで決まっている変換規則は動いている値で示し変換も試す', async () => {
+  openAuthentication({ overridden: ['userIdRule.casing'], runningRule: { stripDomain: true, stripUpnSuffix: false, casing: 'lower' } });
+
+  expect(await screen.findByLabelText('大文字・小文字')).toHaveValue('lower');
+  expect(await screen.findByText('EXAMPLE\\u1001 は u1001 になります')).toBeVisible();
 });

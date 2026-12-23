@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ApiError, apiSend } from '../../../api/client';
 import { Check, Field } from '../../../ui/Field';
 import { Loaded } from '../../../ui/Loaded';
@@ -29,7 +29,7 @@ interface AuthenticationSettings {
 
 interface AuthenticationSource extends Versioned<AuthenticationSettings> {
   /** 今動いている方式。保存した方式は再起動後に有効になる。 */
-  running: { mode: Mode };
+  running: { mode: Mode; userIdRule: UserIdRule };
   /** サーバーの設定ファイルで決まっている項目。 */
   overridden: string[];
   clientSecretConfigured: boolean;
@@ -61,10 +61,15 @@ function Editor({ source }: { source: AuthenticationSource }) {
     onSaved: (saved) => setSavedMode(saved.value.mode),
   });
   const { value, change } = form;
+  const ruleLabelId = useId();
   const entraId = value.entraId ?? EMPTY_ENTRA_ID;
   const isLocked = (name: string) => source.overridden.includes(name);
   const lockHint = (name: string) => (isLocked(name) ? LOCKED_HINT : undefined);
   const changeRule = (patch: Partial<UserIdRule>) => change({ userIdRule: { ...value.userIdRule, ...patch } });
+  // 設定ファイルで決まっている項目は、保存した値ではなく動いている値で示し、変換の確認にも使う
+  const ruleOf = <K extends keyof UserIdRule>(key: K): UserIdRule[K] =>
+    isLocked(`userIdRule.${key}`) ? source.running.userIdRule[key] : value.userIdRule[key];
+  const effectiveRule: UserIdRule = { stripDomain: ruleOf('stripDomain'), stripUpnSuffix: ruleOf('stripUpnSuffix'), casing: ruleOf('casing') };
   const changeEntraId = (patch: Partial<EntraId>) => change({ entraId: { ...entraId, ...patch } });
 
   return (
@@ -87,20 +92,30 @@ function Editor({ source }: { source: AuthenticationSource }) {
           <option value="entraId">{MODE_NAMES.entraId}</option>
         </select>
       </Field>
-      <div className="field">
-        <div className="field-label">ユーザー ID の変換</div>
+      {/* 読み上げでまとまりとして伝わるよう、見出しを名前にした group にする */}
+      <div className="field" role="group" aria-labelledby={ruleLabelId}>
+        <div className="field-label" id={ruleLabelId}>
+          ユーザー ID の変換
+        </div>
         <div className="field-body">
-          <Check label="ドメインを除く" checked={value.userIdRule.stripDomain} onChange={(stripDomain) => changeRule({ stripDomain })} />
+          <Check
+            label="ドメインを除く"
+            checked={effectiveRule.stripDomain}
+            disabled={isLocked('userIdRule.stripDomain')}
+            onChange={(stripDomain) => changeRule({ stripDomain })}
+          />
           <Check
             label="@ より前を使う"
-            checked={value.userIdRule.stripUpnSuffix}
+            checked={effectiveRule.stripUpnSuffix}
+            disabled={isLocked('userIdRule.stripUpnSuffix')}
             onChange={(stripUpnSuffix) => changeRule({ stripUpnSuffix })}
           />
           <label className="check">
-            文字の大きさ
+            大文字・小文字
             <select
               className="input"
-              value={value.userIdRule.casing}
+              value={effectiveRule.casing}
+              disabled={isLocked('userIdRule.casing')}
               onChange={(e) => changeRule({ casing: e.target.value as UserIdRule['casing'] })}
             >
               <option value="upper">大文字に統一</option>
@@ -109,11 +124,11 @@ function Editor({ source }: { source: AuthenticationSource }) {
             </select>
           </label>
           {['userIdRule.stripDomain', 'userIdRule.stripUpnSuffix', 'userIdRule.casing'].some(isLocked) && (
-            <p className="field-hint">一部の項目は、サーバーの設定ファイルの値が優先します。</p>
+            <p className="field-hint">サーバーの設定ファイルで決まっている項目は、ここでは変えられません。</p>
           )}
         </div>
       </div>
-      <ConvertPreview rule={value.userIdRule} mode={value.mode} />
+      <ConvertPreview rule={effectiveRule} mode={value.mode} />
 
       <h3 className="settings-subhead">
         {value.mode === 'entraId' ? 'Entra ID の設定' : 'Entra ID の設定（切り替えるときに使う）'}

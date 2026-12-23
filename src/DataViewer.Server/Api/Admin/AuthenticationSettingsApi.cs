@@ -49,7 +49,7 @@ public static partial class AuthenticationSettingsApi
             {
                 Value = stored?.Value ?? new AuthenticationSettings(AuthenticationMode.Windows, new UserIdRule(), null),
                 Version = stored?.Version ?? 0,
-                Running = new { running.Mode },
+                Running = new { running.Mode, running.UserIdRule },
                 Overridden = Overridable.Where(x => section[x.Key] is { Length: > 0 }).Select(x => x.Name),
                 ClientSecretConfigured = section["EntraId:ClientSecret"] is { Length: > 0 },
             };
