@@ -90,7 +90,7 @@ public static partial class ChangesApi
                 // 確定したかが分からないので、記録は「結果不明」のまま残す
                 var number = Number(context);
                 LogSaveFailed(Logger(context), number, ex.Message);
-                return ApiProblems.Create(StatusCodes.Status500InternalServerError, ApiProblems.QueryFailed,
+                return ApiProblems.Create(StatusCodes.Status500InternalServerError, ApiProblems.CommitUnknown,
                     $"保存できたかどうか分かりません。一覧を読み込み直して確かめてください。（問い合わせ番号 {number}）");
             }
             catch (QueryTimeoutException)

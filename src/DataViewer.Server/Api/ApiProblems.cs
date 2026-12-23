@@ -22,6 +22,8 @@ public static class ApiProblems
     public const string NotFoundCode = "not_found";
     public const string PrintLimit = "print_limit";
     public const string QueryFailed = "query_failed";
+    /// <summary>確定したかが分からない。画面はそのまま送り直さず、読み直して確かめる。</summary>
+    public const string CommitUnknown = "commit_unknown";
     public const string QueryTimeout = "query_timeout";
     public const string ScreenChanged = "screen_changed";
     public const string SelfLockout = "self_lockout";

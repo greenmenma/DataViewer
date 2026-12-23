@@ -90,6 +90,8 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
   const [target, setTarget] = useState<EditTarget>();
   const [selectedId, setSelectedId] = useState<RowId>();
   const isBusy = useRef(false);
+  /** 前の保存が確定したか分からない。そのまま送り直すと、追加した行が二重に入ることがある。 */
+  const isUncertain = useRef(false);
   const { confirmLeave } = useLeaveGuard(isEditing && size > 0);
   const path = `${screenPath(screen.id)}/changes`;
   const isSql = screen.edit?.mode === 'sql';
@@ -157,8 +159,24 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
     const edits = buffer.edits();
     const body = bodyOf(edits);
     try {
+      if (isUncertain.current && body.inserts.length > 0) {
+        const isAccepted = await confirm({
+          title: '前の保存が確定しているかもしれません',
+          body: (
+            <p>
+              前の保存は、確定したかどうか分かりません。確定していた場合、もう一度保存すると、追加した行が二重に入ります。
+              一覧を読み込み直して確かめてから保存することをお勧めします。
+            </p>
+          ),
+          action: 'それでも保存する',
+          cancel: 'やめる',
+          isDanger: true,
+        });
+        if (!isAccepted) return 'failed';
+      }
       const result = await apiSend<{ rows: ChangeRowResult[]; reload: boolean }>('POST', path, body);
       buffer.remove(edits.map((x) => x.id));
+      isUncertain.current = false;
       patchRows(new Map(result.rows.flatMap((x) => (x.values && !x.clientId.startsWith('new:') ? [[x.clientId, x.values]] : []))));
       toast(`保存しました（${edits.length.toLocaleString()} 行）`);
       // 行が増えたり減ったりしたとき、版の列が変わったときは、同じ条件で読み直す
@@ -196,6 +214,30 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
       if (!canRetry) return 'failed';
       isBusy.current = false;
       return save();
+    }
+    if (caught.code === 'commit_unknown' || caught.status === 0) {
+      // 送った後に接続が切れたときは、DB で確定しているかもしれない
+      const message = caught.status === 0
+        ? '保存の途中でサーバーとの通信が切れたため、保存できたかどうか分かりません。一覧を読み込み直して確かめてください。'
+        : caught.message;
+      setError(message);
+      isUncertain.current = true;
+      const isReload = await confirm({
+        title: '保存できたかどうか分かりません',
+        body: (
+          <p>
+            {message}
+            読み込み直すと、保存していない変更は消えます。変更を残す場合、追加した行は、確定していれば二重に入ることがあります。
+          </p>
+        ),
+        action: '読み込み直して確かめる',
+        cancel: '変更を残す',
+      });
+      if (isReload) {
+        discard();
+        refresh();
+      }
+      return 'failed';
     }
     setError(caught.message);
     if (caught.status === 422 && caught.code === 'validation_failed') {
@@ -250,6 +292,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
 
   const discard = () => {
     buffer.undoAll();
+    isUncertain.current = false;
     setError(null);
     setConflicts(null);
   };

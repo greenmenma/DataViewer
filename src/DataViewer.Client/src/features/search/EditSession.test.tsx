@@ -354,3 +354,62 @@ it('追加だけを許された人には、既存の行を編集できない理�
   await userEvent.keyboard('9');
   expect(screen.getAllByRole('status').some((x) => x.textContent === 'この行は編集できません。')).toBe(true);
 });
+
+const UNKNOWN = () =>
+  Response.json(
+    { code: 'commit_unknown', detail: '保存できたかどうか分かりません。一覧を読み込み直して確かめてください。（問い合わせ番号 abc）' },
+    { status: 500 },
+  );
+
+it('保存できたか分からないときは、そのまま送り直さず、読み込み直して確かめられる', async () => {
+  let saved = false;
+  const app = open({
+    [`${API}/changes`]: () => {
+      saved = true;
+      return UNKNOWN();
+    },
+    [`${API}/rows`]: (body: object) => rowsOf(saved ? 51 : 50)(body),
+    [`${API}/count`]: () => ({ count: saved ? 51 : 50 }),
+  });
+  await start();
+  await userEvent.click(screen.getByRole('button', { name: '行を追加' }));
+  await userEvent.keyboard('N99{Tab}7{Enter}');
+  await userEvent.click(saveButton());
+
+  const dialog = await screen.findByRole('dialog', { name: '保存できたかどうか分かりません' });
+  await userEvent.click(within(dialog).getByRole('button', { name: '読み込み直して確かめる' }));
+
+  // 控えを捨てて同じ条件で読み直す（確定していれば、追加した行が一覧に出る）
+  expect(await screen.findByText('51 件')).toBeVisible();
+  expect(screen.getByText("変更はありません")).toBeVisible();
+  expect(app.of(`${API}/changes`)).toHaveLength(1);
+});
+
+it('保存できたか分からないまま変更を残したら、次の保存の前に二重になるおそれを確かめる', async () => {
+  const app = open({ [`${API}/changes`]: UNKNOWN });
+  await start();
+  await userEvent.click(screen.getByRole('button', { name: '行を追加' }));
+  await userEvent.keyboard('N99{Tab}7{Enter}');
+  await userEvent.click(saveButton());
+  await userEvent.click(within(await screen.findByRole('dialog', { name: '保存できたかどうか分かりません' })).getByRole('button', { name: '変更を残す' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('保存できたかどうか分かりません');
+
+  await userEvent.click(saveButton());
+  const dialog = await screen.findByRole('dialog', { name: '前の保存が確定しているかもしれません' });
+  await userEvent.click(within(dialog).getByRole('button', { name: 'やめる' }));
+
+  expect(app.of(`${API}/changes`)).toHaveLength(1);
+});
+
+it('通信が途中で切れたときも、保存できたか分からないとして扱う', async () => {
+  open({
+    [`${API}/changes`]: () => {
+      throw new TypeError('Failed to fetch');
+    },
+  });
+  await start();
+  await editCell(1, 1, '5');
+  await userEvent.click(saveButton());
+
+  expect(await screen.findByRole('dialog', { name: '保存できたかどうか分かりません' })).toBeVisible();
+});

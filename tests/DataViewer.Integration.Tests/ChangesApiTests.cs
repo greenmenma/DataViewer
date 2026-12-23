@@ -265,7 +265,10 @@ public sealed class ChangesApiTests : IDisposable
         var response = await SaveAsync(updates: [Update("r1", "7", "NAME", "a", "b")]);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Contains("保存できたかどうか分かりません", await response.Content.ReadAsStringAsync(Ct));
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("保存できたかどうか分かりません", text);
+        // 画面がもう一度そのまま送らないよう、ほかの失敗と見分けられるコードにする
+        Assert.Contains("\"code\":\"commit_unknown\"", text);
         Assert.Equal("Pending", Assert.Single(await LogsAsync()).Result);
         var admin = _app.CreateClient();
         admin.DefaultRequestHeaders.Add("Cookie", "DataViewer.DevelopmentUser=admin");
