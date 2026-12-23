@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { apiGet } from '../../../api/client';
 import { Field } from '../../../ui/Field';
 import { SqlEditor } from '../../../ui/SqlEditor';
+import { useAdminQuery, type Item } from '../shared/api';
 import { ConnectionSelect } from '../shared/ConnectionSelect';
 import { ColumnChecks } from './ColumnChecks';
 import { PreviewPanel } from './PreviewPanel';
@@ -17,6 +18,7 @@ export function SourceTab({ value, change, onError }: ScreenTabProps & { onError
   const { source } = value;
   const setSource = (patch: Partial<ScreenSource>) => change({ source: { ...source, ...patch } });
 
+  const caseNote = caseNoteOf(useProviderOf(value.connectionId));
   return (
     <>
       <Field name="name" label="名前" required>
@@ -31,7 +33,7 @@ export function SourceTab({ value, change, onError }: ScreenTabProps & { onError
           onChange={(e) => change({ path: e.target.value })}
         />
       </Field>
-      <Field name="connectionId" label="接続" required>
+      <Field name="connectionId" label="接続" required hint={caseNote}>
         <ConnectionSelect value={value.connectionId} onChange={(connectionId) => change({ connectionId })} />
       </Field>
       <fieldset className="field">
@@ -210,4 +212,24 @@ function TableFields({ connectionId, source, onChange }: TableFieldsProps) {
       </Field>
     </>
   );
+}
+
+/** 選んだ接続の DB の種類。まだ選んでいなければ undefined。 */
+function useProviderOf(connectionId: string): string | undefined {
+  const { data = [] } = useAdminQuery<Item<{ provider: string }>[]>('connections');
+  return data.find((x) => x.id === connectionId)?.value.provider;
+}
+
+/** 文字の検索で大文字と小文字を区別するかは DB によって違うため、利用者に起きることを示す。 */
+function caseNoteOf(provider: string | undefined): string | undefined {
+  switch (provider) {
+    case 'oracle':
+      return 'Oracle では、文字の検索で大文字と小文字を区別します（「abc を含む」で「ABC」は出ません）。';
+    case 'postgreSql':
+      return 'PostgreSQL では、文字の検索で大文字と小文字を区別します（「abc を含む」で「ABC」は出ません）。';
+    case 'sqlServer':
+      return 'SQL Server では、文字の検索で大文字と小文字を区別するかは DB の照合順序によります（多くは区別しません）。';
+    default:
+      return undefined;
+  }
 }

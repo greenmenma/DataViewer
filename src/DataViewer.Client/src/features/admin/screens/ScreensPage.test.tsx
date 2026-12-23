@@ -258,3 +258,9 @@ it('新しい検索画面はシステムの設定の既定で始まる', async (
   expect(screen.getByRole('radio', { name: 'ページを切り替える' })).toBeChecked();
   expect(screen.getByLabelText('1 ページの行数')).toHaveValue('50');
 });
+
+it('接続の DB によって文字の検索で大文字と小文字を区別するかを示す', async () => {
+  open();
+
+  expect(await screen.findByText('Oracle では、文字の検索で大文字と小文字を区別します（「abc を含む」で「ABC」は出ません）。')).toBeVisible();
+});
