@@ -161,6 +161,7 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
         page={page}
         onPageChange={setPage}
         session={session}
+        filter={request.filter}
       />
     </div>
   );

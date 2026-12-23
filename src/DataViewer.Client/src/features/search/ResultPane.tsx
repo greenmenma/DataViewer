@@ -16,6 +16,8 @@ import { ColumnsMenu } from './ColumnsMenu';
 import { ConflictDialog } from './ConflictDialog';
 import { EditBar } from './EditBar';
 import { moveColumn } from './mergeLayout';
+import { OutputMenu } from './output/OutputMenu';
+import type { FilterGroup } from '../../ui/filter/types';
 import type { Aggregate, GanttInfo, GanttLayout, GridLayoutData, SearchScreen } from './types';
 import type { EditSession } from './useEditSession';
 import { MAX_ROWS, type useSearch } from './useSearch';
@@ -46,10 +48,12 @@ interface Props {
   page: number;
   onPageChange: (page: number) => void;
   session: EditSession;
+  /** 一覧に出している検索の条件。出力と印刷に使う。 */
+  filter: FilterGroup;
 }
 
 export function ResultPane(props: Props) {
-  const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session } = props;
+  const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session, filter } = props;
   const { source, count, totals, ganttRange, rowIdOf, rowKeyOf } = search;
   const { edit } = screen;
   const { isEditing, isSaving, buffer, target, setSelectedId } = session;
@@ -166,6 +170,7 @@ export function ResultPane(props: Props) {
             編集開始
           </button>
         )}
+        <OutputMenu screen={screen} layout={layout} filter={filter} total={total} hasUnsaved={session.size > 0} />
         <ColumnsMenu screen={screen} layout={layout} onChange={onLayoutChange} onReset={onLayoutReset} />
       </div>
       {isEditing && edit && <EditBar session={session} edit={edit} hasTotals={!!totals} />}

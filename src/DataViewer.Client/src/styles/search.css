@@ -376,3 +376,74 @@
   color: var(--green-strong);
   font-weight: 700;
 }
+
+/* 出力のメニュー。ボタンの下に、右をそろえて開く */
+.output-button {
+  anchor-name: --output-button;
+}
+
+.output-menu {
+  position-anchor: --output-button;
+  position-area: bottom span-left;
+  min-width: 160px;
+  margin: 4px 0;
+  padding: 4px 0;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  color: var(--ink);
+  box-shadow: 0 8px 28px #0003;
+}
+
+@supports not (anchor-name: --a) {
+  .output-menu {
+    inset: 140px 16px auto auto;
+  }
+}
+
+.output-menu [role='menuitem'] {
+  display: block;
+  width: 100%;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.output-menu [role='menuitem']:hover,
+.output-menu [role='menuitem']:focus-visible {
+  background: var(--band);
+}
+
+/* 出力と印刷のダイアログの選択肢 */
+.output-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.output-choices legend {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.output-choices .field-hint {
+  width: 100%;
+  margin: 0;
+}
+
+.output-notice {
+  color: var(--gantt-orange);
+}
+
+.output-running {
+  margin-top: 12px;
+}
