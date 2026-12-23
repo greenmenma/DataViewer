@@ -63,3 +63,19 @@ test('最小サイズを下回ると画面全体がスクロールする', async
   });
   expect(size).toEqual([1024, 600]);
 });
+
+test('ログインの期限切れの帯が出ても、フッタは画面内に収まり、印刷には出ない', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 600 });
+  // ログイン情報の API のほかを、期限切れ（401）にする（ほかの API が成功すると、帯は消える）
+  await page.route('**/api/**', (route) =>
+    route.request().url().includes('/api/session') ? route.continue() : route.fulfill({ status: 401, body: '' }));
+  await page.goto(`${ALLOWED}/DataViewer/`);
+
+  const band = page.getByRole('alert').filter({ hasText: 'ログインの有効期限が切れました' });
+  await expect(band).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(band).toBeHidden();
+});
