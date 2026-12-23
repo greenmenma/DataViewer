@@ -3,6 +3,7 @@ import { dateColumnsOfGantt } from '../../gantt/columns';
 import { dayOf, rangeOf, type Day } from '../../gantt/dates';
 import { GanttPane } from '../../gantt/GanttPane';
 import type { GanttUnit } from '../../gantt/types';
+import type { GanttEditProps } from '../../gantt/useGanttDrag';
 import { Grid, type GridEditProps, type OptionLabels } from '../../grid/Grid';
 import { TOTALS_HEIGHT } from '../../grid/layout';
 import { useRowReader } from '../../grid/rowReader';
@@ -262,6 +263,18 @@ function GanttArea({ info, screen, source, edit, scroller, unit, range, hasTotal
     ? JSON.stringify(buffer.edits().flatMap((x) => dates.map((name) => dayOf(x.cells[name]?.value)).filter((d) => d !== null)))
     : '[]';
   const server = range?.data ? (range.data.ganttRange ?? null) : undefined;
+  // 一覧と同じ控えに書く
+  const ganttEdit = useMemo(
+    (): GanttEditProps | undefined =>
+      edit && {
+        buffer: edit.buffer,
+        editableColumns: edit.editableColumns,
+        insertColumns: edit.insertColumns,
+        validation: edit.validation,
+        isLocked: !!edit.isLocked,
+      },
+    [edit],
+  );
   const resolved = useMemo(
     () => (server === undefined ? null : rangeOf(server, JSON.parse(extraKey) as Day[], today)),
     [server?.min, server?.max, server === undefined, extraKey, today], // eslint-disable-line react-hooks/exhaustive-deps
@@ -277,6 +290,7 @@ function GanttArea({ info, screen, source, edit, scroller, unit, range, hasTotal
       today={today}
       bottom={hasTotals ? TOTALS_HEIGHT : 0}
       buffer={buffer}
+      edit={ganttEdit}
       todayRequest={todayRequest}
       isFailed={!!range?.error}
       onRetry={() => void range?.refetch()}

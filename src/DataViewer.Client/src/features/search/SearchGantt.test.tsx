@@ -119,3 +119,37 @@ it('ガントのない画面には道具を出さない', async () => {
   expect(screen.queryByRole('button', { name: 'ガント' })).toBeNull();
   expect(screen.queryByRole('group', { name: 'ガントチャート' })).toBeNull();
 });
+
+it('ドラッグの結果を保存すると、日付の列の変更として送る', async () => {
+  const edit = {
+    canEdit: true, canInsert: false, canDelete: false, editableColumns: ['S', 'E'], insertColumns: [], validation: {}, mode: 'table',
+  };
+  const app = open({
+    'GET /api/screens/s1': () => ({ ...SCREEN, edit, rights: ['view', 'edit'] }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [`${API}/rows`]: ({ columns }: any) => ({
+      rows: [columns.map((x: string) => (x === 'NO' ? 'P1' : VALUES[x]))], rowKeys: ['key-0'], rowIds: ['id-0'],
+      offset: 0, nextAfter: null, hasMore: false,
+    }),
+    [`${API}/changes`]: () => ({
+      rows: [{ clientId: 'id-0', outcome: 'saved', message: null, conflicts: [], values: { NO: 'P1', TASK: '組立', S: '2026-12-02', E: '2026-12-04' } }],
+      reload: false,
+    }),
+  });
+  await bar();
+  await userEvent.click(screen.getByRole('button', { name: '編集開始' }));
+
+  const target = await bar();
+  fireEvent.pointerDown(target, { button: 0, clientX: 300, pointerId: 1 });
+  fireEvent.pointerMove(target, { clientX: 328, pointerId: 1 });
+  fireEvent.pointerUp(target, { clientX: 328, pointerId: 1 });
+  expect(await screen.findByRole('img', { name: '工程 組立 12月2日から12月4日（変更あり）' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: '保存' }));
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(app.of(`${API}/changes`)[0]!.body).toEqual({
+    inserts: [],
+    updates: [{ clientId: 'id-0', rowKey: 'key-0', values: { S: '2026-12-02', E: '2026-12-04' }, original: { S: '2026-12-01', E: '2026-12-03' } }],
+    deletes: [],
+  });
+});

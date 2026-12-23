@@ -1,13 +1,16 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { GanttInfo, SearchColumn } from '../features/search/types';
-import type { EditBuffer, RowEdit } from '../grid/edit/EditBuffer';
+import type { EditBuffer } from '../grid/edit/EditBuffer';
 import { HEADER_HEIGHT, ROW_HEIGHT } from '../grid/layout';
 import type { RowReader } from '../grid/rowReader';
-import { colorOf } from './colors';
-import { columnsOfGantt } from './columns';
-import { DAY_WIDTH, dayOf, isWeekend, textOfDay, ticksOf, type Day, type GanttRange } from './dates';
+import { DAY_WIDTH, isWeekend, shiftDate, ticksOf, type Day, type GanttRange } from './dates';
 import './gantt.css';
-import type { GanttBar, GanttColor, GanttMilestone, GanttUnit } from './types';
+import { itemId, Rows, type DragPreview } from './GanttRows';
+import { columnsOf, daysOf, itemCountOf, nameOf, stateText, textOfMonthDay } from './items';
+import type { GanttUnit } from './types';
+import { blockedReason, dragged, type DragPart, type GanttEditProps } from './useGanttDrag';
+
+export { textOfMonthDay } from './items';
 
 export interface GanttProps {
   gantt: GanttInfo;
@@ -24,6 +27,8 @@ export interface GanttProps {
   bottom: number;
   /** 変更した行に印を付けるための控え。 */
   buffer?: EditBuffer;
+  /** 編集中だけある。なければ参照のみ。 */
+  edit?: GanttEditProps;
   /** 変わるたびに、今日が中央に来るよう横に動かす。 */
   todayRequest?: number;
   /** 期間を計算できなかったときに、計算し直す。 */
@@ -43,23 +48,39 @@ interface Horizontal {
   width: number;
 }
 
-/** 線のラベルの、おおよその幅。全角は 12px、半角は 7px として数える。 */
-const textWidthOf = (text: string) => [...text].reduce((sum, x) => sum + (x.charCodeAt(0) > 0xff ? 12 : 7), 0);
+interface Position {
+  row: number;
+  item: number;
+}
+
+interface DragState extends DragPreview {
+  x: number;
+  left: number;
+}
 
 /** 見出しの上段のラベル（「2026年12月」）の幅。 */
 const UPPER_LABEL_WIDTH = 76;
 
-/** 線の中にラベルを入れるのに必要な、線の高さ。 */
-const MIN_LABEL_HEIGHT = 14;
+/** 参照のみのときに、左右キーで横に動かす量。 */
+const SCROLL_STEP = 100;
+
+/** 上下キーで、線のある行を探す数の上限。 */
+const MAX_ROW_SEARCH = 500;
 
 /** 一覧の右側に出すガント。縦のスクロールバーは持たず、一覧の位置に合わせて同じ行を同じ高さに描く。 */
 export function GanttPane(props: GanttProps) {
-  const { gantt, columns, reader, scroller, range, unit, today, bottom, buffer, todayRequest, onRetry, isFailed } = props;
+  const { gantt, columns, reader, scroller, range, unit, today, bottom, buffer, edit, todayRequest, onRetry, isFailed } = props;
+  const baseId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [own, setOwn] = useState<HTMLDivElement | null>(null);
   const [vertical, setVertical] = useState<Vertical>({ top: 0, height: 0 });
   const [horizontal, setHorizontal] = useState<Horizontal>({ left: 0, width: 0 });
+  const [active, setActive] = useState<Position | null>(null);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const [notice, setNotice] = useState({ text: '', count: 0 });
   const dayWidth = DAY_WIDTH[unit];
+  const announce = (text: string) => setNotice((x) => ({ text, count: x.count + 1 }));
 
   // 一覧の縦の位置を読む
   useLayoutEffect(() => {
@@ -109,12 +130,16 @@ export function GanttPane(props: GanttProps) {
     return () => element.removeEventListener('wheel', onWheel);
   }, [scroller]);
 
+  const scrollLeftTo = (left: number) => {
+    if (!own) return;
+    own.scrollLeft = Math.max(0, left);
+    setHorizontal({ left: own.scrollLeft, width: own.clientWidth });
+  };
+
   // 単位を変えても、真ん中に見えていた日を真ん中に残す
   const center = useRef<Day | null>(null);
   const centerOn = (day: Day) => {
-    if (!own || !range) return;
-    own.scrollLeft = Math.max(0, (day - range.start + 0.5) * dayWidth - own.clientWidth / 2);
-    setHorizontal({ left: own.scrollLeft, width: own.clientWidth });
+    if (own && range) scrollLeftTo((day - range.start + 0.5) * dayWidth - own.clientWidth / 2);
   };
   useLayoutEffect(() => {
     if (range) centerOn(center.current ?? today);
@@ -126,12 +151,189 @@ export function GanttPane(props: GanttProps) {
     if (range && horizontal.width > 0) center.current = range.start + (horizontal.left + horizontal.width / 2) / dayWidth - 0.5;
   }, [horizontal, range, dayWidth]);
 
+  const labelOf = (name: string) => columns.find((x) => x.name === name)?.label ?? name;
+  const valueOfRow = (row: number) => (name: string) => reader.valueOf(row, name) ?? null;
+  const itemDays = (row: number, item: number) => (reader.isLoaded(row) ? daysOf(gantt, item, valueOfRow(row)) : null);
+  const drawableItems = (row: number) =>
+    Array.from({ length: itemCountOf(gantt) }, (_, item) => item).filter((item) => itemDays(row, item) !== null);
+
+  /** 今の値での読み上げの名前。 */
+  const nameAt = (row: number, item: number) => {
+    const days = itemDays(row, item);
+    if (!days) return '';
+    const id = reader.idOf(row);
+    const rowEdit = id === undefined ? undefined : buffer?.rowOf(id);
+    const isChanged = rowEdit?.kind === 'insert' || columnsOf(gantt, item, 'move').some((x) => rowEdit?.cells[x]);
+    return nameOf(gantt, item, days, valueOfRow(row), labelOf, today, stateText(isChanged, rowEdit?.kind === 'delete'));
+  };
+
+  /** 選んだ線が見えるように、一覧とガントを動かす。 */
+  const reveal = ({ row, item }: Position) => {
+    if (scroller) {
+      const top = row * ROW_HEIGHT;
+      if (top < scroller.scrollTop) scroller.scrollTop = top;
+      else if (top + ROW_HEIGHT > scroller.scrollTop + vertical.height) scroller.scrollTop = top + ROW_HEIGHT - vertical.height;
+    }
+    const days = itemDays(row, item);
+    if (own && range && days) {
+      const left = (Math.min(days.start, days.end) - range.start) * dayWidth;
+      const right = (Math.max(days.start, days.end) - range.start + 1) * dayWidth;
+      if (left < own.scrollLeft) scrollLeftTo(left - 20);
+      else if (right > own.scrollLeft + own.clientWidth) scrollLeftTo(right - own.clientWidth + 20);
+    }
+  };
+
+  const select = (position: Position) => {
+    setActive(position);
+    reveal(position);
+  };
+
+  /** 日付を動かして控えに書く。動かせなければ理由を読み上げる。 */
+  const move = ({ row, item }: Position, part: DragPart, delta: number) => {
+    const reason = blockedReason(part, columnsOf(gantt, item, part), row, reader, edit);
+    if (reason) {
+      announce(reason);
+      return;
+    }
+    const days = itemDays(row, item);
+    if (!days || delta === 0) return;
+    const next = dragged(part, days.start, days.end, delta);
+    const bar = gantt.bars[item];
+    const targets: [string, Day, Day][] = bar
+      ? [
+          [bar.start, days.start, next.start],
+          [bar.end, days.end, next.end],
+        ]
+      : [[gantt.milestones[item - gantt.bars.length]!.date, days.start, next.start]];
+    for (const [name, before, after] of targets) {
+      const current = reader.valueOf(row, name);
+      if (after === before || !current) continue;
+      // 日時の列は、時刻と時差を保ったまま日付だけを動かす
+      const type = columns.find((x) => x.name === name)?.type ?? 'date';
+      reader.write(row, name, type, shiftDate(current, after - before), edit!.validation[name]);
+    }
+    announce(nameAt(row, item));
+    reveal({ row, item });
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && dragRef.current) {
+      event.preventDefault();
+      dragRef.current = null;
+      setDrag(null);
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    const current = active ?? firstVisible();
+    if (!current) return;
+    const step = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      for (let row = current.row + step, n = 0; row >= 0 && row < reader.count && n < MAX_ROW_SEARCH; row += step, n++) {
+        const items = drawableItems(row);
+        if (items.length === 0) continue;
+        select({ row, item: items.includes(current.item) ? current.item : items[0]! });
+        return;
+      }
+      return;
+    }
+    if (event.altKey) {
+      const items = drawableItems(current.row);
+      const next = items[items.indexOf(current.item) + step];
+      if (next !== undefined) select({ row: current.row, item: next });
+      return;
+    }
+    if (!edit) {
+      if (own) scrollLeftTo(own.scrollLeft + step * SCROLL_STEP);
+      return;
+    }
+    setActive(current);
+    move(current, event.shiftKey && current.item < gantt.bars.length ? 'end' : 'move', step);
+  };
+
+  /** 見えている行で、最初に線のあるところ。 */
+  const firstVisible = (): Position | null => {
+    const first = Math.floor(vertical.top / ROW_HEIGHT);
+    const last = Math.min(reader.count, Math.ceil((vertical.top + vertical.height) / ROW_HEIGHT));
+    for (let row = first; row < last; row++) {
+      const items = drawableItems(row);
+      if (items.length > 0) return { row, item: items[0]! };
+    }
+    return null;
+  };
+
+  const deltaOf = (state: DragState, clientX: number) =>
+    Math.round((clientX - state.x + (own?.scrollLeft ?? 0) - state.left) / dayWidth);
+
+  const handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    const target = (event.target as Element).closest<HTMLElement>('[data-item]');
+    if (!target) return;
+    const position = { row: Number(target.dataset.row), item: Number(target.dataset.item) };
+    const handle = (event.target as Element).closest('.gantt-handle-start, .gantt-handle-end');
+    const part: DragPart = handle?.classList.contains('gantt-handle-start') ? 'start' : handle ? 'end' : 'move';
+    setActive(position);
+    const reason = blockedReason(part, columnsOf(gantt, position.item, part), position.row, reader, edit);
+    if (reason) {
+      announce(reason);
+      return;
+    }
+    event.preventDefault();
+    root.current?.focus({ preventScroll: true });
+    // 行が画面の外へ出ても、離すまで受け取る
+    root.current?.setPointerCapture(event.pointerId);
+    const state = { ...position, part, delta: 0, x: event.clientX, left: own?.scrollLeft ?? 0 };
+    dragRef.current = state;
+    setDrag(state);
+  };
+
+  const handlePointerMove = (event: PointerEvent) => {
+    const state = dragRef.current;
+    if (!state) return;
+    const delta = deltaOf(state, event.clientX);
+    if (delta === state.delta) return;
+    dragRef.current = { ...state, delta };
+    setDrag(dragRef.current);
+  };
+
+  const handlePointerUp = (event: PointerEvent) => {
+    const state = dragRef.current;
+    if (!state) return;
+    dragRef.current = null;
+    setDrag(null);
+    if (root.current?.hasPointerCapture?.(event.pointerId)) root.current.releasePointerCapture(event.pointerId);
+    const delta = deltaOf(state, event.clientX);
+    if (delta !== 0) move(state, state.part, delta);
+  };
+
   const from = range ? range.start + horizontal.left / dayWidth : 0;
   const to = range ? from + horizontal.width / dayWidth : 0;
-  const labelOf = (name: string) => columns.find((x) => x.name === name)?.label ?? name;
+  const activeExists = active && itemDays(active.row, active.item) !== null;
 
   return (
-    <div ref={root} className="gantt" role="group" aria-label="ガントチャート">
+    <div
+      ref={root}
+      className={`gantt${drag ? ' gantt-is-dragging' : ''}`}
+      role="group"
+      aria-label="ガントチャート"
+      aria-roledescription="ガントチャート"
+      aria-activedescendant={activeExists ? itemId(baseId, active.row, active.item) : undefined}
+      tabIndex={0}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget && !active) {
+          const first = firstVisible();
+          if (first) setActive(first);
+        }
+      }}
+      onKeyDown={handleKeyDown}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => {
+        dragRef.current = null;
+        setDrag(null);
+      }}
+    >
       <div ref={setOwn} className="gantt-scroller">
         {range ? (
           <div className="gantt-canvas" style={{ width: (range.end - range.start + 1) * dayWidth }}>
@@ -140,15 +342,19 @@ export function GanttPane(props: GanttProps) {
               {unit !== 'month' && <Weekends range={range} from={from} to={to} dayWidth={dayWidth} />}
               <div className="gantt-rows" style={{ transform: `translateY(${-vertical.top}px)` }}>
                 <Rows
+                  baseId={baseId}
                   gantt={gantt}
                   reader={reader}
                   buffer={buffer}
+                  edit={edit}
                   range={range}
                   dayWidth={dayWidth}
                   today={today}
                   top={vertical.top}
                   height={vertical.height}
                   labelOf={labelOf}
+                  active={activeExists ? active : null}
+                  preview={drag}
                 />
               </div>
               {today >= range.start && today <= range.end && (
@@ -177,15 +383,12 @@ export function GanttPane(props: GanttProps) {
           </div>
         )}
       </div>
+      {/* 同じ文を続けて読ませるため、数が変わるたびに作り直す */}
+      <div className="visually-hidden" role="status" data-testid="gantt-status" key={notice.count}>
+        {notice.text}
+      </div>
     </div>
   );
-}
-
-/** 「12月7日」。今日と年が違えば年も付ける。 */
-export function textOfMonthDay(day: Day, today: Day): string {
-  const [y, m, d] = textOfDay(day).split('-').map(Number) as [number, number, number];
-  const prefix = textOfDay(today).slice(0, 4) === String(y) ? '' : `${y}年`;
-  return `${prefix}${m}月${d}日`;
 }
 
 function Header({ range, unit, from, to, dayWidth }: { range: GanttRange; unit: GanttUnit; from: number; to: number; dayWidth: number }) {
@@ -193,7 +396,6 @@ function Header({ range, unit, from, to, dayWidth }: { range: GanttRange; unit: 
   const leftOf = (day: Day) => (day - range.start) * dayWidth;
   // 見えている端の月（年）は、次の目盛りと重なるなら出さない
   const upper = ticks.upper.filter((x, i, all) => i > 0 || all.length === 1 || leftOf(all[1]!.day) - leftOf(x.day) >= UPPER_LABEL_WIDTH);
-  const { lower } = ticks;
   return (
     <div className="gantt-header" aria-hidden="true">
       {upper.map((x) => (
@@ -201,7 +403,7 @@ function Header({ range, unit, from, to, dayWidth }: { range: GanttRange; unit: 
           {x.label}
         </span>
       ))}
-      {lower.map((x) => (
+      {ticks.lower.map((x) => (
         <span
           key={`l${x.day}`}
           className={`gantt-tick-lower${unit === 'day' && isWeekend(x.day) ? ' gantt-tick-weekend' : ''}`}
@@ -225,171 +427,4 @@ function Weekends({ range, from, to, dayWidth }: { range: GanttRange; from: numb
     stripes.push(<div key={day} className="gantt-weekend" style={{ left: (day - range.start) * dayWidth, width: length * dayWidth }} />);
   }
   return <>{stripes}</>;
-}
-
-interface RowsProps {
-  gantt: GanttInfo;
-  reader: RowReader;
-  buffer: EditBuffer | undefined;
-  range: GanttRange;
-  dayWidth: number;
-  today: Day;
-  top: number;
-  height: number;
-  labelOf: (name: string) => string;
-}
-
-/** 見えている行だけを描く。 */
-function Rows({ gantt, reader, buffer, range, dayWidth, today, top, height, labelOf }: RowsProps) {
-  const first = Math.max(0, Math.floor(top / ROW_HEIGHT));
-  const last = Math.min(reader.count, Math.ceil((top + height) / ROW_HEIGHT) + 1);
-  const names = useMemo(() => columnsOfGantt(gantt), [gantt]);
-  const rows: ReactNode[] = [];
-  for (let row = first; row < last; row++) {
-    if (!reader.isLoaded(row)) continue;
-    const id = reader.idOf(row);
-    const edit = id === undefined ? undefined : buffer?.rowOf(id);
-    rows.push(
-      <GanttRow
-        key={row}
-        row={row}
-        values={valuesOf(reader, row, names)}
-        edit={edit}
-        gantt={gantt}
-        range={range}
-        dayWidth={dayWidth}
-        today={today}
-        labelOf={labelOf}
-      />,
-    );
-  }
-  return <>{rows}</>;
-}
-
-/** 行の描画に使う列の値。同じ値なら描き直さないよう、文字にまとめて比べる。 */
-function valuesOf(reader: RowReader, row: number, names: string[]): string {
-  return JSON.stringify(Object.fromEntries(names.map((x) => [x, reader.valueOf(row, x) ?? null])));
-}
-
-interface GanttRowProps {
-  row: number;
-  /** 列の名前から値への対応を JSON にしたもの。 */
-  values: string;
-  edit: RowEdit | undefined;
-  gantt: GanttInfo;
-  range: GanttRange;
-  dayWidth: number;
-  today: Day;
-  labelOf: (name: string) => string;
-}
-
-const GanttRow = memo(function GanttRow({ row, values, edit, gantt, range, dayWidth, today, labelOf }: GanttRowProps) {
-  const parsed = JSON.parse(values) as Record<string, string | null>;
-  const valueOf = (name: string) => parsed[name] ?? null;
-  const lanes = Math.max(1, gantt.bars.length);
-  const laneHeight = (ROW_HEIGHT - 6) / lanes;
-  const isChanged = (names: string[]) => edit?.kind === 'insert' || names.some((x) => edit?.cells[x]);
-  const isDeleted = edit?.kind === 'delete';
-  const text = (day: Day) => textOfMonthDay(day, today);
-  return (
-    <div className="gantt-row" style={{ transform: `translateY(${row * ROW_HEIGHT}px)` }}>
-      {gantt.bars.map((bar, lane) => (
-        <Bar
-          key={`b${lane}`}
-          bar={bar}
-          index={lane}
-          top={3 + lane * laneHeight}
-          height={laneHeight - (lanes > 1 ? 1 : 0)}
-          range={range}
-          dayWidth={dayWidth}
-          valueOf={valueOf}
-          labelOf={labelOf}
-          text={text}
-          isChanged={isChanged([bar.start, bar.end])}
-          isDeleted={isDeleted}
-        />
-      ))}
-      {gantt.milestones.map((milestone, i) => (
-        <Milestone
-          key={`m${i}`}
-          milestone={milestone}
-          range={range}
-          dayWidth={dayWidth}
-          valueOf={valueOf}
-          labelOf={labelOf}
-          text={text}
-          isChanged={isChanged([milestone.date])}
-          isDeleted={isDeleted}
-        />
-      ))}
-    </div>
-  );
-});
-
-interface ItemProps {
-  range: GanttRange;
-  dayWidth: number;
-  valueOf: (name: string) => string | null;
-  labelOf: (name: string) => string;
-  text: (day: Day) => string;
-  isChanged: boolean;
-  isDeleted: boolean;
-}
-
-const stateText = (isChanged: boolean, isDeleted: boolean) => (isDeleted ? '（削除する）' : isChanged ? '（変更あり）' : '');
-
-function Bar({ bar, index, top, height, range, dayWidth, valueOf, labelOf, text, isChanged, isDeleted }: ItemProps & {
-  bar: GanttBar;
-  index: number;
-  top: number;
-  height: number;
-}) {
-  const start = dayOf(valueOf(bar.start));
-  const end = dayOf(valueOf(bar.end));
-  if (start === null || end === null) return null;
-  const isReversed = end < start;
-  const [lo, hi] = isReversed ? [end, start] : [start, end];
-  const left = (lo - range.start) * dayWidth;
-  const width = (hi - lo + 1) * dayWidth;
-  const label = bar.label ? (valueOf(bar.label) ?? '') : '';
-  const name = [
-    bar.label ? `${labelOf(bar.label)} ${label}` : `線 ${index + 1}`,
-    `${text(start)}から${text(end)}${isReversed ? '（終了が開始より前）' : ''}${stateText(isChanged, isDeleted)}`,
-  ].join(' ');
-  const color: GanttColor = colorOf(bar.color, bar.colorRules, valueOf);
-  const showsLabel = label !== '' && height >= MIN_LABEL_HEIGHT;
-  const isInside = textWidthOf(label) <= width - 8;
-  return (
-    <>
-      <div
-        className={`gantt-bar${isReversed ? ' gantt-reversed' : ''}${isChanged ? ' gantt-changed' : ''}${isDeleted ? ' gantt-deleted' : ''}`}
-        role="img"
-        aria-label={name}
-        data-color={color}
-        style={{ left, width, top, height }}
-      >
-        {showsLabel && isInside && <span className="gantt-label">{label}</span>}
-      </div>
-      {showsLabel && !isInside && (
-        <span className="gantt-label gantt-label-outside" aria-hidden="true" style={{ left: left + width + 4, top, height, lineHeight: `${height}px` }}>
-          {label}
-        </span>
-      )}
-    </>
-  );
-}
-
-function Milestone({ milestone, range, dayWidth, valueOf, labelOf, text, isChanged, isDeleted }: ItemProps & { milestone: GanttMilestone }) {
-  const day = dayOf(valueOf(milestone.date));
-  if (day === null) return null;
-  const color = colorOf(milestone.color, milestone.colorRules, valueOf);
-  return (
-    <div
-      className={`gantt-milestone gantt-${milestone.shape}${isChanged ? ' gantt-changed' : ''}${isDeleted ? ' gantt-deleted' : ''}`}
-      role="img"
-      aria-label={`${labelOf(milestone.date)} ${text(day)}${stateText(isChanged, isDeleted)}`}
-      data-color={color}
-      style={{ left: (day - range.start + 0.5) * dayWidth }}
-    />
-  );
 }

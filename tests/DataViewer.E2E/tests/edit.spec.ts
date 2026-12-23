@@ -113,7 +113,7 @@ test('管理者が編集を許可し、利用者がセルを変えて保存す�
   for (const [name, label] of [['order_no', '受注番号'], ['customer', '得意先'], ['amount', '金額'], ['owner', '担当'], ['note', '備考']]) {
     await admin.getByLabel(`${name}の表示名`).fill(label);
   }
-  await admin.getByRole('tab', { name: '一覧', exact: true }).click();
+  await admin.getByRole('tab', { name: '一覧とガント', exact: true }).click();
   await admin.getByRole('tab', { name: '編集', exact: true }).click();
   await admin.getByRole('checkbox', { name: '一覧での編集を許可する' }).check();
   await admin.getByRole('checkbox', { name: '行の追加を許可する' }).check();

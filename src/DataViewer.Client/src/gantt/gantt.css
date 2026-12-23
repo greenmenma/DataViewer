@@ -199,3 +199,55 @@
 .gantt-pending .btn {
   margin-left: 8px;
 }
+
+/* 編集中に動かせる線：中央で移動、両端の 6px で伸縮 */
+.gantt-movable {
+  cursor: grab;
+}
+
+.gantt-is-dragging,
+.gantt-is-dragging .gantt-movable {
+  cursor: grabbing;
+}
+
+.gantt-handle-start,
+.gantt-handle-end {
+  position: absolute;
+  inset-block: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.gantt-handle-start {
+  left: 0;
+}
+
+.gantt-handle-end {
+  right: 0;
+}
+
+.gantt-dragging {
+  z-index: 1;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 30%);
+  opacity: 0.85;
+}
+
+/* 選んでいる線。ガントにフォーカスがあるときだけ枠を出す */
+.gantt:focus-visible {
+  outline-offset: -2px;
+}
+
+.gantt[aria-activedescendant]:focus-visible {
+  outline: 0;
+}
+
+.gantt:focus-visible .gantt-active {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* 入力の検査に合わない線 */
+.gantt-invalid {
+  outline: 2px solid var(--red);
+  outline-offset: 1px;
+}
