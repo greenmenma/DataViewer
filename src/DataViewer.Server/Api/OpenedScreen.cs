@@ -46,7 +46,16 @@ internal sealed record OpenedScreen(ScreenView View, int Version, DateOnly Today
             throw ScreenRequestException.Changed();
         }
 
-        var errors = FilterValidator.Validate(node, View.Columns);
+        return QueryOf(node, View.Columns);
+    }
+
+    /// <summary>サーバーが自分で作る条件（選択肢を見られる行の値に絞るなど）。利用者が絞り込めない列も使える。</summary>
+    public ScreenQuery InternalQuery(FilterNode filter)
+        => QueryOf(filter, [.. View.Columns.Select(x => x with { Filterable = true })]);
+
+    private ScreenQuery QueryOf(FilterNode node, IReadOnlyList<ScreenColumn> columns)
+    {
+        var errors = FilterValidator.Validate(node, columns);
         return errors.Count == 0
             ? new ScreenQuery(View, node, Today)
             : throw new ConfigValidationException([.. errors.Select(x => new ConfigError("filter", x))]);

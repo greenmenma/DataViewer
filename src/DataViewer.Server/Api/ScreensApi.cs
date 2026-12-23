@@ -199,7 +199,7 @@ public static partial class ScreensApi
                 var values = items.Select(x => x.Value).Distinct().ToList();
                 var filter = new FilterGroup(FilterOp.Or, [.. values.Chunk(FilterValidator.MaxValues)
                     .Select(x => new FilterCondition(definition.Name, FilterOperator.In, x))]);
-                var found = await screen.ExecuteAsync(screens, screen.Query(filter).Values(definition.Name), ct);
+                var found = await screen.ExecuteAsync(screens, screen.InternalQuery(filter).Values(definition.Name), ct);
                 var visible = found.Rows.Select(x => OptionKey(x[0], definition.Type)).ToHashSet();
                 items = [.. items.Where(x => visible.Contains(OptionKey(x.Value, definition.Type)))];
             }

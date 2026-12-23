@@ -350,6 +350,26 @@ public sealed class ScreensApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 行の制限がある人も_絞り込みに使わない列の選択肢を取れる()
+    {
+        await SetUpAsync(_app);
+        var config = Config();
+        await SaveAsync(_app,
+            new SaveConfig(ConfigType.Group, "g", new GroupConfig("社外", "", [new UserListRule(["U1"])]), 0),
+            new SaveConfig(ConfigType.Screen, "s1", config with
+            {
+                Columns = [config.Columns[0], config.Columns[1], config.Columns[2] with { Filterable = false }],
+                Restrictions = [new("g", [], RowFilterSql: "OWNER = :userId")],
+            }, 1));
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["AREA:nvarchar"], ["1"]));
+
+        var response = await _app.CreateClient().GetAsync($"{Url}/options/AREA", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("""[{"value":"1","label":"東京"}]""", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
     public async Task 行の制限がない人の選択肢は_一覧を調べずに返す()
     {
         await SetUpAsync(_app);
