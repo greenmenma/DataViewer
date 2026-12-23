@@ -40,6 +40,20 @@ public sealed class SettingsPackageJsonTests
     }
 
     [Fact]
+    public void 同じIDのアイコンが2つあるファイルは形式の誤りにする()
+    {
+        var id = Guid.NewGuid();
+        var json = Package("[]").Replace("\"icons\": []",
+            $$"""
+            "icons": [{ "id": "{{id}}", "name": "a.png", "contentType": "image/png", "data": "AQID" },
+                      { "id": "{{id}}", "name": "b.png", "contentType": "image/png", "data": "AQID" }]
+            """, StringComparison.Ordinal);
+
+        var error = Assert.Throws<ImportFormatException>(() => Read(json));
+        Assert.Contains("アイコン", error.Message);
+    }
+
+    [Fact]
     public void 利用者の条件も読み直せる()
     {
         var view = new PackagedUserView("U1", "s1", "Filter", "今月", "{}");

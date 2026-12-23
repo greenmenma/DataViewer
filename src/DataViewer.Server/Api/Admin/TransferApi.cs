@@ -151,10 +151,28 @@ public static partial class TransferApi
         var directory = Path.Combine(storage.DataDirectory, SqliteBackup.DirectoryName);
         Directory.CreateDirectory(directory);
         var local = TimeZoneInfo.ConvertTime(now, current.GetTimeZone());
-        var name = "before-import_" + local.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + ".json";
-        await using var file = File.Create(Path.Combine(directory, name));
-        SettingsPackageJson.Write(package, file);
-        return name;
+        var stem = "before-import_" + local.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+        // 同じ秒に 2 回反映しても、先の控え（元に戻すためのファイル）を上書きしない
+        for (var i = 1; ; i++)
+        {
+            var name = i == 1 ? stem + ".json" : $"{stem}_{i}.json";
+            FileStream file;
+            try
+            {
+                file = new FileStream(Path.Combine(directory, name), FileMode.CreateNew, FileAccess.Write);
+            }
+            catch (IOException) when (File.Exists(Path.Combine(directory, name)) && i < 100)
+            {
+                continue;
+            }
+
+            await using (file)
+            {
+                SettingsPackageJson.Write(package, file);
+            }
+
+            return name;
+        }
     }
 
     private static IResult ChangedProblem()

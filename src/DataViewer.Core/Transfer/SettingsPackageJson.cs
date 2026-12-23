@@ -132,9 +132,15 @@ public static class SettingsPackageJson
     }
 
     private static List<PackagedIcon> ReadIcons(List<PackagedIcon?>? icons)
-        => [.. (icons ?? []).Select(x => x is { Name: not null, ContentType: not null, Data: not null } && x.Id != Guid.Empty
+    {
+        List<PackagedIcon> result = [.. (icons ?? []).Select(x => x is { Name: not null, ContentType: not null, Data: not null } && x.Id != Guid.Empty
             ? x
             : throw new ImportFormatException("アイコンの内容が読めません。"))];
+        // 反映の途中で同じキーの保存に失敗しないよう、ここで断る
+        return result.GroupBy(x => x.Id).Any(x => x.Count() > 1)
+            ? throw new ImportFormatException("同じ ID のアイコンが 2 つ以上あります。書き出したファイルをそのまま使ってください。")
+            : result;
+    }
 
     private static List<PackagedUserView> ReadUserViews(List<PackagedUserView?> views)
         => [.. views.Select(x => x is { UserId: not null, ScreenId: not null, Kind: not null, Name: not null, Json: not null }

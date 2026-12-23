@@ -253,6 +253,26 @@ public sealed class TransferApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 同じ秒に2回反映しても先の控えを上書きしない()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse("2026-12-23T01:00:00Z", null));
+        var app = TestApp.SignedInAs("admin", "admin", x => x.AddSingleton<TimeProvider>(time));
+        _apps.Add(app);
+        var client = app.CreateClient();
+        var file = await ExportAsync(client);
+        var names = new List<string>();
+        for (var i = 0; i < 2; i++)
+        {
+            var revision = (await (await client.SendWithTokenAsync(HttpMethod.Post, Preview, Form(file))).ReadJsonAsync())
+                .GetProperty("baseRevision").GetInt64();
+            var applied = await (await client.SendWithTokenAsync(HttpMethod.Post, Apply, Form(file, baseRevision: revision))).ReadJsonAsync();
+            names.Add(applied.GetProperty("savedAs").GetString()!);
+        }
+
+        Assert.Equal(["before-import_20261223_100000.json", "before-import_20261223_100000_2.json"], names);
+    }
+
+    [Fact]
     public async Task 本人を指定したIDはこの環境の変換規則で変える()
     {
         var (source, sourceClient) = Start();
