@@ -135,8 +135,11 @@ function useNames() {
   return (id: string) => names.get(id);
 }
 
-/** 「グループ「営業部」」の形。名前が種類と同じ設定（システムなど）は種類だけにする。 */
+/** サーバーが種類を含めた名前を返す設定（「検索画面「受注」の権限」「認証」など）。 */
+const LABELED_TYPES = new Set(['permissions', 'appSetting', 'userSource', 'accessRules']);
+
+/** 「グループ「営業部」」の形。名前に種類を含む設定は、名前だけにする。 */
 function titleOf(type: string, name: string) {
   const kind = TYPES[type] ?? type;
-  return name === kind ? kind : `${kind}「${name}」`;
+  return LABELED_TYPES.has(type) || name === kind ? name : `${kind}「${name}」`;
 }

@@ -106,6 +106,22 @@ it('名前が種類と同じ設定は、ダイアログの見出しで名前を�
   expect(await screen.findByRole('dialog', { name: 'システムの第 2 版' })).toBeVisible();
 });
 
+it.each([
+  ['permissions', '検索画面「受注」の権限', '検索画面「受注」の権限の第 2 版'],
+  ['appSetting', '認証', '認証の第 2 版'],
+  ['accessRules', '利用許可', '利用許可の第 2 版'],
+])('名前が種類を含む設定（%s）は、見出しで種類を重ねない', async (type, name, title) => {
+  const item = { ...entry('h2'), type, name };
+  openApp('/admin/history', {
+    ...routes,
+    [`GET ${HISTORY}`]: () => ({ items: [item], hasMore: false }),
+    [`GET ${HISTORY}/h2`]: () => ({ entry: item, before: {}, after: {}, currentVersion: 5 }),
+  });
+  await userEvent.click(await screen.findByRole('button', { name: /変更前後を見る/ }));
+
+  expect(await screen.findByRole('dialog', { name: title })).toBeVisible();
+});
+
 it('変更がないときの文は対象の選択と離して置く', async () => {
   openApp('/admin/history', { ...routes, [`GET ${HISTORY}`]: () => ({ items: [], hasMore: false }) });
 
