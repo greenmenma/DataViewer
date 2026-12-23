@@ -158,8 +158,15 @@ public static partial class ScreensApi
             string[] names = screen.View.Config.ShowTotals
                 ? [.. screen.View.Columns.Where(x => x.Aggregate is not null).Select(x => x.Name)]
                 : [];
-            var row = names.Length == 0 ? [] : (await screen.ExecuteAsync(database, query.Totals(names), ct)).Rows[0];
-            return new { totals = names.Index().ToDictionary(x => x.Item, x => row[x.Index]) };
+            // ガントの表示期間も同じ問い合わせで取る（見える列だけ）
+            var (starts, ends) = GanttInfo.For(screen.View)?.RangeColumns() ?? ([], []);
+            var row = names.Length + starts.Count + ends.Count == 0
+                ? []
+                : (await screen.ExecuteAsync(database, query.Totals(names, starts, ends), ct)).Rows[0];
+            var range = starts.Count + ends.Count == 0
+                ? null
+                : GanttRange.From(row.Skip(names.Length).Take(starts.Count), row.Skip(names.Length + starts.Count));
+            return new { totals = names.Index().ToDictionary(x => x.Item, x => row[x.Index]), ganttRange = range };
         });
 
         group.MapGet("/options/{column}", async (

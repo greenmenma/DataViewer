@@ -262,4 +262,23 @@ public sealed class ScreenQueryTests
         Assert.Contains("CAST(q.\"U\" AS text) = @p0", Count(view, When("U", FilterOperator.Eq, "x")).Text);
         Assert.Contains("ORDER BY CAST(q.\"U\" AS text)", new ScreenQuery(view, And(), Today).Rows(["U"], [new("U", SortDirection.Asc)], 0, 1, null).Text);
     }
+
+    [Fact]
+    public void 合計と表示期間を1つの問い合わせで取る()
+    {
+        var columns = new[] { Columns[0] with { Aggregate = Aggregate.Sum }, Columns[1], Columns[2] };
+
+        var text = Flat(new ScreenQuery(View(DatabaseProvider.SqlServer, columns: columns), And(), Today).Totals(["ID"], ["DAY"], ["DAY", "ID"]).Text);
+
+        Assert.StartsWith("SELECT SUM(CAST(q.[ID] AS decimal(38, 0))) AS [ID], MIN(q.[DAY]) AS [__min0], MAX(q.[DAY]) AS [__max0], MAX(q.[ID]) AS [__max1] FROM", text);
+    }
+
+    [Fact]
+    public void 表示期間は先頭の10文字で比べて最小と最大を選ぶ()
+    {
+        Assert.Equal(new GanttRange("2026-11-30", "2027-01-03"),
+            GanttRange.From(["2026-12-01", null, "2026-11-30T23:59:59"], ["2027-01-03T08:00:00", "2026-12-28"]));
+        Assert.Null(GanttRange.From([null], [null]));
+        Assert.Equal(new GanttRange("2026-12-01", "2026-12-01"), GanttRange.From(["2026-12-01"], [null]));
+    }
 }

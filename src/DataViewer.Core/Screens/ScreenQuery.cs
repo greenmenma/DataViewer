@@ -137,8 +137,17 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
     public SqlStatement Values(string column) => Build($"DISTINCT {Column(column)}", null, [], x => x);
 
     /// <param name="columns">集計が決まっている列。</param>
-    public SqlStatement Totals(IReadOnlyList<string> columns)
-        => Build(string.Join(", ", columns.Select(Total)), null, [], x => x);
+    public SqlStatement Totals(IReadOnlyList<string> columns) => Totals(columns, [], []);
+
+    /// <summary>集計と、ガントの表示期間を 1 回の問い合わせで取る。</summary>
+    /// <param name="rangeStarts">最小を取る列（線の開始とマイルストーン）。別名は __min0、__min1…</param>
+    /// <param name="rangeEnds">最大を取る列（線の終了とマイルストーン）。別名は __max0、__max1…</param>
+    public SqlStatement Totals(IReadOnlyList<string> columns, IReadOnlyList<string> rangeStarts, IReadOnlyList<string> rangeEnds)
+        => Build(
+            string.Join(", ", columns.Select(Total)
+                .Concat(rangeStarts.Select((x, i) => $"MIN({Column(x)}) AS {_syntax.Quote($"__min{i}")}"))
+                .Concat(rangeEnds.Select((x, i) => $"MAX({Column(x)}) AS {_syntax.Quote($"__max{i}")}"))),
+            null, [], x => x);
 
     private string Total(string name)
     {

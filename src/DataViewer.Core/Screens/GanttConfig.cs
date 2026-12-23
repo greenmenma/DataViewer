@@ -65,3 +65,17 @@ public sealed record GanttConfig(
 
     public IReadOnlyList<GanttMilestone> Milestones { get; init; } = Milestones.WithoutNulls();
 }
+
+/// <summary>ガントの表示期間のもとになる、検索結果全体の最小日と最大日（yyyy-MM-dd）。</summary>
+public sealed record GanttRange(string Min, string Max)
+{
+    /// <summary>列ごとの最小と最大から、全体の最小と最大を選ぶ。日時は先頭の日付（10 文字）で比べる。</summary>
+    /// <returns>どれも値がなければ null。</returns>
+    public static GanttRange? From(IEnumerable<string?> mins, IEnumerable<string?> maxes)
+    {
+        static IEnumerable<string> Days(IEnumerable<string?> values)
+            => values.Where(x => x is { Length: >= 10 }).Select(x => x![..10]);
+        var all = Days(mins).Concat(Days(maxes)).ToList();
+        return all.Count == 0 ? null : new(all.Min(StringComparer.Ordinal)!, all.Max(StringComparer.Ordinal)!);
+    }
+}

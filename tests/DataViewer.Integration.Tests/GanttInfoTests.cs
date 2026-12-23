@@ -119,4 +119,52 @@ public sealed class GanttInfoTests : IDisposable
         // 幅は決まった範囲に収める
         Assert.Equal(4_000, gantt.GetProperty("width").GetInt32());
     }
+
+    private async Task<JsonElement> TotalsAsync()
+    {
+        var response = await _app.CreateClient().SendWithTokenAsync(HttpMethod.Post, $"{Url}/totals", new { filter = (object?)null });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.ReadJsonAsync();
+    }
+
+    [Fact]
+    public async Task 表示期間は条件と行の制限で絞った行から取る()
+    {
+        await SetUpAsync(new("g", [], RowFilterSql: "OWNER = :userId"));
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(
+            ["__min0:date", "__min1:date", "__min2:date", "__max0:datetime2", "__max1:date", "__max2:date"],
+            ["2026-12-03", null, "2026-11-30", "2027-01-05T08:00:00", "2026-12-31", null]));
+
+        var body = await TotalsAsync();
+
+        var statement = Assert.Single(_database.Statements);
+        Assert.Contains("OWNER = @userId", statement.Text);
+        Assert.Contains("MIN(", statement.Text);
+        var range = body.GetProperty("ganttRange");
+        Assert.Equal(("2026-11-30", "2027-01-05"), (range.GetProperty("min").GetString(), range.GetProperty("max").GetString()));
+    }
+
+    [Fact]
+    public async Task 日付がすべてNULLなら表示期間はnull()
+    {
+        await SetUpAsync();
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(
+            ["__min0:date", "__min1:date", "__min2:date", "__max0:date", "__max1:date", "__max2:date"], new string?[] { null, null, null, null, null, null }));
+
+        Assert.Equal(JsonValueKind.Null, (await TotalsAsync()).GetProperty("ganttRange").ValueKind);
+    }
+
+    [Fact]
+    public async Task 見せない列は表示期間に使わない()
+    {
+        await SetUpAsync(new("g", ["PLAN_E"]));
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(
+            ["__min0:date", "__min1:date", "__max0:date", "__max1:date"], ["2026-12-01", null, "2026-12-09", null]));
+
+        await TotalsAsync();
+
+        var statement = Assert.Single(_database.Statements);
+        Assert.DoesNotContain("PLAN_", statement.Text);
+        Assert.Contains("STARTS", statement.Text);
+    }
 }

@@ -155,4 +155,19 @@ public abstract class ScreenFilterTests
             Assert.Equal("0", (await ExecuteAsync(new(running, []))).Rows[0][0]);
         }
     }
+
+    [Fact]
+    public async Task 日付と日時の列の最小と最大を取る()
+    {
+        var view = await ViewAsync(AllColumns, "\"ID\" <> 10");
+        var all = await ViewAsync();
+
+        GanttRange? RangeOf(ScreenResult result) => GanttRange.From([result.Rows[0][0], result.Rows[0][1]], [result.Rows[0][2], result.Rows[0][3]]);
+        SqlStatement Query(ScreenView v) => new ScreenQuery(v, new FilterGroup(FilterOp.And, []), FilterCases.Today).Totals([], ["D", "TS"], ["D", "TS"]);
+
+        // 年をまたぐ。日付の列と日時の列が混ざっていても、先頭の日付で比べる
+        Assert.Equal(new GanttRange("2026-11-30", "2027-01-03"), RangeOf(await ExecuteAsync(Query(all))));
+        // 行の条件が効く
+        Assert.Equal(new GanttRange("2026-11-30", "2026-12-28"), RangeOf(await ExecuteAsync(Query(view))));
+    }
 }
