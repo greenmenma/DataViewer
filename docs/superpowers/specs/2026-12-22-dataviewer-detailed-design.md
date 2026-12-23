@@ -209,7 +209,9 @@
 | `PUT /menus/{id}/position` | メニューの並べ替えと階層の移動 |
 | `GET /access-log` | 拒否したアクセスの記録 |
 | `POST /history/{id}/restore` | 以前の版に戻す。戻した結果を新しい版として保存 |
-| `POST /transfer/export`、`/transfer/import/preview`、`/transfer/import/apply` | 設定の書き出しと取り込み |
+| `POST /transfer/export`、`/transfer/import/preview`、`/transfer/import/apply` | 設定の書き出しと取り込み。形式は版番号付きの JSON（`format: "dataviewer-settings"`、`formatVersion: 1`、`settings`（種類、ID、内容）、`icons`、`userViews`（含めないときは `null`））。パスワードと認証の設定は含めない。取り込みは置き換えで、確認（形式 `json` / `xml` とファイル）で変わる件数・手直しが必要なもの・誤りを返し、反映では確認のときの設定の番号（`baseRevision`）を送る。番号が違えば 409 `settings_changed`。旧 XML は差し込み口だけで、今は 400 `import_format` |
+| `GET /transfer/backups` | 自動バックアップの状況（有効か、世代数、保存先の種類、一覧） |
+| `GET/PUT /settings/authentication`、`POST /settings/authentication/convert`、`/check` | 認証の設定。設定ファイルで決まっている項目（`overridden`）と、今動いている方式（`running`）も返す。`convert` は ID の変換を試し、`check` は Entra ID のテナントの公開情報が取れるかを確かめる |
 
 ### 4.3 行の取得
 
@@ -492,7 +494,8 @@ src/
 - **サブフォルダー**：画面の配信時に、アクセスされた URL から `<base href>` を書き込む。API、画像、画面遷移の URL はすべてこれを基準にする。
 - **Cookie**：IIS の URL は大文字と小文字を区別しないが、Cookie のパスは区別する。そのためパスは `/` とし、名前にアプリの場所を含めて他のアプリと分ける。
 - **データの置き場所**：`Storage:DataDirectory` で指定する。省略時は `%ProgramData%\DataViewer\{発行先のフォルダー名}` とする。その中の `appsettings.local.json` を、最も優先する設定として読む。
-- **保存先の種類**：`Storage:Provider` で `Sqlite` / `SqlServer` を選ぶ。`SqlServer` の実装は段階 7 で行い、それまでは起動時に未対応と知らせる。
+- **保存先の種類**：`Storage:Provider` で `Sqlite` / `SqlServer` を選ぶ。`SqlServer` の接続文字列は `ConnectionStrings:AppDatabase` に置く。App Service では SQLite を断り、データの置き場所の既定を `%HOME%\data\DataViewer` にし、鍵を DPAPI で守らない（台ごとに DPAPI の鍵が違うため）。
+- **バックアップ**：SQLite と鍵を毎日 `{データの置き場所}/backups/{yyyyMMdd}` に写し、`Backup:Generations`（既定 14）世代残す。SQL Server では鍵だけを写す。
 - **発行**：Web Deploy の発行設定を用意する。パスワードはファイルに保存しない。
 
 ## 11. エラーとログ
@@ -528,4 +531,4 @@ src/
 | ユーザー情報を持つ DB と SQL の例 | 段階 2 の開始前 | 設定例とテストデータ |
 | 本番の Windows Server と IIS の版 | IIS への初回発行の前 | 配置手順 |
 | ソース管理の置き場所（GitHub など） | 段階 2 の開始前 | 自動テストの仕組み |
-| App Service での .NET 11 の対応状況 | 段階 7 の開始前 | 未対応なら実行環境を同梱して発行する |
+| App Service での .NET 11 の対応状況 | 段階 7 で決定 | 対応を待たずに動かせるよう、App Service へは実行環境を同梱して発行する（発行設定 `AppService-WebDeploy`）。対応を確かめたら同梱をやめてよい |

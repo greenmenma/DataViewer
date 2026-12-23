@@ -12,6 +12,8 @@ export const EDIT = 'http://localhost:5185';
 export const GANTT = 'http://localhost:5186';
 /** 出力と印刷のテスト専用。 */
 export const OUTPUT = 'http://localhost:5187';
+/** 設定の書き出しと取り込みのテスト専用。設定を丸ごと置き換えるため分ける。 */
+export const TRANSFER = 'http://localhost:5188';
 
 const server = (url: string, userId: string) => ({
   command: `node server.mjs ${new URL(url).port} ${userId}`,
@@ -33,5 +35,5 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
   },
-  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001'), server(EDIT, 'U1001'), server(GANTT, 'U1001'), server(OUTPUT, 'U1001')],
+  webServer: [server(ALLOWED, 'U1001'), server(DENIED, 'U9999'), server(SETTINGS, 'U1001'), server(SEARCH, 'U1001'), server(EDIT, 'U1001'), server(GANTT, 'U1001'), server(OUTPUT, 'U1001'), server(TRANSFER, 'U1001')],
 });
