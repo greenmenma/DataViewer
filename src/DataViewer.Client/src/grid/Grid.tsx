@@ -30,7 +30,8 @@ import {
 } from './layout';
 import { CellEditor, type CommitMove } from './edit/CellEditor';
 import type { EditBuffer, RowEdit, RowId } from './edit/EditBuffer';
-import { cellError, normalizeInput, type ColumnValidation } from './edit/validation';
+import { normalizeInput, type ColumnValidation } from './edit/validation';
+import { createRowReader } from './rowReader';
 import type { CellValue, RowSource } from './RowSource';
 import { TotalsRow, type GridTotal } from './TotalsRow';
 import type { GridColumn, SortKey } from './types';
@@ -94,7 +95,6 @@ const isSame = (a: Viewport, b: Viewport) =>
   a.lastColumn === b.lastColumn &&
   a.slots === b.slots;
 
-const NO_IDS: RowId[] = [];
 const NO_ERRORS: Readonly<Record<string, string>> = {};
 const subscribeNothing = () => () => {};
 const zero = () => 0;
@@ -139,12 +139,11 @@ export function Grid({
   const buffer = edit?.buffer;
   const editVersion = useSyncExternalStore(buffer?.subscribe ?? subscribeNothing, buffer?.getVersion ?? zero);
   // 追加した行は先頭に並べる
-  const insertIds = useMemo(() => (buffer ? buffer.insertedIds() : NO_IDS), [buffer, editVersion]); // eslint-disable-line react-hooks/exhaustive-deps
-  const extra = insertIds.length;
-  const rowCount = sourceRows + extra;
+  const reader = useMemo(() => createRowReader(source, edit), [source, edit, editVersion, sourceRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { extra, idOf } = reader;
+  const rowCount = reader.count;
   const emptyRow = useMemo(() => source.fields.map(() => null), [source]);
   const valuesOf = (row: number) => (row < extra ? emptyRow : source.getRow(row - extra));
-  const idOf = (row: number) => (row < extra ? insertIds[row] : edit?.rowIdOf(row - extra));
   const [editing, setEditing] = useState<{ row: number; name: string; text: string } | null>(null);
   const [notice, setNotice] = useState({ text: '', count: 0 });
   const placed = useMemo(() => [...layout.pinned, ...layout.scrolling], [layout]);
@@ -159,7 +158,10 @@ export function Grid({
   const target = edit?.target;
   useLayoutEffect(() => {
     if (!target || !scroller || placed.length === 0) return;
-    let row = insertIds.indexOf(target.id);
+    let row = -1;
+    for (let i = 0; i < extra; i++) {
+      if (idOf(i) === target.id) row = i;
+    }
     if (row < 0) {
       for (let i = 0; i < sourceRows; i++) {
         if (edit!.rowIdOf(i) === target.id) {
@@ -195,17 +197,8 @@ export function Grid({
   }, [activeId, onActiveChange]);
   const isEditing = !!(editing && active && editing.row === active.row && editing.name === placed[active.column]?.column.name);
 
-  /** 読み込んだ値。控えにある変更は含めない。 */
-  const originalOf = (row: number, name: string): CellValue => {
-    if (row < extra) return null;
-    return source.getRow(row - extra)?.[source.fields.indexOf(name)] ?? null;
-  };
   /** 画面に出す値。控えにあればそれ。 */
-  const currentOf = (row: number, name: string): CellValue => {
-    const id = idOf(row);
-    const change = id === undefined ? undefined : buffer?.rowOf(id)?.cells[name];
-    return change ? change.value : originalOf(row, name);
-  };
+  const currentOf = (row: number, name: string): CellValue => reader.valueOf(row, name) ?? null;
   /** 編集できない理由。編集できるなら undefined。 */
   const blockedReason = (row: number, name: string): string | undefined => {
     const id = idOf(row);
@@ -221,14 +214,8 @@ export function Grid({
   const announce = (text: string) => setNotice((x) => ({ text, count: x.count + 1 }));
 
   /** 値を控えに書き、入力の検査の印を付ける。 */
-  const write = (row: number, column: GridColumn, value: string | null) => {
-    const id = idOf(row)!;
-    const values = row < extra ? undefined : source.getRow(row - extra);
-    const snapshot = values && Object.fromEntries(source.fields.map((x, i) => [x, values[i] ?? null]));
-    const key = row < extra ? undefined : edit!.rowKeyOf?.(row - extra);
-    edit!.buffer.setCell(id, column.name, value, originalOf(row, column.name), snapshot, key);
-    edit!.buffer.markCell(id, column.name, cellError(value, column.type, edit!.validation[column.name]));
-  };
+  const write = (row: number, column: GridColumn, value: string | null) =>
+    reader.write(row, column.name, column.type, value, edit!.validation[column.name]);
 
   /** 選んだセルの編集を始める。始められなければ理由を読み上げて false を返す。 */
   const startEdit = (position: CellPosition, typed?: string): boolean => {

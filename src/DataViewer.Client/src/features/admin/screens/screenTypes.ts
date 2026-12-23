@@ -1,3 +1,5 @@
+import type { GanttBar, GanttColor, GanttMilestone, GanttShape, GanttUnit } from '../../../gantt/types';
+
 import type { Item } from '../shared/api';
 
 export type ColumnType = 'text' | 'number' | 'date' | 'dateTime' | 'boolean';
@@ -117,31 +119,7 @@ export interface ScreenConfig {
   gantt?: ScreenGantt | null;
 }
 
-export type GanttUnit = 'day' | 'week' | 'month';
-export type GanttColor = 'green' | 'blue' | 'orange' | 'red' | 'gray' | 'purple';
-export type GanttShape = 'diamond' | 'circle' | 'triangle';
-
-/** 列の値が等しいときに使う色。上から順に調べる。 */
-export interface GanttColorRule {
-  column: string;
-  value: string | null;
-  color: GanttColor;
-}
-
-export interface GanttBar {
-  start: string;
-  end: string;
-  label: string | null;
-  color: GanttColor;
-  colorRules: GanttColorRule[];
-}
-
-export interface GanttMilestone {
-  date: string;
-  shape: GanttShape;
-  color: GanttColor;
-  colorRules: GanttColorRule[];
-}
+export type { GanttBar, GanttColor, GanttColorRule, GanttMilestone, GanttShape, GanttUnit } from '../../../gantt/types';
 
 export interface ScreenGantt {
   enabled: boolean;
