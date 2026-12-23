@@ -126,3 +126,9 @@ it('本人を指定した設定と合わなくなる変換規則は確かめて�
   expect(await screen.findByText('保存しました')).toBeVisible();
   expect(app.of(`PUT ${PATH}`).map((x) => x.url.searchParams.get('confirmed'))).toEqual([null, 'true']);
 });
+
+it('oid を選ぶとユーザー ID が GUID になることを示す', async () => {
+  openAuthentication({ mode: 'entraId' });
+
+  expect(await screen.findByText(/oid を選ぶと、ユーザー ID は GUID（00000000-0000-0000-0000-000000000000 の形）になります。/)).toBeVisible();
+});

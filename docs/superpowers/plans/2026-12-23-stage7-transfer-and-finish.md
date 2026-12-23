@@ -42,7 +42,7 @@
 5. **Entra ID の「設定を確認」は、テナントの公開情報（`https://login.microsoftonline.com/{tenantId}/v2.0/.well-known/openid-configuration`）が取れるかで確かめる。** クライアント ID とシークレットの正しさは、実際にサインインするまで分からない。そのことを画面に書く。
 6. **ID の変換の確認は、サーバーの `UserIdNormalizer` で行う。** 画面に同じ処理を書くと、食い違うおそれがあるため。
 7. **SQL Server の保存先の接続文字列は `ConnectionStrings:AppDatabase` に置く。** App Service の「接続文字列」や、マネージド ID（`Authentication=Active Directory Default`）をそのまま使える。
-8. **App Service では、データの置き場所の既定を `%HOME%\data\DataViewer` にし、鍵を DPAPI で守らない。** DPAPI の鍵は App Service の台ごとに違い、台が変わると読めなくなる。`%HOME%` は App Service が守る永続の領域。
+8. **App Service では、データの置き場所の既定を `%HOME%\data\DataViewer` にし、鍵を DPAPI で守らない。** DPAPI の鍵は App Service の台ごとに違い、台が変わると読めなくなる。`%HOME%` は App Service が守る永続の領域。基本設計 11.3 の「鍵を Azure の保管場所（Blob Storage と Key Vault）で守る」は作らず、鍵は暗号化しないまま置く（発行の資格情報を持つ人は読める）。その危険と、FTP・基本認証の発行を止める対策を app-service.md に書く。
 9. **App Service へは、実行環境を同梱して発行する（自己完結、`win-x64`）。** 詳細設計 13 の未決定のこと（App Service の .NET 11 の対応）を、どちらでも動く側に決める。代わりに発行のファイルは大きくなる（約 100MB）。対応が確かめられたら、発行設定の `SelfContained` を `false` にするだけで切り替えられる。
 10. **SQL Server の保存先では、DB のバックアップをアプリで取らない。** SQL Server のバックアップ（DB の管理者の仕事）に任せ、アプリは鍵だけを毎日写す。
 

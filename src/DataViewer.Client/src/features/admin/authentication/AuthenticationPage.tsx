@@ -139,7 +139,7 @@ function Editor({ source }: { source: AuthenticationSource }) {
         label="ID に使う項目"
         hint={
           lockHint('entraId.userIdClaim') ??
-          'preferred_username は変わることがあります。変わらない ID が要るときは oid を選び、ユーザー情報の SQL で社内のユーザー ID に対応付けます。'
+          'preferred_username（サインインの名前）は変わることがあります。oid を選ぶと、ユーザー ID は GUID（00000000-0000-0000-0000-000000000000 の形）になります。その場合、利用許可・権限・グループには GUID を登録してください。'
         }
       >
         <select
