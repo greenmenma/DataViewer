@@ -24,9 +24,42 @@ SDK を `~/.dotnet-11` に入れた場合は、先に次を実行します。
 export DOTNET_ROOT="$HOME/.dotnet-11" PATH="$HOME/.dotnet-11:$PATH"
 ```
 
+## VS 2026 でデバッグする（既存のシステムの設定を登録して確かめる）
+
+Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画面を起動できます。ログインは本番の IIS と同じ Windows 認証で、ご自身の Windows のアカウントを使います。Docker は要りません。
+
+### 準備（最初の 1 回）
+
+- Visual Studio 2026 の「ASP.NET と Web 開発」
+- Node.js 22.12 以降（`npm` が使えること）
+- `DataViewer.slnx` を開き、ソリューション エクスプローラーで `DataViewer.AppHost` を右クリックして「スタートアップ プロジェクトに設定」を選びます。
+
+### 起動する
+
+1. F5 を押します。Aspire のダッシュボードがブラウザーで開きます。初回は画面のパッケージの取得とビルドに 1〜2 分かかります。
+2. ダッシュボードの `server` の行にある URL（http://localhost:5080 ）を開きます。サーバーのブレークポイントも効きます。
+3. 初めは設定が何もないため、「まだ管理者がいません」と出ます。「管理者になる」を押すと、そのまま設定画面に入れます。
+
+画面（`src/DataViewer.Client`）のコードを直すと、自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。
+
+起動に失敗し、ダッシュボードが開かないときは、Aspire CLI を入れてからもう一度 F5 を押します（PowerShell で `irm https://aspire.dev/install.ps1 | iex`）。
+
+### まっさらな状態に戻す
+
+設定画面の「移行・バックアップ」の下にある「すべての設定を消す（開発環境だけ）」を押します。設定、アイコン、利用者が保存した条件、履歴と記録が消え、管理者もいなくなります。暗号化の鍵は残ります。本番ではこのボタンは出ません。
+
+### 確かめた設定を本番へ写す
+
+データは `src/DataViewer.Server/App_Data` にあります。VS のデバッグを止めてから、本番のデータの置き場所（IIS なら `C:\ProgramData\DataViewer\{フォルダー名}`）へ、本番のアプリケーションプールも止めて次を写します。
+
+- `dataviewer.db`（同じ場所に `dataviewer.db-wal` と `dataviewer.db-shm` が残っていれば、それも一緒に写します）
+- `keys` フォルダー（接続のパスワードは、この鍵で暗号化しています。写さないと、本番でパスワードを読めません）
+
+管理者や「本人を指定した設定」は、ユーザー ID で一致させます。デバッグで管理者になったときのユーザー ID（「まだ管理者がいません」の画面やフッタに出ます）が、本番でログインしたときと同じになることを確かめてください。ドメインに参加していない PC では、ドメインのユーザー ID にならないため、本番で管理者として扱われません。
+
 ## 開発中の起動
 
-サーバーと画面を、別々のターミナルで起動します。
+画面を直しながら確かめるときは、サーバーと画面を別々のターミナルで起動します（仮のユーザー `DEV001` でログインした状態になります）。
 
 ```bash
 dotnet run --project src/DataViewer.Server
@@ -36,7 +69,7 @@ dotnet run --project src/DataViewer.Server
 npm install --prefix src/DataViewer.Client && npm run dev --prefix src/DataViewer.Client
 ```
 
-http://localhost:5173 を開きます。開発中は、仮のユーザー `DEV001` でログインした状態になります。DB などのデータは `src/DataViewer.Server/App_Data` に作られます。
+http://localhost:5173 を開きます。開発中は、仮のユーザー `DEV001` でログインした状態になります。DB などのデータは、Windows では `C:\ProgramData\DataViewer\DataViewer.Server`、それ以外では `src/DataViewer.Server/App_Data` に作られます（上の VS 2026 でのデバッグは、Windows でも `src/DataViewer.Server/App_Data` を使います）。
 
 別の人の見え方を確かめるときは、ブラウザーの開発者ツールで次を実行し、画面を読み込み直します。開発環境だけの機能です。
 

@@ -12,8 +12,11 @@ var clientBuild = builder.AddJavaScriptApp("client-build", clientPath, "build:de
 builder.AddJavaScriptApp("client", clientPath, "build:watch")
     .WaitForCompletion(clientBuild);
 
+// Windows の既定（C:\ProgramData\DataViewer\...）ではなく、リポジトリの中に置き、本番へ写しやすくする
+var dataDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../DataViewer.Server/App_Data"));
 builder.AddDotnetProject("server", "../DataViewer.Server/DataViewer.Server.csproj",
         options => options.LaunchProfileName = "aspire")
+    .WithEnvironment("Storage__DataDirectory", dataDirectory)
     .WaitForCompletion(clientBuild);
 
 builder.Build().Run();

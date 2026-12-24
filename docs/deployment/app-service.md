@@ -58,7 +58,7 @@ App Service の「環境変数」に次を入れます。名前の `__` は、�
 | アプリ設定 | `Authentication__EntraId__TenantId` | テナント ID |
 | アプリ設定 | `Authentication__EntraId__ClientId` | クライアント ID |
 | アプリ設定 | `Authentication__UserIdRule__StripUpnSuffix` | `true`（`u1001@example.co.jp` を `U1001` にする場合） |
-| アプリ設定 | `Access__BootstrapAdministrators__0` | 最初の管理者のユーザー ID |
+| アプリ設定 | `Access__BootstrapAdministrators__0` | 最初の管理者のユーザー ID（書かない場合は、最初にサインインした人が「管理者になる」で管理者になれます。発行したらすぐに自分で開いてください） |
 | アプリ設定 | `Export__LimitSeconds` | `200`（出力の制限時間。約 230 秒で切られる前に、理由を画面に出して止める） |
 
 接続文字列にパスワードを書かずに済むよう、マネージド ID（`Authentication=Active Directory Default`）を使います。

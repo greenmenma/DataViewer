@@ -37,8 +37,11 @@
 
 ### 1. Aspire の AppHost
 
-- 新しいプロジェクト `src/DataViewer.AppHost`（Aspire 17、`Aspire.AppHost.Sdk`）をソリューションに加え、VS のスタートアッププロジェクトにする。
-- サーバー（`DataViewer.Server`）をプロジェクトとして、画面（`DataViewer.Client`）を Vite のアプリ（`Aspire.Hosting.JavaScript` の `AddViteApp`）として起動する。画面からサーバーへの `/api` の中継先は、Aspire が渡すサーバーの URL を使う（今の 5080 の固定をやめる。AppHost を使わないときは今までどおり 5080）。
+- 新しいプロジェクト `src/DataViewer.AppHost`（Aspire 17。`Microsoft.NET.Sdk` に `Aspire.Hosting.AppHost`・`Aspire.Hosting.Dotnet`・`Aspire.Hosting.JavaScript` を加える形。旧来の `Aspire.AppHost.Sdk` は Aspire 17 で廃止予定のため使わない）をソリューションに加え、VS のスタートアッププロジェクトにする。
+- 画面は Vite の開発サーバーで動かさず、**ビルドしてサーバーから直接配る**（本番の IIS と同じ形）。Windows 認証（NTLM）は 1 本の接続の上で 3 往復して認証するため、Vite の中継（`/api` の転送）を通すと接続が分かれて認証できないため（実装の計画で見つけて変えた）。
+  - `client-build`：パッケージを入れて 1 回だけ `vite build` する。
+  - `client`：`vite build --watch` で、画面のコードを直すとビルドし直す。ブラウザーを読み込み直すと反映される（すぐには反映されない）。
+  - `server`：起動プロファイル `aspire`（`ASPNETCORE_WEBROOT` で画面のビルド結果を配る、URL は http://localhost:5080 ）。画面のフォルダーができてから起動する。
 - ServiceDefaults（OpenTelemetry などの共通設定）は入れない。本番のサーバーの依存を増やさないため（こちらの判断）。ログは今の Serilog のまま、Aspire のダッシュボードではコンソールの出力として見る。
 
 ### 2. デバッグでの認証（こちらの判断）
@@ -59,7 +62,7 @@
 - **画面**：条件を満たすとき、ログインした人に「このシステムを利用できません」の代わりに「まだ管理者がいません」の画面を出し、「管理者になる」ボタンを置く。条件を満たさなければ、今までどおりの画面。
 - **押したとき**：サーバーが条件をもう一度確かめ（同時に 2 人が押しても 1 人だけがなれる）、その人に「システムの利用」と「設定画面の利用」の許可を設定に保存する。だれがなったかをサーバーのログと設定の履歴に残す。
 - 本番でも同じに動く（利用者の判断）。導入した人が開く前にほかの人が開くと、その人が管理者になれてしまう。手順書に「導入したら、すぐに自分で開いて管理者になる」と書く。
-- `appsettings.Development.json` の `DEV001` の管理者の指定は残す（開発用ログインのため）。AppHost から起動するときは、この指定を外して起動する。
+- `appsettings.Development.json` は消し、その中身（開発用ログインと `DEV001` の管理者の指定）はサーバーの起動プロファイル `http`（`dotnet run`）の環境変数へ移す。設定ファイルの配列は環境変数で消せないため、AppHost から起動するとき（プロファイル `aspire`）に `DEV001` が管理者として残らないようにするため。
 
 ## 作る人に任せること
 
