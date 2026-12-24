@@ -15,6 +15,8 @@ async function openSection(page: Page, name: string) {
 async function addMenu(page: Page, name: string) {
   await openSection(page, 'メニュー');
   await page.getByRole('link', { name: 'メニューを追加' }).click();
+  // 既にメニューがあると、新しいメニューの欄が出る前に、表示中のメニューの欄へ入力してしまう
+  await expect(page.getByRole('heading', { name: '新しいメニュー' })).toBeVisible();
   await page.getByLabel('名前').fill(name);
   await page.getByLabel('URL').fill(`/${name}`);
   await page.getByRole('button', { name: '保存', exact: true }).click();
