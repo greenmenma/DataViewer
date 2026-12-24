@@ -32,6 +32,13 @@ Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画�
 
 - Visual Studio 2026 の「ASP.NET と Web 開発」
 - Node.js 22.12 以降（`npm` が使えること）
+- Aspire CLI 17（Aspire が使う部品の DCP とダッシュボードが入っています）。PowerShell で次を実行します。
+
+  ```powershell
+  irm https://aspire.dev/install.ps1 | iex
+  ```
+
+  実行した後は、Visual Studio を開き直してください（入れた場所を Visual Studio に読み込ませるため）。ネットワークの都合でこの方法が使えないときは、`dotnet tool install -g Aspire.Cli --version 17.0.2` でも入ります。
 - `DataViewer.slnx` を開き、ソリューション エクスプローラーで `DataViewer.AppHost` を右クリックして「スタートアップ プロジェクトに設定」を選びます。
 
 ### 起動する
@@ -41,6 +48,8 @@ Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画�
 3. 初めは設定が何もないため、「まだ管理者がいません」と出ます。「管理者になる」を押すと、そのまま設定画面に入れます。
 
 画面（`src/DataViewer.Client`）のコードを直すと、自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。
+
+起動したときに `Property CliPath: The path to the DCP executable used for Aspire orchestration is required.` と出るときは、Aspire CLI が見つからないままビルドされています。Aspire CLI を入れて Visual Studio を開き直し、`DataViewer.AppHost` を右クリックして「リビルド」を選んでから、もう一度 F5 を押してください。
 
 画面のフッタの「表示名」には、「ユーザー情報」の設定で取った氏名を出します。設定がないか、氏名を取れなかったときは、Windows（Active Directory）の表示名を出します（ドメインに参加していない PC では、その PC のアカウントの表示名）。本番の IIS でも同じです。Windows の表示名は表示にだけ使い、グループの条件の `:displayName` には使いません。
 
