@@ -11,6 +11,7 @@ public static class ApiEndpoints
         var api = app.MapGroup("/api");
         api.MapGet("/health", () => new { status = "ok" }).AllowAnonymous();
         SessionApi.Map(api);
+        SetupApi.Map(api);
         PagesApi.Map(api);
         IconsApi.Map(api);
         ScreensApi.Map(api);

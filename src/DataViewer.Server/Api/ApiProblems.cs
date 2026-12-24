@@ -9,6 +9,8 @@ public static class ApiProblems
     /// <summary>ログインの情報からユーザー ID を取り出せない（ID に使う項目がない、変換すると空になる）。</summary>
     public const string UserIdMissing = "user_id_missing";
     public const string AdminRequired = "admin_required";
+    /// <summary>最初の管理者になろうとしたが、既に管理者がいる。</summary>
+    public const string AdministratorExists = "administrator_exists";
     public const string CsrfInvalid = "csrf_invalid";
     public const string CursorInvalid = "cursor_invalid";
     public const string DefinitionUnchecked = "definition_unchecked";

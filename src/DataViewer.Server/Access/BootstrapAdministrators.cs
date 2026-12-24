@@ -16,6 +16,9 @@ public sealed class BootstrapAdministrators(IEnumerable<string> userIds, UserIdR
 
     public bool Contains(string userId) => _userIds.Contains(userId);
 
+    /// <summary>設定ファイルに管理者を 1 人も書いていない。</summary>
+    public bool IsEmpty => _userIds.Count == 0;
+
     public static BootstrapAdministrators Create(IServiceProvider services)
         => new(
             services.GetRequiredService<IConfiguration>().GetSection("Access:BootstrapAdministrators").Get<string[]>() ?? [],

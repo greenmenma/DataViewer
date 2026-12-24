@@ -32,6 +32,13 @@ public sealed partial class AccessGate(RequestDelegate next, AccessLogger logger
             return;
         }
 
+        // 管理者がいないときに最初の管理者になる操作は、システムの利用を許可される前に使う
+        if (context.Request.Path.StartsWithSegments("/api/setup"))
+        {
+            await next(context);
+            return;
+        }
+
         var access = await service.GetAsync(userId, context.RequestAborted);
         if (!access.System.IsAllowed)
         {
