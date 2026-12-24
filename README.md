@@ -42,7 +42,7 @@ Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画�
 
 画面（`src/DataViewer.Client`）のコードを直すと、自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。
 
-画面のフッタの「表示名」には、「ユーザー情報」の設定で取った氏名を出します。設定がないか、氏名を取れなかったときは、Windows（Active Directory）の表示名を出します（ドメインに参加していない PC では、その PC のアカウントの表示名）。本番の IIS でも同じです。
+画面のフッタの「表示名」には、「ユーザー情報」の設定で取った氏名を出します。設定がないか、氏名を取れなかったときは、Windows（Active Directory）の表示名を出します（ドメインに参加していない PC では、その PC のアカウントの表示名）。本番の IIS でも同じです。Windows の表示名は表示にだけ使い、グループの条件の `:displayName` には使いません。
 
 デバッグ中にブラウザーが要求を途中で打ち切っても（画面の移動、一覧のスクロールなど）、サーバーは例外を出さずに終えます。それでも VS が `TaskCanceledException` で止まるときは、例外の設定で「Common Language Runtime Exceptions」の `System.Threading.Tasks.TaskCanceledException` と `System.OperationCanceledException` のチェックを外してください。VS が止まっている間は、Aspire のリソース画面も応答しなくなります。
 
