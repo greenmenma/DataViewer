@@ -19,6 +19,8 @@ var dataDirectory = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../
 builder.AddDotnetProject("server", "../DataViewer.Server/DataViewer.Server.csproj",
         options => options.LaunchProfileName = "aspire")
     .WithEnvironment("Storage__DataDirectory", dataDirectory)
+    // Aspire の中継を挟まず、ブラウザーからサーバーへ直接つなぐ（本番の IIS と同じ。Windows 認証は接続ごとに認証するため）
+    .WithEndpoint("http", endpoint => endpoint.IsProxied = false)
     .WaitForCompletion(clientBuild);
 
 builder.Build().Run();
