@@ -109,7 +109,7 @@ public static class PagesApi
     }
 
     private static bool CanView(UserAccess access, MenuNode menu)
-        => access.Can(new Resource(ResourceType.Menu, menu.Id), Right.View).IsAllowed;
+        => access.CanSee(menu);
 
     private static async Task<IResult> DenyAsync(UserAccess access, string path, AccessLogger logger)
     {

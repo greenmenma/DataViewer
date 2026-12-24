@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeApp, openApp, problem, session } from '../../../test/fakeApi';
 
@@ -8,9 +8,10 @@ afterEach(closeApp);
 
 /** 版番号を確かめる、実際と同じ動きのサーバー。 */
 function openSystem(put?: (body: { version: number }) => unknown) {
-  let stored = { value: { systemName: 'データビュアー', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo', printLimit: 5000, csvFormulaGuard: false, defaultPagingMode: 'infinite', defaultPageSize: 100, defaultTimeoutSeconds: 30 }, version: 1 };
+  let stored = { value: { systemName: 'データビュアー', iconId: '', baseColor: '#2f7d5b', showConfidential: true, confidentialText: 'Confidential', timeZone: 'Asia/Tokyo', printLimit: 5000, csvFormulaGuard: false, defaultPagingMode: 'infinite', defaultPageSize: 100, defaultTimeoutSeconds: 30 }, version: 1 };
   return {
     ...openApp('/admin/system', {
+      'GET /api/admin/icons': () => [{ id: 'i1', name: '社章.png' }],
       'GET /api/session': () => ({ ...session, ...stored.value }),
       [`GET ${PATH}`]: () => stored,
       [`PUT ${PATH}`]:
@@ -40,6 +41,22 @@ it('システム名を保存すると、ヘッダとタイトルがすぐ変わ�
 
   expect(await screen.findByRole('heading', { level: 1, name: '在庫ビューアー - システム' })).toBeVisible();
   await waitFor(() => expect(document.title).toBe('システム|在庫ビューアー'));
+});
+
+it('アイコンとベースの色を保存すると、ヘッダとウインドウのアイコンと画面の色が変わる', async () => {
+  const app = openSystem();
+  await userEvent.click(await screen.findByRole('radio', { name: '社章.png' }));
+  fireEvent.change(screen.getByLabelText('ベースの色'), { target: { value: '#1f4e8c' } });
+  await save();
+
+  await waitFor(() => expect(document.querySelector('link[rel="icon"]')).toHaveAttribute('href', 'api/icons/i1'));
+  expect(app.of(`PUT ${PATH}`)[0]?.body).toMatchObject({ value: { iconId: 'asset:i1', baseColor: '#1f4e8c' } });
+  expect(within(screen.getAllByRole('banner')[0]!).getByRole('presentation')).toHaveAttribute('src', 'api/icons/i1');
+  expect(document.documentElement.style.getPropertyValue('--base')).toBe('#1f4e8c');
+
+  await userEvent.click(screen.getByRole('radio', { name: '選ばない' }));
+  await save();
+  await waitFor(() => expect(document.querySelector('link[rel="icon"]')).toHaveAttribute('href', './favicon.svg'));
 });
 
 it('保存に成功すると通知し、変更なしの状態に戻る', async () => {
@@ -159,7 +176,8 @@ it('利用許可から外れると、次の操作で利用できない画面に�
 
 it('一度も保存していなくても、変えるまで保存ボタンを押せない', async () => {
   openApp('/admin/system', {
-    [`GET ${PATH}`]: () => ({ value: { systemName: 'x', showConfidential: true, confidentialText: 'y' }, version: 0 }),
+    'GET /api/admin/icons': () => [],
+    [`GET ${PATH}`]: () => ({ value: { systemName: 'x', iconId: '', baseColor: '#2f7d5b', showConfidential: true, confidentialText: 'y' }, version: 0 }),
   });
   await screen.findByLabelText('システム名');
   expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();

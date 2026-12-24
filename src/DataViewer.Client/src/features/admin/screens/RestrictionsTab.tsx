@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { Field } from '../../../ui/Field';
 import { SqlEditor } from '../../../ui/SqlEditor';
 import type { GroupConfig } from '../groups/groupTypes';
@@ -20,8 +19,7 @@ export function RestrictionsTab({ value, change }: ScreenTabProps) {
   return (
     <>
       <p className="settings-lead">
-        選んだグループの人にだけかかります。複数のグループに入っている人には、すべての制限が重なります。画面を開けるかどうかは「
-        <Link to="/admin/permissions">権限の割り当て</Link>」で決めます。
+        選んだグループの人にだけかかります。複数のグループに入っている人には、すべての制限が重なります。画面を開けるかどうかは、上の「権限」で決めます。
       </p>
       {restrictions.map((x, i) => {
         const name = groups.find((g) => g.id === x.groupId)?.value.name ?? '（削除されたグループ）';

@@ -1,3 +1,4 @@
+using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
@@ -82,5 +83,28 @@ public sealed class StorageStartupTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => StorageStartup.Prepare(builder));
 
         Assert.Contains("Backup:Generations", ex.Message);
+    }
+
+    [Fact]
+    public async Task 引き継ぎのなかった版の権限を_起動時に一度だけ移す()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        AppDatabase.Migrate(_temp.Path);
+        var store = new EfConfigStore(() => AppDatabase.Open(_temp.Path), TimeProvider.System, []);
+        var allow = new PermissionsConfig([new(new(SubjectType.User, "U1"), Right.View, Effect.Allow)]);
+        await store.ApplyAsync(
+            [new SaveConfig(ConfigType.Permissions, "Menu:*", allow, 0), new SaveConfig(ConfigType.Permissions, "Screen:*", allow, 0)], "U1", ct);
+
+        StorageStartup.Prepare(CreateBuilder(_temp.Path));
+
+        async Task<ConfigSnapshot> ReadAsync()
+            => await new EfConfigStore(() => AppDatabase.Open(_temp.Path), TimeProvider.System, []).GetSnapshotAsync(ct);
+        var after = await ReadAsync();
+        var permission = Assert.Single(after.All<PermissionsConfig>(ConfigType.Permissions));
+        Assert.Equal(("Screen:*", true, 2), (permission.Key, permission.Value.Value.Inherits, permission.Value.Version));
+
+        StorageStartup.Prepare(CreateBuilder(_temp.Path));
+
+        Assert.Equal(after.Revision, (await ReadAsync()).Revision);
     }
 }

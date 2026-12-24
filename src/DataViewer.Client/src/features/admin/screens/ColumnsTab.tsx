@@ -11,11 +11,15 @@ import {
   TYPE_NAMES,
   editOf,
   type Aggregate,
+  type ColumnDisplay,
+  type ColumnLink,
   type ColumnType,
+  type DisplaySource,
   type ColumnValidation,
   type OptionItem,
   type ScreenColumn,
 } from './screenTypes';
+import { ConnectionSelect } from '../shared/ConnectionSelect';
 import { NumberInput, type ScreenTabProps } from './SourceTab';
 
 const FORMATS: Partial<Record<ColumnType, string[]>> = {
@@ -114,7 +118,7 @@ interface RowProps {
   apply: (edit: (columns: ScreenColumn[]) => ScreenColumn[]) => void;
 }
 
-const DETAILS = ['format', 'filterExpression', 'options', 'aggregate', 'validation'];
+const DETAILS = ['format', 'filterExpression', 'options', 'aggregate', 'validation', 'display', 'link'];
 
 const NO_RULE: ColumnValidation = { required: false, maxLength: null, min: null, max: null };
 
@@ -314,6 +318,8 @@ const Row = memo(function Row({ column, index, isLast, hasMarker, isEditing, loc
               <EditFields column={column} lock={lock} set={set} error={errorOf('validation')} invalid={invalid('validation')} />
             )}
             <OptionsFields column={column} field={field('options')} error={errorOf('options')} isInvalid={!!errors[field('options')]} onChange={(options) => set({ options })} />
+            <DisplayFields column={column} field={field('display')} error={errorOf('display')} isInvalid={!!errors[field('display')]} onChange={(display) => set({ display })} />
+            <LinkFields column={column} field={field('link')} error={errorOf('link')} isInvalid={!!errors[field('link')]} onChange={(link) => set({ link })} />
             <button type="button" className="btn" onClick={() => apply((list) => list.toSpliced(index, 1))}>
               この列を一覧から外す
             </button>
@@ -464,6 +470,99 @@ function OptionsFields({ column: { name, options }, field, error, isInvalid, onC
           </p>
         </>
       )}
+      {error}
+    </div>
+  );
+}
+
+interface DetailProps<T> {
+  column: ScreenColumn;
+  field: string;
+  error: React.ReactNode;
+  isInvalid: boolean;
+  onChange: (value: T | null) => void;
+}
+
+/** 値の代わりに、マスタの名前や Active Directory の表示名を見せる。 */
+function DisplayFields({ column: { name, display }, field, error, isInvalid, onChange }: DetailProps<ColumnDisplay>) {
+  const attributes = { 'aria-invalid': isInvalid || undefined, 'aria-describedby': `${field}-hint` };
+  return (
+    <div className="detail-field" data-field={field}>
+      <label htmlFor={field}>表示の置き換え</label>
+      <select
+        id={field}
+        className="input"
+        aria-label={`${name}の表示の置き換え`}
+        value={display?.source ?? 'none'}
+        onChange={(e) => {
+          const source = e.target.value;
+          onChange(
+            source === 'none'
+              ? null
+              : { source: source as DisplaySource, connectionId: null, sql: source === 'sql' ? (display?.sql ?? '') : null },
+          );
+        }}
+      >
+        <option value="none">使わない（値のまま）</option>
+        <option value="sql">マスタの名前（SQL で取得）</option>
+        <option value="directoryName">Active Directory の表示名</option>
+        <option value="directoryDepartment">Active Directory の所属名</option>
+      </select>
+      {display?.source === 'sql' && (
+        <>
+          <ConnectionSelect
+            aria-label={`${name}の表示を読む接続`}
+            emptyLabel="この検索画面と同じ接続"
+            value={display.connectionId ?? ''}
+            onChange={(connectionId) => onChange({ ...display, connectionId: connectionId || null })}
+          />
+          <SqlEditor aria-label={`${name}の表示の SQL`} value={display.sql ?? ''} onChange={(sql) => onChange({ ...display, sql })} {...attributes} />
+        </>
+      )}
+      {display && (
+        <p id={`${field}-hint`} className="field-hint">
+          {display.source === 'sql'
+            ? '1 列目を値、2 列目を表示する文字として使います。例：SELECT CODE, NAME FROM CUSTOMERS。'
+            : '列の値をユーザー ID として調べます。「ドメイン\\ID」の形でもかまいません。'}
+          見つからない値は、そのまま表示します。検索条件、並べ替え、編集には元の値を使います。
+        </p>
+      )}
+      {error}
+    </div>
+  );
+}
+
+/** 列の値を押すと、ほかの画面やシステムを開けるようにする。 */
+function LinkFields({ column: { name, link }, field, error, isInvalid, onChange }: DetailProps<ColumnLink>) {
+  return (
+    <div className="detail-field" data-field={field}>
+      <label htmlFor={field}>リンク</label>
+      <input
+        id={field}
+        className="input input-long"
+        aria-label={`${name}のリンクの URL`}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="例：https://example.co.jp/items/{ITEM_NO}"
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={`${field}-hint`}
+        value={link?.url ?? ''}
+        onChange={(e) => onChange(e.target.value ? { url: e.target.value, newTab: link?.newTab ?? true } : null)}
+      />
+      {link && (
+        <label className="check">
+          <input
+            type="checkbox"
+            aria-label={`${name}のリンクを別のタブで開く`}
+            checked={link.newTab}
+            onChange={(e) => onChange({ ...link, newTab: e.target.checked })}
+          />
+          別のタブで開く
+        </label>
+      )}
+      <p id={`${field}-hint`} className="field-hint">
+        {'「{列名}」は、その行の値に置き換わります。このシステムの画面は「/sales/orders」のように書きます。URL が入っている列なら「{列名}」だけにします。'}
+      </p>
       {error}
     </div>
   );

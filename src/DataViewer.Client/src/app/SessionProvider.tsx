@@ -4,6 +4,7 @@ import { ApiError, apiGet, onAccessChanged, onSignedOut, SESSION_PATH, setCsrfTo
 import { Loading } from '../ui/Loading';
 import { FirstAdministratorPage } from './FirstAdministratorPage';
 import { StatusPage } from './StatusPage';
+import { useBranding } from './useBranding';
 
 export interface Session {
   userId: string;
@@ -16,6 +17,10 @@ export interface Session {
   csrfToken: string;
   /** 印刷できる行数の上限。 */
   printLimit: number;
+  /** ウインドウとヘッダに出すアイコン。選んでいなければ空。 */
+  iconId: string;
+  /** 画面全体のベースの色。「#2f7d5b」の形。 */
+  baseColor: string;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -40,6 +45,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     staleTime: Infinity,
     retry: false,
   });
+
+  useBranding(data);
 
   useEffect(() => {
     onAccessChanged(() => void refetch());

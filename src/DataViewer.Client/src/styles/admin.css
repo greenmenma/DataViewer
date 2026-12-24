@@ -26,7 +26,7 @@
 
 .admin > nav a[aria-current] {
   background: var(--paper);
-  box-shadow: inset 4px 0 0 var(--green);
+  box-shadow: inset 4px 0 0 var(--accent);
   font-weight: 700;
 }
 
@@ -59,6 +59,152 @@
   overflow-y: auto;
   margin: 10px -4px 0;
   padding: 4px;
+}
+
+/* メニューのツリーは、名前と印が並ぶため広めにする */
+.menu-page {
+  grid-template-columns: 264px minmax(0, 1fr);
+}
+
+.tree-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.tree-tools-label {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-tools .btn {
+  padding: 5px 4px;
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.menu-tree .item-marked {
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-tree .menu-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent-strong);
+}
+
+.menu-tree .item-marked small {
+  font-size: 11px;
+}
+
+.item-list .tree-group ul {
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+}
+
+.tree-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.tree-group > span {
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menu-tree .item-moves {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.menu-tree .tree-remove {
+  grid-column: 5;
+  color: var(--red);
+}
+
+.menu-tree .tree-remove:disabled {
+  color: inherit;
+}
+
+.menu-detail > .tab-list {
+  margin: 0;
+  padding: 0 24px;
+  background: var(--surface);
+}
+
+.path-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-prefix {
+  flex: 0 1 auto;
+  overflow: hidden;
+  max-width: 50%;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: var(--desk);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-input .input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.path-input .btn {
+  flex: none;
+}
+
+.icon-none {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.icon-choice:has(:checked) .icon-none {
+  color: inherit;
+}
+
+.color-sample {
+  display: flex;
+  align-items: center;
+  border: 1px solid color-mix(in oklab, var(--base), white 67%);
+  font-size: 12px;
+}
+
+.color-sample > * {
+  padding: 5px 12px;
+  font-style: normal;
+}
+
+.color-sample b {
+  background: color-mix(in oklab, var(--base), black 41%);
+  color: var(--paper);
+}
+
+.color-sample i {
+  background: var(--base);
+  color: var(--paper);
+}
+
+.color-sample span {
+  background: color-mix(in oklab, var(--base), white 91%);
+}
+
+.check-rights {
+  display: block;
+  color: var(--muted);
 }
 
 .item-add {
@@ -200,7 +346,7 @@
 }
 
 .result-ok {
-  color: var(--green-strong);
+  color: var(--accent-strong);
   font-weight: 700;
 }
 
@@ -227,7 +373,7 @@
 }
 
 .notice-success {
-  border-color: var(--green);
+  border-color: var(--accent);
   background: var(--band);
 }
 
@@ -311,8 +457,8 @@ fieldset.field {
 }
 
 .icon-choice:has(:checked) {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--paper);
 }
 
@@ -357,7 +503,7 @@ fieldset.field {
   margin-bottom: 14px;
   padding: 0 16px 14px;
   border: 1px solid var(--rule);
-  border-left: 4px solid var(--green);
+  border-left: 4px solid var(--accent);
 }
 
 .panel > header {
@@ -450,8 +596,8 @@ fieldset.field {
 }
 
 .effect-allow {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--paper);
   font-weight: 700;
 }
@@ -467,9 +613,18 @@ fieldset.field {
   border-style: dashed;
 }
 
-/* 最小の画面幅でも、6 種類の権限がスクロールせずに収まる幅 */
+/* 最小の画面幅でも、「全体」の 8 列がスクロールせずに収まる幅 */
 .permission-table td:first-child {
-  min-width: 170px;
+  min-width: 96px;
+}
+
+.permission-table .effect {
+  min-width: 52px;
+  padding-inline: 4px;
+}
+
+.permission-table .btn {
+  padding-inline: 6px;
 }
 
 .permission-table th:not(:first-child),
@@ -490,7 +645,7 @@ fieldset.field {
 
 .item-marked small {
   flex: none;
-  color: var(--green-strong);
+  color: var(--accent-strong);
 }
 
 .check-result {
@@ -532,7 +687,7 @@ fieldset.field {
 
 .tabs a[aria-current],
 .tabs button[aria-selected='true'] {
-  box-shadow: inset 0 -3px 0 var(--green);
+  box-shadow: inset 0 -3px 0 var(--accent);
   font-weight: 700;
 }
 
@@ -780,6 +935,10 @@ legend.field-label {
   width: 260px;
 }
 
+.column-details .input-long {
+  width: min(100%, 520px);
+}
+
 .sort-keys li {
   display: flex;
   align-items: center;
@@ -830,7 +989,7 @@ legend.field-label {
   margin: 8px 0;
   padding: 10px 12px;
   border: 1px solid var(--rule);
-  border-left: 4px solid var(--green);
+  border-left: 4px solid var(--accent);
 }
 
 .gantt-settings-row,

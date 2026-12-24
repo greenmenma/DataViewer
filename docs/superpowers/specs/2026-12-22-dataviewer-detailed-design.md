@@ -19,12 +19,9 @@
 | U06 | 見つからない・権限がない・エラー | 該当 URL | 利用者 |
 | A01 | システム | `/admin/system` | 管理者 |
 | A02 | 接続 | `/admin/connections` | 管理者 |
-| A03 | メニュー | `/admin/menus` | 管理者 |
-| A04 | データ検索 | `/admin/screens`、`/admin/screens/{id}` | 管理者 |
-| A05 | ユーザー情報 | `/admin/user-source` | 管理者 |
+| A03 | メニュー（検索画面、利用許可、権限を含む） | `/admin/menus/{id}`、`/admin/menus/{id}/{区分}`、全体は `/admin/menus/all` | 管理者 |
+| A05 | ユーザー情報（前の版の設定が残るときだけ） | `/admin/user-source` | 管理者 |
 | A06 | グループ | `/admin/groups` | 管理者 |
-| A07 | 利用許可 | `/admin/access` | 管理者 |
-| A08 | 権限の割り当て | `/admin/permissions` | 管理者 |
 | A09 | 権限の確認 | `/admin/permission-check` | 管理者 |
 | A10 | 認証 | `/admin/authentication` | 管理者 |
 | A11 | 移行・バックアップ | `/admin/transfer` | 管理者 |
@@ -56,7 +53,7 @@
 | `UserSource` | ユーザー属性の取得元。1 件だけ |
 | `Group` | グループと、所属の決め方 |
 | `AccessRules` | システムの利用許可・拒否。1 件だけ |
-| `Permissions` | 対象（`Menu:{id}`、`Menu:*`、`Screen:{id}`、`Screen:*`、`Admin:*`）ごとの権限 |
+| `Permissions` | 対象（全体 `Screen:*`、`Menu:{id}`、`Screen:{id}`、設定画面 `Admin:*`）ごとの権限と、上から引き継ぐか（`inherits`） |
 
 - WAL モードを使い、書き込み待ちは 5 秒までとする。
 - `Version` が画面を開いたときと違う場合は、設定の保存を拒否し、他の管理者が変更したことを知らせる。
@@ -202,11 +199,13 @@
 | `POST /screens/update-plan` | 保存前の定義で更新方法を判定し、判定の結果と、保存のときに実行する SQL（値はパラメーター名のまま）を返す |
 | `GET /data-changes` | 外部 DB への変更の記録（結果は `succeeded` / `failed` / `unknown`） |
 | `POST /screens`、`PUT /screens/{id}` | 保存の前に定義を 1 回実行して確かめる。SQL の誤りなら保存しない。編集を許可していれば、更新方法も判定して保存し、判定できなければ `edit.mode` の誤りにする。接続できないか時間切れのときだけ 409 `definition_unchecked` を返し、確認の後に `?unchecked=true` で保存できる（このとき更新方法は空にする） |
+| `GET/PUT /permissions/overall` | 「全体」の利用許可、権限、設定画面の利用を、まとめて読み書きする |
+| `POST /screens?place=true&parentId=` | 検索画面と、メニューのボタンを一度に作る |
 | `POST /user-source/preview` | 入力中の内容で、指定ユーザーの属性を取得 |
 | `POST /groups/members/preview` | 入力中の内容で、所属者の確認（最大 200 人） |
 | `POST /permissions/evaluate` | 指定ユーザーの判定結果と理由 |
 | `POST /permissions/cache/clear` | 「すぐに反映」 |
-| `PUT /menus/{id}/position` | メニューの並べ替えと階層の移動 |
+| `PUT /menus/{id}/position` | メニューの並べ替えと階層の移動。下のフォルダーと検索画面の URL も、移った先の親に合わせて変える |
 | `GET /access-log` | 拒否したアクセスの記録 |
 | `POST /history/{id}/restore` | 以前の版に戻す。戻した結果を新しい版として保存 |
 | `POST /transfer/export`、`/transfer/import/preview`、`/transfer/import/apply` | 設定の書き出しと取り込み。形式は版番号付きの JSON（`format: "dataviewer-settings"`、`formatVersion: 1`、`settings`（種類、ID、内容）、`icons`、`userViews`（含めないときは `null`））。パスワードと認証の設定は含めない。取り込みは置き換えで、確認（形式 `json` / `xml` とファイル）で変わる件数・手直しが必要なもの・誤りを返し、反映では確認のときの設定の番号（`baseRevision`）を送る。番号が違えば 409 `settings_changed`。旧 XML は差し込み口だけで、今は 400 `import_format` |
@@ -339,13 +338,14 @@ ORDER BY ソート列, 主キー
 繰り返し：
   本人への設定がある            → 拒否があれば拒否、なければ許可
   所属グループへの設定がある    → 拒否があれば拒否、なければ許可
-  対象 = 1 つ上（メニューは親メニュー、検索画面は「すべての検索画面」）
+  引き継がない設定なら → 拒否
+  対象 = 1 つ上（検索画面は置いてあるフォルダー、フォルダーは親、最上位は「全体」）
 上がなくなったら → 拒否
 ```
 
 - 「拒否」に使うグループを、DB の障害などで判定できないときは拒否とする。
 - `view` が拒否なら、ほかの権限もすべて拒否とする。
-- メニューと検索画面の権限は別々に判定する。検索画面へのリンクは、**リンク先も閲覧できるときだけ**表示する。
+- 検索画面へのボタンは、**その検索画面を閲覧できるときだけ**表示する。フォルダーは、自身を閲覧できるか、中に見られるものがあるときに表示する。
 - メニューを隠しただけでは検索画面の URL は閉じない。検索画面自体の権限で判定する。
 - 設定画面は、「設定画面の利用」を許可したユーザーとグループだけが使える。
 
@@ -359,7 +359,7 @@ ORDER BY ソート列, 主キー
 
 | 設定 | ユーザー | 結果 |
 |---|---|---|
-| 「すべての検索画面」で全社員に閲覧を許可 | 田中（全社員） | 全検索画面を閲覧できる |
+| 「全体」で全社員に閲覧を許可 | 田中（全社員） | 全検索画面を閲覧できる |
 | 上に加え、「得意先検索」で派遣社員に閲覧を拒否 | 高橋（全社員、派遣社員） | 得意先検索だけ見られない |
 | 上に加え、「得意先検索」で高橋に閲覧を許可 | 高橋 | 本人への設定が優先され、閲覧できる |
 

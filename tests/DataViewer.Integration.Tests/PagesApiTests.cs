@@ -22,10 +22,14 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
             Menu("portal", null, "ポータル", "https://portal.example/", 2, MenuLinkType.Url),
             .. permissions]);
 
+    /// <summary>「全体」で閲覧を許可する。</summary>
+    private static readonly SaveConfig Overall = new(ConfigType.Permissions, Resource.Overall.Key,
+        new PermissionsConfig([new(U1, Right.View, Effect.Allow)], true), 0);
+
     [Fact]
     public async Task 見られるメニューだけを返す()
     {
-        await SetupAsync(View(Resource.All, Effect.Allow), View("secret", Effect.Deny));
+        await SetupAsync(Overall, View("secret", Effect.Deny));
 
         var root = await Client.GetJsonAsync("/api/menus/root");
 
@@ -57,7 +61,7 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
     [Fact]
     public async Task 見られない親の名前はパンくずに出ない()
     {
-        await SetupAsync(View("orders", Effect.Allow));
+        await SetupAsync(View("orders", Effect.Allow), View("sales", Effect.Deny));
 
         var page = await Client.GetJsonAsync(Resolve("/sales/orders"));
 
@@ -66,9 +70,20 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
     }
 
     [Fact]
+    public async Task 下に見られるものがあるフォルダーは_たどり着けるように出す()
+    {
+        await SetupAsync(View("orders", Effect.Allow));
+
+        var root = await Client.GetJsonAsync("/api/menus/root");
+
+        Assert.Equal(["販売"], root.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("name").GetString()));
+        Assert.Equal(["販売", "受注"], Crumbs(await Client.GetJsonAsync(Resolve("/sales/orders"))));
+    }
+
+    [Fact]
     public async Task 大文字小文字の違うURLでも開ける()
     {
-        await SetupAsync(View(Resource.All, Effect.Allow));
+        await SetupAsync(Overall);
 
         var page = await Client.GetJsonAsync(Resolve("/SALES/Orders/"));
 
@@ -79,7 +94,7 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
     [Fact]
     public async Task 日本語のURLを開ける()
     {
-        await SetupAsync(View(Resource.All, Effect.Allow), Menu("jp", null, "在庫", "/在庫/一覧"));
+        await SetupAsync(Overall, Menu("jp", null, "在庫", "/在庫/一覧"));
 
         Assert.Equal("在庫", (await Client.GetJsonAsync(Resolve("/在庫/一覧"))).GetProperty("name").GetString());
     }
@@ -127,11 +142,12 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
     [Fact]
     public async Task リンク先を見られないメニューは表示しない()
     {
-        await SetupScreenAsync(View(Resource.All, Effect.Allow));
+        await SetupScreenAsync(Overall, new SaveConfig(ConfigType.Permissions,
+            new Resource(ResourceType.Screen, "s1").Key, new PermissionsConfig([new(U1, Right.View, Effect.Deny)], true), 0));
         Assert.Empty((await Client.GetJsonAsync("/api/menus/sales")).GetProperty("items").EnumerateArray());
         Assert.Equal(HttpStatusCode.Forbidden, (await Client.GetAsync(Resolve("/orders"), Ct)).StatusCode);
 
-        await SaveAsync(ScreenPermission);
+        await SaveAsync(ScreenPermission with { ExpectedVersion = 1 });
 
         var item = Assert.Single((await Client.GetJsonAsync("/api/menus/sales")).GetProperty("items").EnumerateArray());
         Assert.Equal(("m1", "screen", "/orders"),
@@ -141,7 +157,7 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
     [Fact]
     public async Task メニューを隠しても検索画面自体の権限で開ける()
     {
-        await SetupScreenAsync(ScreenPermission);
+        await SetupScreenAsync(ScreenPermission, View("sales", Effect.Deny), View("stock", Effect.Deny));
 
         var page = await Client.GetJsonAsync(Resolve("/Orders/"));
 
@@ -154,7 +170,7 @@ public sealed class PagesApiTests() : MenuTestBase("U1")
     [Fact]
     public async Task たどってきたメニューのパンくずになる()
     {
-        await SetupScreenAsync(ScreenPermission, View(Resource.All, Effect.Allow));
+        await SetupScreenAsync(ScreenPermission, Overall);
 
         Assert.Equal(["在庫", "受注検索"], Crumbs(await Client.GetJsonAsync(Resolve("/orders") + "&menu=m2")));
         Assert.Equal(["販売", "受注検索"], Crumbs(await Client.GetJsonAsync(Resolve("/orders"))));

@@ -95,7 +95,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
   const isBusy = useRef(false);
   /** 前の保存が確定したか分からない。そのまま送り直すと、追加した行が二重に入ることがある。 */
   const isUncertain = useRef(false);
-  const { confirmLeave } = useLeaveGuard(isEditing && size > 0);
+  const { confirmLeave } = useLeaveGuard(isEditing && size > 0, async () => (await save()) === 'saved');
   const path = `${screenPath(screen.id)}/changes`;
   const isSql = screen.edit?.mode === 'sql';
 
@@ -156,7 +156,8 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
 
   /** @param isAcknowledged 二重になるおそれを、この保存ですでに承知した（ログインし直した後の送り直し）。 */
   const save = async (isAcknowledged = false): Promise<SaveResult> => {
-    if (isBusy.current || buffer.size === 0) return 'saved';
+    if (buffer.size === 0) return 'saved';
+    if (isBusy.current) return 'failed';
     isBusy.current = true;
     setIsSaving(true);
     setError(null);

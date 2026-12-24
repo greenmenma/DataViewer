@@ -61,13 +61,13 @@ a {
 }
 
 .btn-primary {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--paper);
 }
 
 .btn-primary:hover {
-  background: var(--green-strong);
+  background: var(--accent-strong);
 }
 
 .btn-danger {
@@ -123,7 +123,7 @@ a {
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--accent);
 }
 
 dialog {
@@ -146,7 +146,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: #16291f80;
+  background: color-mix(in oklab, var(--ink) 50%, transparent);
 }
 
 dialog h1 {

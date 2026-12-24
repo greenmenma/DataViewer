@@ -36,7 +36,7 @@
   top: 0;
   z-index: 2;
   height: 32px;
-  background: #d5e6da;
+  background: var(--shade);
   border-bottom: 1px solid var(--edge);
 }
 
@@ -157,7 +157,7 @@
   display: inline-flex;
   flex: none;
   gap: 2px;
-  color: var(--green-strong);
+  color: var(--accent-strong);
   font-size: 11px;
 }
 
@@ -173,7 +173,7 @@
 
 .grid-resize:hover,
 .grid-resize:active {
-  border-right: 3px solid var(--green);
+  border-right: 3px solid var(--accent);
 }
 
 .grid-drop-before {
@@ -191,7 +191,7 @@
   z-index: 2;
   height: 42px;
   border-top: 1px solid var(--edge);
-  background: #d5e6da;
+  background: var(--shade);
 }
 
 .grid-totals > .grid-cell {
@@ -307,7 +307,7 @@
 
 .grid-row-insert .grid-lead::before {
   content: '＋' / '';
-  color: var(--green-strong);
+  color: var(--accent-strong);
 }
 
 .grid-row-delete .grid-lead::before {
@@ -323,4 +323,9 @@
 
 .grid-row-invalid {
   background-color: var(--red-bg);
+}
+
+/* 選んだ行の色の上でも読める青 */
+.grid-cell a {
+  color: var(--blue);
 }

@@ -20,10 +20,11 @@ public sealed record RowsRequest(
 
 /// <param name="NextAfter">続きの位置。null なら Offset で続ける。</param>
 /// <param name="RowKeys">行と同じ順の行の印。編集も削除もできなければ null。</param>
+/// <param name="Labels">値の代わりに見せる文字。列名ごとに、この応答の行にある値の分だけ。</param>
 /// <param name="RowIds">行と同じ順の行の番号。読み直しても変わらない。RowKeys と同じときだけある。</param>
 public sealed record RowsResponse(
     IReadOnlyList<IReadOnlyList<string?>> Rows, int Offset, string? NextAfter, bool HasMore, IReadOnlyList<string>? RowKeys = null,
-    IReadOnlyList<string>? RowIds = null);
+    IReadOnlyList<string>? RowIds = null, IReadOnlyDictionary<string, Dictionary<string, string>>? Labels = null);
 
 public sealed record CountRequest(FilterNode? Filter);
 
@@ -32,12 +33,13 @@ public sealed record TotalsRequest(FilterNode? Filter);
 /// <param name="Options">固定の選択肢、別に取り寄せるなら "remote"、なければ null。</param>
 public sealed record ScreenColumnResponse(
     string Name, string Label, ColumnType Type, string? Format, int Width, bool Visible, bool Pinned, bool Filterable,
-    bool Sortable, Aggregate? Aggregate, object? Options);
+    bool Sortable, Aggregate? Aggregate, object? Options, ColumnLink? Link);
 
 /// <param name="Today">「設定」の地域の今日。ガントの今日の線に使う。</param>
 public sealed record ScreenResponse(
     string Id, string Name, IReadOnlyList<ScreenColumnResponse> Columns, IReadOnlyList<SortKey> InitialSort,
-    ScreenPaging Paging, bool ShowTotals, bool HasKey, IReadOnlyList<Right> Rights, EditInfo? Edit, GanttInfo? Gantt, string Today);
+    ScreenPaging Paging, bool ShowTotals, bool HasKey, IReadOnlyList<Right> Rights, EditInfo? Edit, GanttInfo? Gantt, string Today,
+    bool SearchOnOpen);
 
 /// <summary>本人に見える列だけを使うガントの設定。</summary>
 public sealed record GanttInfo(GanttUnit Unit, IReadOnlyList<GanttBar> Bars, IReadOnlyList<GanttMilestone> Milestones)
@@ -86,7 +88,9 @@ public static partial class ScreensApi
                 config.Name,
                 [.. view.Columns.Select(x => new ScreenColumnResponse(
                     x.Name, x.Label, x.Type, x.Format, x.Width, x.Visible, x.Pinned, x.Filterable, x.Sortable, x.Aggregate,
-                    x.Options switch { null => null, { Sql.Length: > 0 } => "remote", var o => o.Items }))],
+                    x.Options switch { null => null, { Sql.Length: > 0 } => "remote", var o => o.Items },
+                    // 見せない列の値が要るリンクは出さない
+                    x.Link is { } link && LinkTemplate.ColumnsOf(link.Url).All(c => view.FindColumn(c) is not null) ? link : null))],
                 [.. config.InitialSort.Where(x => view.FindColumn(x.Column) is { Sortable: true })],
                 config.Paging,
                 config.ShowTotals,
@@ -94,12 +98,13 @@ public static partial class ScreensApi
                 [.. Enum.GetValues<Right>().Where(x => access.Can(new Resource(ResourceType.Screen, id), x).IsAllowed)],
                 EditAccess.For(view, access)?.Info,
                 GanttInfo.For(view),
-                screen.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+                screen.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                config.SearchOnOpen);
         });
 
         group.MapPost("/rows", async (
             string id, RowsRequest body, HttpContext context, IScreenDatabase database, ScreenCursor cursor, RowKeyProtector rowKeys,
-            CancellationToken ct) =>
+            ColumnDisplays displays, CancellationToken ct) =>
         {
             var screen = await OpenedScreen.OpenAsync(id, context, ct);
             var (requested, sort) = (body.Columns.WithoutNulls(), body.Sort.WithoutNulls());
@@ -142,7 +147,8 @@ public static partial class ScreensApi
                     : null,
                 hasMore,
                 keys is null ? null : [.. keys.Select(x => rowKeys.Protect(userId, id, screen.Version, x))],
-                keys is null ? null : [.. keys.Select(x => rowKeys.Id(userId, id, screen.Version, x))]);
+                keys is null ? null : [.. keys.Select(x => rowKeys.Id(userId, id, screen.Version, x))],
+                await displays.LabelsAsync(screen.View, requested, rows, ct));
         });
 
         group.MapPost("/count", async (

@@ -46,11 +46,39 @@ async function addGroup(page: Page, name: string, userIds: string[]) {
   await save(page);
 }
 
+/** 「全体」で利用を許可する。閲覧は、フォルダーや画面ごとに許可するため、未設定に戻す。 */
+async function allowUse(page: Page, ...groups: string[]) {
+  await openSection(page, 'メニュー');
+  await selectNode(page, '全体');
+  for (const group of groups) {
+    await page.getByLabel('追加するグループ').selectOption(group);
+    await page.getByRole('button', { name: 'グループを追加' }).click();
+    await clearView(page, group);
+  }
+  await save(page);
+}
+
+/** 追加した相手の閲覧を、「許可」から「拒否」を経て「未設定」に戻す。 */
+async function clearView(page: Page, name: string) {
+  await page.getByRole('button', { name: `${name}の閲覧：許可` }).click();
+  await page.getByRole('button', { name: `${name}の閲覧：拒否` }).click();
+}
+
+/** ツリーの項目を選ぶ。 */
+async function selectNode(page: Page, name: string) {
+  await page.getByRole('list', { name: 'メニューの一覧' }).getByRole('link').filter({ has: page.getByText(name, { exact: true }) }).click();
+}
+
+/** 設定の区分（「権限」など）を開く。 */
+async function openTab(page: Page, name: string) {
+  await page.getByRole('navigation', { name: '設定の区分' }).getByRole('link', { name, exact: true }).click();
+}
+
 /** 権限の対象を開き、グループに閲覧を許可する。 */
-async function allowView(page: Page, kind: 'Menu' | 'Screen', target: string, group: string) {
-  await openSection(page, '権限の割り当て');
-  // メニューと検索画面に同じ名前があるため、種類でも絞る
-  await page.getByRole('list', { name: '権限の対象' }).locator(`a[href*="/${kind}:"]`).getByText(target, { exact: true }).click();
+async function allowView(page: Page, target: string, group: string) {
+  await openSection(page, 'メニュー');
+  await selectNode(page, target);
+  await openTab(page, '権限');
   await expect(page.getByRole('heading', { name: `${target}の権限` })).toBeVisible();
   await page.getByLabel('追加するグループ').selectOption(group);
   await page.getByRole('button', { name: 'グループを追加' }).click();
@@ -95,10 +123,15 @@ test('管理者が接続から検索画面とメニューまでを画面だけ�
   await page.getByLabel('参照用のパスワード').fill(READER.password);
   await save(page);
 
-  await openSection(page, '検索画面');
-  await page.getByRole('link', { name: '検索画面を追加' }).click();
+  await openSection(page, 'メニュー');
+  await page.getByRole('link', { name: '＋ フォルダー' }).click();
+  await page.getByLabel('名前', { exact: true }).fill('販売');
+  await page.getByLabel('URL', { exact: true }).fill('sales');
+  await save(page);
+  await page.getByRole('group', { name: '「販売」の下に追加' }).getByRole('link', { name: '＋ 検索画面' }).click();
+  await expect(page.getByRole('heading', { name: '新しい検索画面（「販売」の下）' })).toBeVisible();
   await page.getByLabel('名前', { exact: true }).fill('受注一覧');
-  await page.getByLabel('URL', { exact: true }).fill(SCREEN_URL);
+  await page.getByLabel('URL', { exact: true }).fill('orders');
   await page.getByLabel('接続', { exact: true }).selectOption('販売DB');
   await page.getByRole('radio', { name: 'SQL を書く' }).check();
   await typeSql(page.getByRole('textbox', { name: 'SQL', exact: true }), 'SELECT * FROM orders');
@@ -112,30 +145,16 @@ test('管理者が接続から検索画面とメニューまでを画面だけ�
   for (const [name, label] of [['order_no', '受注番号'], ['order_date', '受注日'], ['customer', '得意先'], ['area', '地域'], ['amount', '金額'], ['note', '備考']]) {
     await page.getByLabel(`${name}の表示名`).fill(label);
   }
+  await page.getByRole('tab', { name: '一覧とガント', exact: true }).click();
+  await page.getByRole('checkbox', { name: '開いたときに検索する' }).check();
   await save(page);
 
   await addGroup(page, '営業部', ['U2001', 'U2002', 'U4001']);
   await addGroup(page, '派遣社員', ['U4001']);
 
-  await openSection(page, '利用許可');
-  await page.getByLabel('追加するグループ').selectOption('営業部');
-  await page.getByRole('button', { name: 'グループを追加' }).click();
-  await save(page);
-
-  await openSection(page, 'メニュー');
-  await page.getByRole('link', { name: 'メニューを追加' }).click();
-  await page.getByLabel('名前', { exact: true }).fill('販売');
-  await page.getByLabel('URL', { exact: true }).fill('/sales');
-  await save(page);
-  await page.getByRole('link', { name: '下位に追加' }).click();
-  await expect(page.getByRole('heading', { name: '「販売」の下に追加' })).toBeVisible();
-  await page.getByLabel('名前', { exact: true }).fill('受注一覧');
-  await page.getByLabel('開くもの').selectOption('screen');
-  await page.getByLabel('検索画面', { exact: true }).selectOption('受注一覧');
-  await save(page);
-
-  await allowView(page, 'Menu', '販売', '営業部');
-  await allowView(page, 'Screen', '受注一覧', '営業部');
+  await allowUse(page, '営業部');
+  // フォルダーの権限は、中の検索画面に引き継がれる
+  await allowView(page, '販売', '営業部');
 
   const member = await openAs(browser, 'U2001');
   await member.getByRole('link', { name: /^販売/ }).click();
@@ -266,8 +285,8 @@ test('列の調整が、開き直しても残る', async ({ browser }) => {
 });
 
 test('派遣社員には、隠した列と範囲外の行が見えない', async ({ browser }) => {
-  const admin = await openAs(browser, 'U1001', '/admin/screens');
-  await admin.getByRole('list', { name: '検索画面の一覧' }).getByRole('link', { name: /^受注一覧/ }).click();
+  const admin = await openAs(browser, 'U1001', '/admin/menus');
+  await selectNode(admin, '受注一覧');
   await admin.getByRole('tab', { name: '列と行の制限' }).click();
   await admin.getByLabel('制限を加えるグループ').selectOption('派遣社員');
   await admin.getByRole('button', { name: '制限を追加' }).click();

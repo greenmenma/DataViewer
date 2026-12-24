@@ -11,12 +11,23 @@ interface ConfirmOptions {
   isDanger?: boolean;
 }
 
+interface ChoiceOptions extends ConfirmOptions {
+  action: string;
+  /** もう 1 つの進め方。こちらを勧める。 */
+  recommended: string;
+}
+
+/** cancel は「やめる」、action は isDanger の付く側、recommended は勧める側。 */
+export type Choice = 'cancel' | 'action' | 'recommended';
+
 interface Feedback {
   toast: (message: string) => void;
   /** 出ている通知を消す。次の操作を始めたときに、前の結果と紛れないようにする。 */
   dismiss: () => void;
   /** 進めるなら true。 */
   confirm: (options: ConfirmOptions) => Promise<boolean>;
+  /** 進め方が 2 つある確認。 */
+  choose: (options: ChoiceOptions) => Promise<Choice>;
 }
 
 const FeedbackContext = createContext<Feedback | null>(null);
@@ -34,7 +45,7 @@ const TOAST_MS = 4000;
 /** 短い通知と、確認のダイアログ。 */
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<{ text: string }>();
-  const [asking, setAsking] = useState<ConfirmOptions & { answer: (value: boolean) => void }>();
+  const [asking, setAsking] = useState<ConfirmOptions & { recommended?: string; answer: (value: Choice) => void }>();
 
   useEffect(() => {
     if (!message) {
@@ -47,12 +58,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((text: string) => setMessage({ text }), []);
   const dismiss = useCallback(() => setMessage(undefined), []);
   // 出している確認の答えを返す関数。次の確認を出すときに、先の確認を「やめる」で終える
-  const pending = useRef<((value: boolean) => void) | undefined>(undefined);
-  const confirm = useCallback(
-    (options: ConfirmOptions) =>
-      new Promise<boolean>((resolve) => {
-        pending.current?.(false);
-        const answer = (value: boolean) => {
+  const pending = useRef<((value: Choice) => void) | undefined>(undefined);
+  const ask = useCallback(
+    (options: ConfirmOptions & { recommended?: string }) =>
+      new Promise<Choice>((resolve) => {
+        pending.current?.('cancel');
+        const answer = (value: Choice) => {
           if (pending.current !== answer) return;
           pending.current = undefined;
           setAsking(undefined);
@@ -63,7 +74,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       }),
     [],
   );
-  const feedback = useMemo(() => ({ toast, dismiss, confirm }), [toast, dismiss, confirm]);
+  const feedback = useMemo(
+    (): Feedback => ({ toast, dismiss, choose: ask, confirm: async (options) => (await ask(options)) === 'action' }),
+    [toast, dismiss, ask],
+  );
 
   return (
     <FeedbackContext value={feedback}>
@@ -75,19 +89,24 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       {asking && (
         <Dialog
           title={asking.title}
-          onClose={() => asking.answer(false)}
+          onClose={() => asking.answer('cancel')}
           actions={
             <>
-              <button type="button" className="btn" autoFocus onClick={() => asking.answer(false)}>
+              <button type="button" className="btn" autoFocus onClick={() => asking.answer('cancel')}>
                 {asking.cancel ?? (asking.action ? 'キャンセル' : '閉じる')}
               </button>
               {asking.action && (
                 <button
                   type="button"
                   className={asking.isDanger ? 'btn btn-danger' : 'btn btn-primary'}
-                  onClick={() => asking.answer(true)}
+                  onClick={() => asking.answer('action')}
                 >
                   {asking.action}
+                </button>
+              )}
+              {asking.recommended && (
+                <button type="button" className="btn btn-primary" onClick={() => asking.answer('recommended')}>
+                  {asking.recommended}
                 </button>
               )}
             </>

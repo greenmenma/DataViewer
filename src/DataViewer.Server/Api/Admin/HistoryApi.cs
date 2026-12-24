@@ -76,6 +76,7 @@ public static class HistoryApi
                 ConfigType.Connection => RestoreConnection(entry, snapshot),
                 // 昔の更新方法は今の DB と合わないことがある。保存し直すまで編集できないようにする
                 ConfigType.Screen => WithoutPlan(entry.Json),
+                ConfigType.Permissions => Permissions(entry.Json),
                 _ => Parse(entry.Json),
             };
             // 権限に関わらない設定なら、締め出しの検査は不要
@@ -87,7 +88,7 @@ public static class HistoryApi
                 : null;
             if (permissions is not null)
             {
-                changes.Add(new SaveConfig(ConfigType.Permissions, permissions.EntityId, Parse(permissions.Json), 0));
+                changes.Add(new SaveConfig(ConfigType.Permissions, permissions.EntityId, Permissions(permissions.Json), 0));
             }
 
             ConfigSnapshot after;
@@ -153,6 +154,13 @@ public static class HistoryApi
             => db.ConfigHistories.AsNoTracking()
                 .Where(x => x.EntityType == type.ToString() && x.EntityId == id)
                 .OrderByDescending(x => x.Version).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>引き継ぎのなかった版の履歴は、引き継ぐものとして戻す。印がないまま残すと、次の起動で移行の対象になる。</summary>
+    private static PermissionsConfig Permissions(string json)
+    {
+        var value = JsonSerializer.Deserialize<PermissionsConfig>(json, ConfigJson.Options)!;
+        return new PermissionsConfig(value.Entries, value.Inherits ?? true);
     }
 
     private static ConfigType TypeOf(ConfigHistoryEntity x) => Enum.Parse<ConfigType>(x.EntityType);

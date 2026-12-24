@@ -93,6 +93,6 @@ public sealed class MenuPathTests
         Assert.Equal(["foreColor"], MenuValidator.ValidateInput(menu with { ForeColor = "" }).Select(x => x.Field));
         Assert.Equal(["iconId"], MenuValidator.ValidateInput(menu with { IconId = "builtin:none" }).Select(x => x.Field));
         Assert.Equal(["name"], MenuValidator.ValidateInput(menu with { Name = "" }).Select(x => x.Field));
-        Assert.Equal(24, BuiltinIcons.Names.Count);
+        Assert.Equal(72, BuiltinIcons.Names.Count);
     }
 }

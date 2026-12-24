@@ -120,7 +120,7 @@ it('接続がないときは、追加を案内する', async () => {
   open('/admin/connections', { [`GET ${PATH}`]: () => [] });
 
   expect(await screen.findByText('接続がまだありません')).toBeVisible();
-  expect(screen.getByText('「接続を追加」から、検索するデータベースや、ユーザー情報を読むデータベースを登録してください。')).toBeVisible();
+  expect(screen.getByText('「接続を追加」から、検索するデータベースや、表示名のマスタを読むデータベースを登録してください。')).toBeVisible();
   await userEvent.click(screen.getByRole('link', { name: '接続を追加' }));
   expect(await screen.findByLabelText('名前')).toBeVisible();
 });

@@ -43,7 +43,7 @@ public sealed partial class ScreenValidator : IConfigValidator
         var provider = snapshot.ProviderOf(screen.ConnectionId);
         var columns = screen.Columns.Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var error in SourceErrors(screen.Source, columns, provider)
-            .Concat(ColumnErrors(screen, provider))
+            .Concat(ColumnErrors(screen, provider, snapshot))
             .Concat(RestrictionErrors(screen.Restrictions, columns, provider))
             .Concat(EditErrors(screen, columns, provider))
             .Concat(GanttErrors(screen)))
@@ -88,6 +88,15 @@ public sealed partial class ScreenValidator : IConfigValidator
             if (after.Find<ConnectionConfig>(ConfigType.Connection, screen.ConnectionId) is null)
             {
                 yield return new("connectionId", $"検索画面「{screen.Name}」の接続を選んでください。");
+            }
+
+            for (var i = 0; i < screen.Columns.Count; i++)
+            {
+                if (screen.Columns[i].Display is { Source: DisplaySource.Sql, ConnectionId: { } other }
+                    && after.Find<ConnectionConfig>(ConfigType.Connection, other) is null)
+                {
+                    yield return new($"columns[{i}].display", $"検索画面「{screen.Name}」の、表示の置き換えに使う接続を選んでください。");
+                }
             }
 
             for (var i = 0; i < screen.Restrictions.Count; i++)
@@ -138,7 +147,7 @@ public sealed partial class ScreenValidator : IConfigValidator
         }
     }
 
-    private static IEnumerable<ConfigError> ColumnErrors(ScreenConfig screen, DatabaseProvider provider)
+    private static IEnumerable<ConfigError> ColumnErrors(ScreenConfig screen, DatabaseProvider provider, ConfigSnapshot snapshot)
     {
         if (screen.Columns.Count is 0 or > MaxColumns)
         {
@@ -194,12 +203,28 @@ public sealed partial class ScreenValidator : IConfigValidator
                 yield return new($"columns[{i}].options", message);
             }
 
+            if (column.Display is { } display && DisplayError(display, screen.ConnectionId, snapshot) is { } displayError)
+            {
+                yield return new($"columns[{i}].display", displayError);
+            }
+
+            if (column.Link is { } link && LinkTemplate.Validate(link.Url, screen.Columns.Select(x => x.Name).ToHashSet(StringComparer.Ordinal)) is { } linkError)
+            {
+                yield return new($"columns[{i}].link", linkError);
+            }
+
             if (column.Validation is { } validation && ValidationError(column.Type, validation) is { } rule)
             {
                 yield return new($"columns[{i}].validation", rule);
             }
         }
     }
+
+    private static string? DisplayError(ColumnDisplay display, string screenConnectionId, ConfigSnapshot snapshot)
+        => !Enum.IsDefined(display.Source) ? "表示の置き換え方を選んでください。"
+            : display.Source != DisplaySource.Sql ? null
+            : SqlInput.Validate(
+                display.Sql ?? "", snapshot.ProviderOf(display.ConnectionId ?? screenConnectionId), UserAttributes.SqlParameters, []);
 
     private static IEnumerable<ConfigError> RestrictionErrors(
         IReadOnlyList<ScreenRestriction> restrictions, HashSet<string> columns, DatabaseProvider provider)

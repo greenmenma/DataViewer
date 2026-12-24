@@ -2,10 +2,12 @@ using DataViewer.Core.Queries;
 
 namespace DataViewer.Core.Screens;
 
+/// <param name="Comment">DB の列に付けたコメント。列に反映するとき、表示名にする。</param>
 /// <param name="IsSupported">画面に出せる型か。</param>
 /// <param name="Sortable">並べ替えに向く型か。</param>
 /// <param name="Filterable">検索条件に向く型か。</param>
-public sealed record PreviewColumn(string Name, string DbType, ColumnType Type, bool IsSupported, bool Sortable, bool Filterable);
+public sealed record PreviewColumn(string Name, string DbType, ColumnType Type, bool IsSupported, bool Sortable, bool Filterable,
+    string? Comment = null);
 
 /// <summary>管理者が検索画面の定義を試しに実行した結果。</summary>
 public sealed record ScreenPreview(
@@ -23,11 +25,12 @@ public sealed record ScreenPreview(
     private static readonly TimeSpan SlowLimit = TimeSpan.FromSeconds(5);
 
     public static ScreenPreview Create(
-        ScreenConfig config, DatabaseProvider provider, ScreenResult result, string sql, TimeSpan elapsed)
+        ScreenConfig config, DatabaseProvider provider, ScreenResult result, string sql, TimeSpan elapsed,
+        IReadOnlyDictionary<string, string>? comments = null)
     {
         var suggested = result.Columns.Where(x => x.IsKey).Select(x => x.Name).ToList();
         return new(
-            [.. result.Columns.Select(x => Describe(provider, x))],
+            [.. result.Columns.Select(x => Describe(provider, x) with { Comment = comments?.GetValueOrDefault(x.Name) })],
             [.. result.Rows.Select(row => row.Select(Shorten).ToArray())],
             suggested.Count > 0 && KeyProblem(result, suggested) is null ? suggested : [],
             [.. FindWarnings(config, provider, result, elapsed)],

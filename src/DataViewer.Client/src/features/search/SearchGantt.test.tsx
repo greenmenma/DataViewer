@@ -19,7 +19,7 @@ const column = (name: string, label: string, rest: object = {}) => ({
   aggregate: null, options: null, ...rest,
 });
 const SCREEN = {
-  id: 's1', name: '工程計画', paging: { mode: 'infinite', pageSize: 100 }, showTotals: false, hasKey: true, rights: ['view'],
+  id: 's1', name: '工程計画', paging: { mode: 'infinite', pageSize: 100 }, showTotals: false, hasKey: true, searchOnOpen: true, rights: ['view'],
   initialSort: [], edit: null, today: '2026-12-23',
   columns: [column('NO', '製番'), column('TASK', '工程'), column('S', '開始日', { type: 'date', visible: false }), column('E', '終了日', { type: 'date' })],
   gantt: { unit: 'day', bars: [{ start: 'S', end: 'E', label: 'TASK', color: 'green', colorRules: [] }], milestones: [] },

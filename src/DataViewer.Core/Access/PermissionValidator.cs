@@ -24,9 +24,9 @@ public sealed class PermissionValidator : IConfigValidator
                 continue;
             }
 
-            if (resource.Type != ResourceType.Screen && entries.Any(x => x.Right != Right.View))
+            if (resource.Type == ResourceType.Admin && entries.Any(x => x.Right != Right.View))
             {
-                yield return new("entries", "メニューと設定画面に設定できるのは、閲覧だけです。");
+                yield return new("entries", "設定画面に設定できるのは、利用するかどうかだけです。");
             }
 
             if (CheckSubjects(entries.Select(x => x.Subject), entries.Select(x => (x.Subject, x.Right)), after) is { } message)
@@ -37,7 +37,8 @@ public sealed class PermissionValidator : IConfigValidator
     }
 
     private static bool Exists(Resource resource, ConfigSnapshot after)
-        => resource.Id == Resource.All
+        // 「すべてのメニュー」は全体にまとめたため、もう使わない
+        => (resource.Id == Resource.All && resource.Type != ResourceType.Menu)
             || (resource.Type == ResourceType.Menu && after.Find<MenuConfig>(ConfigType.Menu, resource.Id) is not null)
             || (resource.Type == ResourceType.Screen && after.Find<ScreenConfig>(ConfigType.Screen, resource.Id) is not null);
 

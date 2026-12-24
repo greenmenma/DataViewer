@@ -33,6 +33,34 @@ async function save(page: Page) {
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeDisabled();
 }
 
+/** 「全体」で利用を許可する。閲覧は、フォルダーや画面ごとに許可するため、未設定に戻す。 */
+async function allowUse(page: Page, ...groups: string[]) {
+  await openSection(page, 'メニュー');
+  await selectNode(page, '全体');
+  for (const group of groups) {
+    await page.getByLabel('追加するグループ').selectOption(group);
+    await page.getByRole('button', { name: 'グループを追加' }).click();
+    await clearView(page, group);
+  }
+  await save(page);
+}
+
+/** 追加した相手の閲覧を、「許可」から「拒否」を経て「未設定」に戻す。 */
+async function clearView(page: Page, name: string) {
+  await page.getByRole('button', { name: `${name}の閲覧：許可` }).click();
+  await page.getByRole('button', { name: `${name}の閲覧：拒否` }).click();
+}
+
+/** ツリーの項目を選ぶ。 */
+async function selectNode(page: Page, name: string) {
+  await page.getByRole('list', { name: 'メニューの一覧' }).getByRole('link').filter({ has: page.getByText(name, { exact: true }) }).click();
+}
+
+/** 設定の区分（「権限」など）を開く。 */
+async function openTab(page: Page, name: string) {
+  await page.getByRole('navigation', { name: '設定の区分' }).getByRole('link', { name, exact: true }).click();
+}
+
 test('管理者がグループ、利用許可、メニュー、権限を画面だけで設定できる', async ({ browser }) => {
   const page = await openAs(browser, 'U1001');
   await page.getByRole('link', { name: /^設定/ }).click();
@@ -47,27 +75,26 @@ test('管理者がグループ、利用許可、メニュー、権限を画面�
   await expect(page.getByRole('listitem').filter({ hasText: 'U2002' })).toBeVisible();
   await save(page);
 
-  await openSection(page, '利用許可');
-  await page.getByLabel('追加するグループ').selectOption('営業部');
-  await page.getByRole('button', { name: 'グループを追加' }).click();
+  await allowUse(page, '営業部');
   await page.getByLabel('追加するユーザー ID').fill('U3001');
   await page.getByLabel('追加するユーザー ID').press('Enter');
+  await clearView(page, 'U3001');
   await save(page);
 
-  await openSection(page, 'メニュー');
-  await page.getByRole('link', { name: 'メニューを追加' }).click();
+  await page.getByRole('link', { name: '＋ フォルダー' }).click();
+  await expect(page.getByRole('heading', { name: '新しいフォルダー' })).toBeVisible();
   await page.getByLabel('名前').fill('販売');
-  await page.getByLabel('URL').fill('/sales');
+  await page.getByLabel('URL').fill('sales');
   await page.getByRole('radio', { name: 'カート' }).check({ force: true });
   await save(page);
-  await page.getByRole('link', { name: '下位に追加' }).click();
-  await expect(page.getByRole('heading', { name: '「販売」の下に追加' })).toBeVisible();
+  await page.getByRole('group', { name: '「販売」の下に追加' }).getByRole('link', { name: '＋ フォルダー' }).click();
+  await expect(page.getByRole('heading', { name: '新しいフォルダー（「販売」の下）' })).toBeVisible();
   await page.getByLabel('名前').fill('受注');
-  await page.getByLabel('URL').fill('/sales/受注');
+  await page.getByLabel('URL').fill('受注');
   await save(page);
 
-  await openSection(page, '権限の割り当て');
-  await page.getByRole('list', { name: '権限の対象' }).getByRole('link', { name: '販売' }).click();
+  await selectNode(page, '販売');
+  await openTab(page, '権限');
   await expect(page.getByRole('heading', { name: '販売の権限' })).toBeVisible();
   await page.getByLabel('追加するグループ').selectOption('営業部');
   await page.getByRole('button', { name: 'グループを追加' }).click();
@@ -106,6 +133,7 @@ test('利用許可から外すと、次の操作から利用できなくなる',
   await expect(user.getByRole('heading', { name: '表示できるメニューがありません' })).toBeVisible();
 
   const admin = await openAs(browser, 'U1001', '/admin/access');
+  await expect(admin).toHaveURL(`${APP}/admin/menus/all`);
   await admin.getByRole('button', { name: '「U3001」を外す' }).click();
   await save(admin);
 

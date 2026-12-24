@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { MenuIcon } from '../features/menu/icons';
 import { useSession } from './SessionProvider';
 
 export interface Crumb {
@@ -25,6 +26,7 @@ export function Layout({ screenName, crumbs, children }: LayoutProps) {
   return (
     <div className="app">
       <header className="app-header">
+        {session.iconId && <MenuIcon id={session.iconId} />}
         <h1>
           {session.systemName} - {screenName}
         </h1>

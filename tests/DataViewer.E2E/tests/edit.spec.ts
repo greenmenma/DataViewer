@@ -51,6 +51,34 @@ async function addGroup(page: Page, name: string, userIds: string[]) {
   await saveSettings(page);
 }
 
+/** 「全体」で利用を許可する。閲覧は、フォルダーや画面ごとに許可するため、未設定に戻す。 */
+async function allowUse(page: Page, ...groups: string[]) {
+  await openSection(page, 'メニュー');
+  await selectNode(page, '全体');
+  for (const group of groups) {
+    await page.getByLabel('追加するグループ').selectOption(group);
+    await page.getByRole('button', { name: 'グループを追加' }).click();
+    await clearView(page, group);
+  }
+  await saveSettings(page);
+}
+
+/** 追加した相手の閲覧を、「許可」から「拒否」を経て「未設定」に戻す。 */
+async function clearView(page: Page, name: string) {
+  await page.getByRole('button', { name: `${name}の閲覧：許可` }).click();
+  await page.getByRole('button', { name: `${name}の閲覧：拒否` }).click();
+}
+
+/** ツリーの項目を選ぶ。 */
+async function selectNode(page: Page, name: string) {
+  await page.getByRole('list', { name: 'メニューの一覧' }).getByRole('link').filter({ has: page.getByText(name, { exact: true }) }).click();
+}
+
+/** 設定の区分（「権限」など）を開く。 */
+async function openTab(page: Page, name: string) {
+  await page.getByRole('navigation', { name: '設定の区分' }).getByRole('link', { name, exact: true }).click();
+}
+
 const grid = (page: Page) => page.getByRole('grid', { name: '受注の編集の検索結果' });
 /** 0 から数えた行の、0 から数えた列のセル。列は 受注番号・得意先・金額・担当・備考 の順。 */
 const cell = (page: Page, row: number, column: number) =>
@@ -98,8 +126,8 @@ test('管理者が編集を許可し、利用者がセルを変えて保存す�
   await admin.getByLabel('更新用のパスワード').fill(WRITER.password);
   await saveSettings(admin);
 
-  await openSection(admin, '検索画面');
-  await admin.getByRole('link', { name: '検索画面を追加' }).click();
+  await openSection(admin, 'メニュー');
+  await admin.getByRole('link', { name: '＋ 検索画面' }).click();
   await admin.getByLabel('名前', { exact: true }).fill('受注の編集');
   await admin.getByLabel('URL', { exact: true }).fill(SCREEN_URL);
   await admin.getByLabel('接続', { exact: true }).selectOption('販売DB');
@@ -114,6 +142,7 @@ test('管理者が編集を許可し、利用者がセルを変えて保存す�
     await admin.getByLabel(`${name}の表示名`).fill(label);
   }
   await admin.getByRole('tab', { name: '一覧とガント', exact: true }).click();
+  await admin.getByRole('checkbox', { name: '開いたときに検索する' }).check();
   await admin.getByRole('tab', { name: '編集', exact: true }).click();
   await admin.getByRole('checkbox', { name: '一覧での編集を許可する' }).check();
   await admin.getByRole('checkbox', { name: '行の追加を許可する' }).check();
@@ -126,12 +155,9 @@ test('管理者が編集を許可し、利用者がセルを変えて保存す�
 
   await addGroup(admin, '営業部', ['U2001', 'U2002', 'U4001']);
   await addGroup(admin, '派遣社員', ['U4001']);
-  await openSection(admin, '利用許可');
-  await admin.getByLabel('追加するグループ').selectOption('営業部');
-  await admin.getByRole('button', { name: 'グループを追加' }).click();
-  await saveSettings(admin);
-  await openSection(admin, '権限の割り当て');
-  await admin.getByRole('list', { name: '権限の対象' }).locator('a[href*="/Screen:"]').getByText('受注の編集', { exact: true }).click();
+  await allowUse(admin, '営業部');
+  await selectNode(admin, '受注の編集');
+  await openTab(admin, '権限');
   await expect(admin.getByRole('heading', { name: '受注の編集の権限' })).toBeVisible();
   await admin.getByLabel('追加するグループ').selectOption('営業部');
   await admin.getByRole('button', { name: 'グループを追加' }).click();
@@ -233,8 +259,8 @@ test('行を追加・削除して保存すると、件数と一覧に反映さ�
 });
 
 test('派遣社員は、編集させない列と範囲の外の行を変えられない', async ({ browser }) => {
-  const admin = await openAs(browser, 'U1001', '/admin/screens');
-  await admin.getByRole('list', { name: '検索画面の一覧' }).getByRole('link', { name: /^受注の編集/ }).click();
+  const admin = await openAs(browser, 'U1001', '/admin/menus');
+  await selectNode(admin, '受注の編集');
   await admin.getByRole('tab', { name: '列と行の制限' }).click();
   await admin.getByLabel('制限を加えるグループ').selectOption('派遣社員');
   await admin.getByRole('button', { name: '制限を追加' }).click();

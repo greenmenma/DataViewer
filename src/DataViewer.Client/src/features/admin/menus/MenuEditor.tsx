@@ -1,33 +1,37 @@
-import { useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { apiSend } from '../../../api/client';
 import { Field } from '../../../ui/Field';
 import { contrastRatio } from '../../menu/contrast';
 import { MenuSample } from '../../menu/MenuButton';
 import type { ScreenItem } from '../screens/screenTypes';
 import { useAdminQuery } from '../shared/api';
+import { PathInput } from '../shared/PathInput';
 import { SettingsForm } from '../shared/SettingsForm';
-import { useRemove } from '../shared/useRemove';
 import { useVersionedForm } from '../shared/useVersionedForm';
 import { IconPicker } from './IconPicker';
-import { MENUS, type MenuConfig, type MenuItem } from './hierarchy';
+import type { MenuConfig, MenuItem } from './hierarchy';
+import { nodePath } from './nodes';
 
 const MIN_CONTRAST = 4.5;
 
-/** 開くものを変えたときの、最初の値。 */
-const NEW_TARGETS: Record<MenuConfig['linkType'], string> = { page: '/', screen: '', url: 'https://' };
+const NEW_TITLES: Record<MenuConfig['linkType'], string> = {
+  page: '新しいフォルダー',
+  screen: '既存の検索画面を開くボタン',
+  url: '新しい外部の URL',
+};
 
 interface MenuEditorProps {
   item: MenuItem;
+  /** 親の URL。最上位なら空。 */
+  parentPath: string;
+  /** 新しく作るときの、親の名前。 */
   parentName?: string;
-  /** 下にあるメニューの数。 */
-  descendantCount: number;
-  onDirtyChange: (isDirty: boolean) => void;
+  hasChildren?: boolean;
 }
 
-export function MenuEditor({ item, parentName, descendantCount, onDirtyChange }: MenuEditorProps) {
+/** フォルダー、外部の URL、検索画面を開くボタンの設定。 */
+export function MenuEditor({ item, parentPath, parentName, hasChildren = false }: MenuEditorProps) {
   const navigate = useNavigate();
-  const remove = useRemove();
   const form = useVersionedForm<MenuConfig>({
     source: item,
     isNew: !item.id,
@@ -37,54 +41,17 @@ export function MenuEditor({ item, parentName, descendantCount, onDirtyChange }:
         : apiSend<MenuItem>('POST', 'api/admin/menus', { value }),
     onSaved: ({ id }) => {
       if (!item.id) {
-        void navigate(`${MENUS}/${id}`);
+        void navigate(nodePath(id!));
       }
     },
   });
-  const { value, change, isDirty } = form;
+  const { value, change } = form;
   const { data: screens = [] } = useAdminQuery<ScreenItem[]>('screens');
-
-  useEffect(() => {
-    onDirtyChange(isDirty);
-    return () => onDirtyChange(false);
-  }, [isDirty, onDirtyChange]);
 
   return (
     <SettingsForm
       form={form}
-      title={item.id ? item.value.name : parentName ? `「${parentName}」の下に追加` : '新しいメニュー'}
-      actions={
-        item.id && (
-          <>
-            {item.value.linkType === 'page' && (
-              <Link to={`${MENUS}/new?parent=${item.id}`} className="btn">
-                下位に追加
-              </Link>
-            )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() =>
-                void remove({
-                  path: `api/admin/menus/${item.id}?version=${item.version}`,
-                  name: item.value.name,
-                  note:
-                    descendantCount > 0 ? (
-                      <p>
-                        下位のメニュー {descendantCount} 個も一緒に消えます。それぞれの権限の設定も消えます。
-                      </p>
-                    ) : (
-                      <p>このメニューの権限の設定も一緒に消えます。</p>
-                    ),
-                  onRemoved: () => void navigate(MENUS),
-                })
-              }
-            >
-              削除
-            </button>
-          </>
-        )
-      }
+      title={item.id ? item.value.name : `${NEW_TITLES[value.linkType]}${parentName ? `（「${parentName}」の下）` : ''}`}
     >
       <figure className="menu-sample" aria-label="見本">
         <MenuSample {...value} name={value.name || '名前'} />
@@ -103,25 +70,18 @@ export function MenuEditor({ item, parentName, descendantCount, onDirtyChange }:
           onChange={(e) => change({ description: e.target.value })}
         />
       </Field>
-      <Field name="linkType" label="開くもの">
-        <select
-          className="input"
-          value={value.linkType}
-          onChange={(e) => {
-            const linkType = e.target.value as MenuConfig['linkType'];
-            // 種類が違うと URL の形も違うため、元に戻したときだけ前の URL を使う
-            const target = linkType === item.value.linkType ? item.value.target : NEW_TARGETS[linkType];
-            change({ linkType, target });
-          }}
-        >
-          <option value="page">下位メニューのページ</option>
-          <option value="screen">検索画面</option>
-          <option value="url">外部の URL（別のタブで開く）</option>
-        </select>
-      </Field>
-      {value.linkType === 'screen' ? (
-        <Field name="target" label="検索画面" required hint={screens.length === 0 ? '先に「検索画面」の設定で画面を追加してください。' : undefined}>
-          <select className="input" value={value.target} onChange={(e) => change({ target: e.target.value })}>
+      {value.linkType === 'screen' && !item.id && (
+        <Field name="target" label="検索画面" required hint={screens.length === 0 ? '検索画面がまだありません。先に「＋ 検索画面」で追加してください。' : undefined}>
+          <select
+            className="input"
+            value={value.target}
+            onChange={(e) => {
+              const target = e.target.value;
+              // 名前を入れていなければ、検索画面の名前を使う
+              const nameOf = (id: string) => screens.find((x) => x.id === id)?.value.name ?? '';
+              change({ target, ...((!value.name || value.name === nameOf(value.target)) && { name: nameOf(target) }) });
+            }}
+          >
             <option value="">選んでください</option>
             {screens.map((x) => (
               <option key={x.id} value={x.id}>
@@ -130,13 +90,19 @@ export function MenuEditor({ item, parentName, descendantCount, onDirtyChange }:
             ))}
           </select>
         </Field>
-      ) : (
+      )}
+      {value.linkType === 'page' && (
         <Field
           name="target"
           label="URL"
           required
-          hint={value.linkType === 'page' ? '「/sales/orders」のように入力します。日本語も使えます。' : undefined}
+          hint={`${parentPath ? '親の部分は、親のフォルダーで変えます。' : ''}日本語も使えます。${hasChildren ? '変えると、下にあるフォルダーと検索画面の URL も一緒に変わります。' : ''}`}
         >
+          <PathInput value={value.target} parentPath={parentPath} onChange={(target) => change({ target })} />
+        </Field>
+      )}
+      {value.linkType === 'url' && (
+        <Field name="target" label="URL" required hint="別のタブで開きます。">
           <input
             className="input input-long"
             autoComplete="off"

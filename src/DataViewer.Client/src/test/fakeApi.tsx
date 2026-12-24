@@ -12,6 +12,8 @@ export const session: Session = {
   isAdministrator: true,
   csrfToken: 'token-1',
   printLimit: 5000,
+  iconId: '',
+  baseColor: '#2f7d5b',
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

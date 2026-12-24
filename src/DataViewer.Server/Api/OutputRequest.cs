@@ -68,12 +68,18 @@ internal static partial class OutputRequest
 
     /// <summary>出力する列。選択肢は表示名に変えるため先に取る（DB から取れなければ、その列は値のまま出す）。</summary>
     public static async Task<IReadOnlyList<ExportColumn>> ExportColumnsAsync(
-        OpenedScreen screen, IReadOnlyList<string> names, IExternalDatabase database, ILogger logger, CancellationToken ct)
+        OpenedScreen screen, IReadOnlyList<string> names, IExternalDatabase database, ColumnDisplays displays, ILogger logger, CancellationToken ct)
     {
         var columns = new List<ExportColumn>();
         foreach (var name in names)
         {
             var definition = screen.View.FindColumn(name)!;
+            if (await displays.FindAsync(screen.View, definition, ct) is { } display)
+            {
+                columns.Add(new ExportColumn(definition.Name, definition.Label, definition.Type, definition.Format, display, definition.Width));
+                continue;
+            }
+
             IReadOnlyList<OptionItem>? items = definition.Options switch
             {
                 null => null,
@@ -107,21 +113,4 @@ internal static partial class OutputRequest
 
     [LoggerMessage(LogLevel.Warning, "出力の選択肢を取得できないため、値のまま出します。画面「{Screen}」：{Reason}")]
     private static partial void LogOptionsFailed(ILogger logger, string screen, string reason);
-
-    /// <summary>選択肢の値と一覧の値を比べる。数値は「1」と「1.00」を同じとみなす。</summary>
-    private sealed class OptionComparer : IEqualityComparer<string>
-    {
-        private static readonly OptionComparer Number = new();
-
-        public static IEqualityComparer<string> For(ColumnType type) => type == ColumnType.Number ? Number : StringComparer.Ordinal;
-
-        public bool Equals(string? x, string? y) => string.Equals(Key(x), Key(y), StringComparison.Ordinal);
-
-        public int GetHashCode(string obj) => Key(obj)?.GetHashCode(StringComparison.Ordinal) ?? 0;
-
-        private static string? Key(string? value)
-            => decimal.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number)
-                ? number.ToString("G29", System.Globalization.CultureInfo.InvariantCulture)
-                : value;
-    }
 }

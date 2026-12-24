@@ -38,7 +38,8 @@ const plan = {
 afterEach(closeApp);
 
 const open = (value: object = orders, routes = {}) =>
-  openApp('/admin/screens/s1', {
+  openApp('/admin/menus/screen:s1', {
+    'GET /api/admin/menus': () => [],
     [`GET ${PATH}`]: () => [{ id: 's1', version: 3, value }],
     [`PUT ${PATH}/s1`]: (body: object) => ({ id: 's1', ...body, version: 4 }),
     [`POST ${PATH}/update-plan`]: () => ({ plan, sql: ['UPDATE "ORDERS" SET "CUSTOMER" = :v0 WHERE "ORDER_NO" = :k0'] }),

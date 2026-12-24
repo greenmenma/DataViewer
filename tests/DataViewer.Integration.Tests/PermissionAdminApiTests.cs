@@ -302,7 +302,7 @@ public sealed class PermissionAdminApiTests : IDisposable
     {
         await StartAsync("U1",
             new SaveConfig(ConfigType.Menu, "m", new Core.Menus.MenuConfig(null, 0, "販売", "", "#2F7D5B", "#FFFFFF", "builtin:folder", Core.Menus.MenuLinkType.Page, "/sales"), 0),
-            new SaveConfig(ConfigType.Permissions, "Menu:*", new PermissionsConfig([new(Managers, Right.View, Effect.Allow)]), 0));
+            new SaveConfig(ConfigType.Permissions, "Screen:*", new PermissionsConfig([new(Managers, Right.View, Effect.Allow)]), 0));
 
         var me = await (await PostAsync("/permissions/evaluate", new { userId = "u1" })).ReadJsonAsync();
         var other = await (await PostAsync("/permissions/evaluate", new { userId = "U2" })).ReadJsonAsync();
@@ -321,14 +321,60 @@ public sealed class PermissionAdminApiTests : IDisposable
     {
         await StartAsync("U1",
             new SaveConfig(ConfigType.Menu, "m", new Core.Menus.MenuConfig(null, 0, "販売", "", "#2F7D5B", "#FFFFFF", "builtin:folder", Core.Menus.MenuLinkType.Page, "/sales"), 0),
-            new SaveConfig(ConfigType.Permissions, "Menu:*", new PermissionsConfig([new(Managers, Right.View, Effect.Allow)]), 0));
+            new SaveConfig(ConfigType.Permissions, "Screen:*", new PermissionsConfig([new(Managers, Right.View, Effect.Allow)]), 0));
 
         var json = await _client.GetJsonAsync($"{Admin}/permissions/Menu:m");
 
         Assert.Equal(0, json.GetProperty("version").GetInt32());
         var inherited = Assert.Single(json.GetProperty("inherited").EnumerateArray());
-        Assert.Equal("「すべてのメニュー」", inherited.GetProperty("label").GetString());
+        Assert.Equal("「全体」", inherited.GetProperty("label").GetString());
         Assert.Equal("managers", inherited.GetProperty("entries")[0].GetProperty("subject").GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task 全体の利用と権限と設定画面を_まとめて読み書きできる()
+    {
+        await StartAsync();
+        var before = await _client.GetJsonAsync($"{Admin}/permissions/overall");
+        Assert.Equal("managers", before.GetProperty("value").GetProperty("rules")[0].GetProperty("subject").GetProperty("id").GetString());
+        var version = before.GetProperty("version").GetInt32();
+        var versions = before.GetProperty("value").GetProperty("versions");
+        static object Entry(string type, string id) => new { subject = new { type, id }, right = "view", effect = "allow" };
+        object Value(bool isAdmin = true) => new
+        {
+            rules = new[] { Rule("group", "managers"), Rule("user", @"EXAMPLE\u7") },
+            entries = new[] { Entry("user", "u7") },
+            admins = isAdmin ? new[] { Entry("group", "managers") } : [],
+            versions,
+        };
+
+        await AssertProblemAsync(HttpStatusCode.Conflict, "self_lockout", await PutAsync("/permissions/overall", Value(isAdmin: false), version));
+
+        var saved = await (await PutAsync("/permissions/overall", Value(), version)).ReadJsonAsync();
+
+        Assert.True(saved.GetProperty("version").GetInt32() > version);
+        Assert.Equal("U7", saved.GetProperty("value").GetProperty("rules")[1].GetProperty("subject").GetProperty("id").GetString());
+        var u7 = await (await PostAsync("/permissions/evaluate", new { userId = "u7" })).ReadJsonAsync();
+        Assert.True(u7.GetProperty("system").GetProperty("isAllowed").GetBoolean());
+        Assert.False(u7.GetProperty("administrator").GetProperty("isAllowed").GetBoolean());
+        // 前に読んだ版のままでは、上書きしない
+        await AssertProblemAsync(HttpStatusCode.Conflict, "settings_conflict", await PutAsync("/permissions/overall", Value(), version));
+    }
+
+    [Fact]
+    public async Task 引き継がない設定を保存でき_権限の確認は実際に見えるものと一致する()
+    {
+        await StartAsync("U1",
+            new SaveConfig(ConfigType.Menu, "m", new Core.Menus.MenuConfig(null, 0, "販売", "", "#2F7D5B", "#FFFFFF", "builtin:folder", Core.Menus.MenuLinkType.Page, "/sales"), 0),
+            new SaveConfig(ConfigType.Permissions, "Screen:*", new PermissionsConfig([new(Managers, Right.View, Effect.Allow)], true), 0));
+        Assert.Single((await _client.GetJsonAsync("/api/menus/root")).GetProperty("items").EnumerateArray());
+
+        Assert.Equal(HttpStatusCode.OK, (await PutAsync("/permissions/Menu:m", new { entries = Array.Empty<object>(), inherits = false }, 0)).StatusCode);
+
+        Assert.False((await _client.GetJsonAsync($"{Admin}/permissions/Menu:m")).GetProperty("value").GetProperty("inherits").GetBoolean());
+        Assert.Empty((await _client.GetJsonAsync("/api/menus/root")).GetProperty("items").EnumerateArray());
+        var me = await (await PostAsync("/permissions/evaluate", new { userId = "u1" })).ReadJsonAsync();
+        Assert.False(me.GetProperty("menus")[0].GetProperty("view").GetProperty("isAllowed").GetBoolean());
     }
 
     private async Task<JsonElement> LatestHistoryAsync(string type)
@@ -540,5 +586,21 @@ public sealed class PermissionAdminApiTests : IDisposable
 
             await AssertProblemAsync(HttpStatusCode.Forbidden, "admin_required", response);
         }
+    }
+
+    [Fact]
+    public async Task 引き継ぎのなかった版の権限は_引き継ぐものとして戻す()
+    {
+        await StartAsync();
+        PermissionsConfig View(Effect effect, bool? inherits) => new([new(Managers, Right.View, effect)], inherits);
+        await SaveAsync(new SaveConfig(ConfigType.Permissions, "Screen:*", View(Effect.Allow, null), 0));
+        await SaveAsync(new SaveConfig(ConfigType.Permissions, "Screen:*", View(Effect.Deny, true), 1));
+        var items = (await _client.GetJsonAsync($"{Admin}/history?type=permissions")).GetProperty("items");
+
+        var response = await PostAsync($"/history/{items[1].GetProperty("id").GetString()}/restore", new { version = 2 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stored = (await Store.GetSnapshotAsync(Ct)).Find<PermissionsConfig>(ConfigType.Permissions, "Screen:*")!.Value;
+        Assert.Equal((Effect.Allow, true), (Assert.Single(stored.Entries).Effect, stored.Inherits));
     }
 }

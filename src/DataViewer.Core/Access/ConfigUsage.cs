@@ -12,7 +12,7 @@ public static class ConfigUsage
         List<string> users =
         [
             .. Groups(snapshot, x => x is SqlPerUserRule a && a.ConnectionId == id || x is SqlListRule b && b.ConnectionId == id),
-            .. Screens(snapshot).Where(x => x.ConnectionId == id).Select(x => $"検索画面「{x.Name}」"),
+            .. Screens(snapshot).Where(x => x.ConnectionId == id || x.Columns.Any(c => c.Display?.ConnectionId == id)).Select(x => $"検索画面「{x.Name}」"),
         ];
         var source = snapshot.Find<UserSourceConfig>(ConfigType.UserSource, UserSourceConfig.Id)?.Value;
         return source?.Items.Any(x => x.ConnectionId == id) == true ? [.. users, "ユーザー情報"] : users;
@@ -45,7 +45,7 @@ public static class ConfigUsage
     {
         { Type: ResourceType.Menu, Id: Resource.All } => "「すべてのメニュー」",
         { Type: ResourceType.Menu } => $"メニュー「{snapshot.Find<MenuConfig>(ConfigType.Menu, resource.Id)?.Value.Name ?? resource.Id}」",
-        { Type: ResourceType.Screen, Id: Resource.All } => "「すべての検索画面」",
+        { Type: ResourceType.Screen, Id: Resource.All } => "「全体」",
         { Type: ResourceType.Admin } => "「設定画面の利用」",
         _ => $"検索画面「{snapshot.Find<ScreenConfig>(ConfigType.Screen, resource?.Id ?? "")?.Value.Name ?? resource?.Id}」",
     };

@@ -35,6 +35,22 @@ public sealed class MenuTree
     public IEnumerable<MenuNode> Subtree(MenuNode node)
         => Children(node.Id).SelectMany(Subtree).Prepend(node);
 
+    /// <summary>
+    /// 検索画面ごとの、置いてある場所。何か所からもつないでいるときは、並び順で最初のものにする。
+    /// URL の親と、権限を引き継ぐフォルダーは、この場所で決まる。
+    /// </summary>
+    public Dictionary<string, MenuNode> Places()
+    {
+        var places = new Dictionary<string, MenuNode>();
+        // 親をたどれないメニューがあっても止まらないよう、最上位から順に見る
+        foreach (var node in Children(null).SelectMany(Subtree).Where(x => x.Value.LinkType == MenuLinkType.Screen))
+        {
+            places.TryAdd(node.Value.Target, node);
+        }
+
+        return places;
+    }
+
     /// <summary>最上位から自身までの道筋。</summary>
     public IReadOnlyList<MenuNode> PathTo(MenuNode node)
     {

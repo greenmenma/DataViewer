@@ -23,17 +23,18 @@ var authentication = AuthenticationStartup.Add(
 builder.Services.AddSingleton(BootstrapAdministrators.Create);
 if (OperatingSystem.IsWindows() && authentication.Mode == AuthenticationMode.Windows)
 {
-    builder.Services.AddSingleton<IDirectoryDisplayNames>(x => new CachedDirectoryDisplayNames(
+    builder.Services.AddSingleton<IDirectoryUsers>(x => new CachedDirectoryUsers(
         OperatingSystem.IsWindows()
-            ? new ActiveDirectoryDisplayNames(x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<ActiveDirectoryDisplayNames>>())
-            : new NoDirectoryDisplayNames(),
-        x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<CachedDirectoryDisplayNames>>()));
+            ? new ActiveDirectoryUsers(x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<ActiveDirectoryUsers>>())
+            : new NoDirectoryUsers(),
+        x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<CachedDirectoryUsers>>()));
 }
 else
 {
-    builder.Services.AddSingleton<IDirectoryDisplayNames, NoDirectoryDisplayNames>();
+    builder.Services.AddSingleton<IDirectoryUsers, NoDirectoryUsers>();
 }
 
+builder.Services.AddSingleton<ColumnDisplays>();
 builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
 builder.Services.AddSingleton<AccessLogger>();
 builder.Services.AddSingleton<IConfigValidator, GroupValidator>();

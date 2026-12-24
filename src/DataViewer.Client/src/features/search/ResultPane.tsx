@@ -43,6 +43,8 @@ interface Props {
   onLayoutReset: () => void;
   optionLabels: OptionLabels;
   search: ReturnType<typeof useSearch>;
+  /** まだ一度も検索していない。 */
+  isIdle: boolean;
   /** 検索し直したかを見分ける番号。 */
   run: number;
   page: number;
@@ -53,7 +55,7 @@ interface Props {
 }
 
 export function ResultPane(props: Props) {
-  const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, run, page, onPageChange, session, filter } = props;
+  const { screen, layout, onLayoutChange, onLayoutReset, optionLabels, search, isIdle, run, page, onPageChange, session, filter } = props;
   const { source, count, totals, ganttRange, rowIdOf, rowKeyOf } = search;
   const { edit } = screen;
   const { isEditing, isSaving, buffer, target, setSelectedId, rowsShifted } = session;
@@ -116,7 +118,7 @@ export function ResultPane(props: Props) {
     <section className="search-result" aria-label="検索結果">
       <div className="search-bar">
         <p className="search-count" role="status">
-          {total !== undefined ? (
+          {isIdle ? null : total !== undefined ? (
             <span>{total.toLocaleString()} 件</span>
           ) : (
             <small>{count.error ? '件数を計算できませんでした' : '件数を計算中'}</small>
@@ -166,17 +168,22 @@ export function ResultPane(props: Props) {
             )}
           </div>
         )}
-        {edit && !isEditing && (
+        {edit && !isEditing && !isIdle && (
           <button type="button" className="btn" onClick={session.start}>
             編集開始
           </button>
         )}
-        <OutputMenu screen={screen} layout={layout} filter={filter} total={total} hasUnsaved={session.size > 0} optionLabels={optionLabels} />
+        {!isIdle && <OutputMenu screen={screen} layout={layout} filter={filter} total={total} hasUnsaved={session.size > 0} optionLabels={optionLabels} />}
         <ColumnsMenu screen={screen} layout={layout} onChange={onLayoutChange} onReset={onLayoutReset} />
       </div>
       {isEditing && edit && <EditBar session={session} edit={edit} hasTotals={!!totals} />}
       {session.conflicts && <ConflictDialog screen={screen} session={session} rows={session.conflicts} />}
       <div ref={setArea} className="search-grid">
+        {isIdle && (
+          <div className="search-placeholder">
+            <p>条件を入れて「検索」を押してください。条件を入れずに押すと、すべての行を表示します。</p>
+          </div>
+        )}
         {source && (
           <>
             <div className={`search-list${screen.gantt && gantt?.visible ? ' search-list-with-gantt' : ''}`}>

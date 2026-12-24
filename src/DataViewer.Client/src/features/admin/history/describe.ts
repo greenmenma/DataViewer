@@ -22,7 +22,7 @@ const NAMES: Record<string, string> = {
   read: '参照用',
   write: '更新用',
   userName: 'ユーザー名',
-  parentId: '親のメニュー',
+  parentId: '親のフォルダー',
   sortOrder: '並び順',
   backColor: '背景色',
   foreColor: '文字色',
@@ -80,6 +80,13 @@ const NAMES: Record<string, string> = {
   readOnlyColumns: '編集させない列',
   rowFilterSql: '見られる行の条件',
   schemaVersion: '設定の形式',
+  inherits: '引き継ぐ',
+  baseColor: 'ベースの色',
+  searchOnOpen: '開いたときに検索',
+  display: '表示の置き換え',
+  link: 'リンク',
+  url: 'URL',
+  newTab: '別のタブで開く',
 };
 
 const YES_NO = { true: 'はい', false: 'いいえ' };
@@ -96,6 +103,10 @@ const WORDS: Record<string, Record<string, string>> = {
   filterable: YES_NO,
   sortable: YES_NO,
   showTotals: YES_NO,
+  inherits: YES_NO,
+  searchOnOpen: YES_NO,
+  newTab: YES_NO,
+  source: { sql: 'マスタの名前', directoryName: 'Active Directory の表示名', directoryDepartment: 'Active Directory の所属名' },
   type: { user: 'ユーザー', group: 'グループ', ...TYPE_NAMES },
   aggregate: AGGREGATE_NAMES,
   direction: { asc: '昇順', desc: '降順' },
@@ -106,7 +117,7 @@ const WORDS: Record<string, Record<string, string>> = {
   column: KNOWN_ATTRIBUTES,
   mapping: KNOWN_ATTRIBUTES,
   provider: { sqlServer: 'SQL Server', oracle: 'Oracle', postgreSql: 'PostgreSQL' },
-  linkType: { page: '下位メニューのページ', screen: '検索画面', url: '外部の URL' },
+  linkType: { page: 'フォルダー', screen: '検索画面', url: '外部の URL' },
 };
 
 /** 条件の入れ子を区別するためだけの種類。見せても役に立たない。 */

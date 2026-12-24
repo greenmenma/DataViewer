@@ -232,7 +232,7 @@ public sealed class ImportPlannerTests
         var saved = JsonSerializer.Deserialize<ScreenConfig>(
             Assert.IsType<SaveConfig>(Assert.Single(plan.Changes, x => x.Id == "s1")).ToDocument(1).Json, ConfigJson.Options)!;
         Assert.Null(saved.Edit.Plan);
-        Assert.Contains(plan.Notes, x => x.Message == "検索画面「受注」：編集を使うには、接続のパスワードを入力した後、「検索画面」で保存し直してください。");
+        Assert.Contains(plan.Notes, x => x.Message == "検索画面「受注」：編集を使うには、接続のパスワードを入力した後、「メニュー」でその検索画面を開いて保存し直してください。");
     }
 
     [Fact]
@@ -256,5 +256,22 @@ public sealed class ImportPlannerTests
         var note = Assert.Single(plan.Notes);
         Assert.Equal(ImportNoteLevel.Review, note.Level);
         Assert.Equal(@"本人を指定したユーザー ID を、この環境の変換規則に合わせて変えました（CORP\suzuki → SUZUKI ほか 1 件）。ログイン後のユーザー ID と合っているか、「権限の確認」で確かめてください。", note.Message);
+    }
+
+    [Fact]
+    public void 引き継ぎのなかった版のファイルは_権限を移してから取り込む()
+    {
+        var allow = new PermissionsConfig([new(new(SubjectType.User, "U1"), Right.View, Effect.Allow)]);
+        var file = Snapshot(
+            (ConfigType.Menu, "m1", Menu("売上"), 1),
+            (ConfigType.Permissions, "Menu:*", allow, 1));
+
+        var plan = ImportPlanner.Plan(SourceOf(file), Snapshot(), []);
+
+        // 「すべてのメニュー」はなくなり、最上位のメニューに書き写される
+        var change = Assert.IsType<SaveConfig>(Assert.Single(plan.Changes, x => x.Type == ConfigType.Permissions));
+        Assert.Equal("Menu:m1", change.Id);
+        var value = JsonSerializer.Deserialize<PermissionsConfig>(change.ToDocument(1).Json, ConfigJson.Options)!;
+        Assert.Equal((false, Effect.Allow), (value.Inherits, Assert.Single(value.Entries).Effect));
     }
 }

@@ -14,7 +14,7 @@ interface SettingsFormProps<T> {
 export function SettingsForm<T>({ form, title, actions, children }: SettingsFormProps<T>) {
   const ref = useRef<HTMLFormElement>(null);
   const [orphans, setOrphans] = useState<string[]>([]);
-  const { errors, isSaving, isDirty, isNew, clearError } = form;
+  const { errors, isSaving, isDirty, isNew, clearError, submitCount } = form;
 
   // 誤りが変わらない限り、欄を描き直さない
   const context = useMemo(() => ({ errors, clear: clearError }), [errors, clearError]);
@@ -26,7 +26,6 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
   }, [errors]);
 
   // 送信した後、最初の誤りへ移動する。入力中に誤りが減ったときは動かさない
-  const [submitCount, setSubmitCount] = useState(0);
   const focused = useRef<Element>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -58,7 +57,7 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
       onSubmit={(e) => {
         e.preventDefault();
         focused.current = document.activeElement;
-        void form.submit().then(() => setSubmitCount((x) => x + 1));
+        void form.submit();
       }}
     >
       <header className="settings-head">

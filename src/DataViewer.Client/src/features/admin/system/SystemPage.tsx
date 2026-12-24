@@ -1,6 +1,9 @@
+import type { CSSProperties } from "react";
 import { apiSend } from "../../../api/client";
+import { DEFAULT_BASE_COLOR, readableBase } from "../../../app/theme";
 import { Check, Field } from "../../../ui/Field";
 import { Loaded } from "../../../ui/Loaded";
+import { IconPicker } from "../menus/IconPicker";
 import { useAdminQuery } from "../shared/api";
 import { SettingsForm } from "../shared/SettingsForm";
 import { useVersionedForm, type Versioned } from "../shared/useVersionedForm";
@@ -8,6 +11,9 @@ import type { FieldErrors } from "../../../ui/Field";
 
 interface SystemSettings {
   systemName: string;
+  /** ウインドウとヘッダに出すアイコン。選んでいなければ空。 */
+  iconId: string;
+  baseColor: string;
   showConfidential: boolean;
   confidentialText: string;
   timeZone: string;
@@ -83,6 +89,14 @@ function Editor({ source }: { source: Versioned<SystemSettings> }) {
           value={value.systemName}
           onChange={(e) => change({ systemName: e.target.value })}
         />
+      </Field>
+      <IconPicker value={value.iconId} onChange={(iconId) => change({ iconId })} onError={form.fail} noneLabel="選ばない" />
+      <Field
+        name="baseColor"
+        label="ベースの色"
+        hint="ヘッダ、ボタン、見出しなどの色になります。明るい色は、白い文字が読める濃さにして使います。保存すると反映されます。"
+      >
+        <ColorInput value={value.baseColor} onChange={(baseColor) => change({ baseColor })} />
       </Field>
       <div className="field">
         <div className="field-label">機密表示</div>
@@ -189,5 +203,22 @@ function Editor({ source }: { source: Versioned<SystemSettings> }) {
         />
       </Field>
     </SettingsForm>
+  );
+}
+
+/** 色の入力欄と、実際に使う色の見本。 */
+function ColorInput({ value, onChange, ...rest }: { value: string; onChange: (color: string) => void }) {
+  return (
+    <div className="field-inline color-field" style={{ "--base": readableBase(value) } as CSSProperties}>
+      <input className="input input-color" type="color" value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
+      <span className="color-sample" aria-hidden="true">
+        <b>見出し</b>
+        <i>ボタン</i>
+        <span>選んだ行</span>
+      </span>
+      <button type="button" className="btn" disabled={value.toLowerCase() === DEFAULT_BASE_COLOR} onClick={() => onChange(DEFAULT_BASE_COLOR)}>
+        元の色に戻す
+      </button>
+    </div>
   );
 }

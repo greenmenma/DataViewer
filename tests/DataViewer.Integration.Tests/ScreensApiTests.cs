@@ -115,6 +115,38 @@ public sealed class ScreensApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 値を見せる文字に置き換える対応を_返した行の分だけ付ける()
+    {
+        await SetUpAsync(_app);
+        var config = Config();
+        await SaveAsync(_app, new SaveConfig(ConfigType.Screen, "s1", config with
+        {
+            Columns =
+            [
+                config.Columns[0] with { Display = new(DisplaySource.Sql, null, "SELECT ID, NAME FROM CUSTOMERS") },
+                config.Columns[1] with { Link = new("https://example.co.jp/{ID}") },
+                config.Columns[2] with { Link = new("https://example.co.jp/{AREA}") },
+            ],
+            Restrictions = [new("g", ["AREA"])],
+        }, 1), new SaveConfig(ConfigType.Group, "g", new GroupConfig("制限", "", [new UserListRule(["U1"])]), 0));
+        _options.OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], ["1", "東京商店"], ["2", "大阪商店"], ["9", "ほかの客"]));
+        var client = _app.CreateClient();
+
+        var screen = await client.GetJsonAsync(Url);
+        Assert.False(screen.GetProperty("searchOnOpen").GetBoolean());
+        Assert.Equal("https://example.co.jp/{ID}", screen.GetProperty("columns")[1].GetProperty("link").GetProperty("url").GetString());
+        Assert.DoesNotContain("CUSTOMERS", screen.GetRawText());
+
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["ID:int", "NAME:nvarchar"], ["1", "あ"], ["2", "い"], ["3", "う"]));
+        var rows = await (await PostAsync(client, "rows", Rows(columns: ["ID", "NAME"]))).ReadJsonAsync();
+
+        var labels = rows.GetProperty("labels").GetProperty("ID").EnumerateObject().ToDictionary(x => x.Name, x => x.Value.GetString());
+        Assert.Equal(new Dictionary<string, string?> { ["1"] = "東京商店", ["2"] = "大阪商店" }, labels);
+        // 値そのものは変えない
+        Assert.Equal("1", rows.GetProperty("rows")[0][0].GetString());
+    }
+
+    [Fact]
     public async Task 一行多く取って続きの有無を決め_並べ替えだけの列は返さない()
     {
         await SetUpAsync(_app);
