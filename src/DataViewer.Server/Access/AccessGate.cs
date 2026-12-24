@@ -8,6 +8,20 @@ public sealed partial class AccessGate(RequestDelegate next, AccessLogger logger
 {
     public async Task InvokeAsync(HttpContext context, ICurrentUser user, IUserAccessService service, ILogger<AccessGate> log)
     {
+        try
+        {
+            await CheckAsync(context, user, service, log);
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // ブラウザーが途中で打ち切った（画面の移動、一覧のスクロール、読み直しなど）。返す相手がいないので静かに終える。
+            // 外へ出すと、VS のデバッグでは TaskCanceledException で毎回止まってしまう
+            LogAborted(log, context.Request.Path);
+        }
+    }
+
+    private async Task CheckAsync(HttpContext context, ICurrentUser user, IUserAccessService service, ILogger<AccessGate> log)
+    {
         // 未ログインは後段の認可が 401 にする。画面のファイルには利用者の情報を含めないため対象外
         if (context.User.Identity?.IsAuthenticated != true
             || !context.Request.Path.StartsWithSegments("/api")
@@ -58,6 +72,9 @@ public sealed partial class AccessGate(RequestDelegate next, AccessLogger logger
         context.Features.Set(access);
         await next(context);
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ブラウザーが要求を打ち切りました {Path}")]
+    private static partial void LogAborted(ILogger logger, string path);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "ログインの情報からユーザー ID を取り出せません。ログイン名：{Name}、{Path}")]
     private static partial void LogUserIdMissing(ILogger logger, string name, string path);
