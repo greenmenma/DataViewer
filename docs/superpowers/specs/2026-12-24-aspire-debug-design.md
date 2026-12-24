@@ -1,5 +1,7 @@
 # VS 2026 でのデバッグ起動と、最初の管理者の設計
 
+> **後日の変更**：Aspire 17 は Aspire CLI を別に入れる必要があり、何もせずにデバッグできなかったため、Aspire（`DataViewer.AppHost`）は外しました。今は `DataViewer.Server` を F5 で起動し、画面のビルドはサーバーのビルドと開発環境の自動ビルド（`ClientWatcher`）が受け持ちます。手順は README の「VS 2026 でデバッグする」を見てください。
+
 ## 目的と理由
 
 利用者が、自分の Windows PC の Visual Studio 2026 でこのアプリをデバッグ起動し、既存のシステム（旧システム）の設定をまっさらな状態から登録して、同じように動くかを確かめたい。確かめた設定の DB（SQLite の `dataviewer.db`）は、本番へ写して使う。

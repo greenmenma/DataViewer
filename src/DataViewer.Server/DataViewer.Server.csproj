@@ -14,6 +14,30 @@
     <ProjectReference Include="../DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
   </ItemGroup>
 
+  <!--
+    VS でビルドするとき（F5 のデバッグ）は、画面もビルドする。サーバーは ASPNETCORE_WEBROOT（起動プロファイル）で dist を配る。
+    画面のファイルが変わったときだけビルドし直す。dotnet build（テストなど）では動かさない。
+  -->
+  <PropertyGroup>
+    <BuildClientForDebug Condition="'$(BuildClientForDebug)' == '' and '$(BuildingInsideVisualStudio)' == 'true' and '$(Configuration)' == 'Debug'">true</BuildClientForDebug>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildClientForDebug)' == 'true'">
+    <ClientSource Include="$(ClientRoot)src/**;$(ClientRoot)public/**;$(ClientRoot)index.html;$(ClientRoot)package.json;$(ClientRoot)vite.config.*;$(ClientRoot)tsconfig*.json" Exclude="$(ClientRoot)src/**/*.test.*;$(ClientRoot)src/test/**" />
+    <!-- 画面のファイルだけを直したときも、VS がビルドを飛ばさないようにする -->
+    <UpToDateCheckInput Include="@(ClientSource)" />
+  </ItemGroup>
+  <Target Name="InstallClientPackages" BeforeTargets="Build" Condition="'$(BuildClientForDebug)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="$(ClientRoot)package-lock.json" Outputs="$(ClientRoot)node_modules/.package-lock.json">
+    <Exec WorkingDirectory="$(ClientRoot)" Command="npm ci --no-audit --no-fund" />
+  </Target>
+  <Target Name="BuildClientForDebug" BeforeTargets="Build" DependsOnTargets="InstallClientPackages"
+          Condition="'$(BuildClientForDebug)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(ClientSource)" Outputs="$(ClientRoot)dist/index.html">
+    <Exec WorkingDirectory="$(ClientRoot)" Command="npm run build:dev" />
+    <!-- vite が出力を作り直しても日時が古いままのことがあるため、次回の判定用に更新する -->
+    <Touch Files="$(ClientRoot)dist/index.html" />
+  </Target>
+
   <!-- 発行のときだけ画面をビルドし、発行物の wwwroot に入れる -->
   <Target Name="PublishClient" AfterTargets="ComputeFilesToPublish">
     <Exec WorkingDirectory="$(ClientRoot)" Command="npm ci --no-audit --no-fund" />

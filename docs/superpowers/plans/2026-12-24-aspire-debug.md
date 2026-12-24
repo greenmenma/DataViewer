@@ -1,5 +1,7 @@
 # VS 2026 でのデバッグ起動と最初の管理者 実装計画
 
+> **後日の変更**：Aspire 17 は Aspire CLI を別に入れる必要があり、何もせずにデバッグできなかったため、Aspire（`DataViewer.AppHost`）は外しました。今は `DataViewer.Server` を F5 で起動し、画面のビルドはサーバーのビルドと開発環境の自動ビルド（`ClientWatcher`）が受け持ちます。手順は README の「VS 2026 でデバッグする」を見てください。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **目的：** VS 2026 の F5 で、Windows 認証のままサーバーと画面を起動でき、まっさらな状態から設定を登録して確かめられるようにする。管理者がいないときは、最初に開いた人が管理者になれる。

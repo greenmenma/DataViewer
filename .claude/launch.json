@@ -6,7 +6,7 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "[ -d \"$HOME/.dotnet-11\" ] && export DOTNET_ROOT=\"$HOME/.dotnet-11\" PATH=\"$HOME/.dotnet-11:$PATH\"; exec dotnet run --project src/DataViewer.Server -- --webroot \"$PWD/src/DataViewer.Client/dist\" --Hosting:PathBase=/DataViewer"
+        "[ -d \"$HOME/.dotnet-11\" ] && export DOTNET_ROOT=\"$HOME/.dotnet-11\" PATH=\"$HOME/.dotnet-11:$PATH\"; exec dotnet run --project src/DataViewer.Server --launch-profile http -- --webroot \"$PWD/src/DataViewer.Client/dist\" --Hosting:PathBase=/DataViewer"
       ],
       "port": 5080,
       "url": "http://localhost:5080"

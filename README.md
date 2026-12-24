@@ -26,36 +26,29 @@ export DOTNET_ROOT="$HOME/.dotnet-11" PATH="$HOME/.dotnet-11:$PATH"
 
 ## VS 2026 でデバッグする（既存のシステムの設定を登録して確かめる）
 
-Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画面を起動できます。ログインは本番の IIS と同じ Windows 認証で、ご自身の Windows のアカウントを使います。Docker は要りません。
+Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画面を起動できます。ログインは本番の IIS と同じ Windows 認証で、ご自身の Windows のアカウントを使います。Docker や Aspire などの追加の道具は要りません。
 
 ### 準備（最初の 1 回）
 
 - Visual Studio 2026 の「ASP.NET と Web 開発」
 - Node.js 22.12 以降（`npm` が使えること）
-- Aspire CLI 17（Aspire が使う部品の DCP とダッシュボードが入っています）。PowerShell で次を実行します。
-
-  ```powershell
-  irm https://aspire.dev/install.ps1 | iex
-  ```
-
-  実行した後は、Visual Studio を開き直してください（入れた場所を Visual Studio に読み込ませるため）。ネットワークの都合でこの方法が使えないときは、`dotnet tool install -g Aspire.Cli --version 17.0.2` でも入ります。
-- `DataViewer.slnx` を開き、ソリューション エクスプローラーで `DataViewer.AppHost` を右クリックして「スタートアップ プロジェクトに設定」を選びます。
+- `DataViewer.slnx` を開き、ソリューション エクスプローラーで `DataViewer.Server` を右クリックして「スタートアップ プロジェクトに設定」を選びます。ツール バーの起動プロファイルは「Windows 認証」にします（最初から選ばれています）。
 
 ### 起動する
 
-1. F5 を押します。Aspire のダッシュボードがブラウザーで開きます。初回は画面のパッケージの取得とビルドに 1〜2 分かかります。
-2. ダッシュボードの `server` の行にある URL（http://localhost:5080 ）を開きます。サーバーのブレークポイントも効きます。
-3. 初めは設定が何もないため、「まだ管理者がいません」と出ます。「管理者になる」を押すと、そのまま設定画面に入れます。
+1. F5 を押します。サーバーのビルドと一緒に画面もビルドされ、ブラウザーで http://localhost:5080 が開きます。初回は画面のパッケージの取得に 1〜2 分かかります。サーバーのブレークポイントも効きます。
+2. 初めは設定が何もないため、「まだ管理者がいません」と出ます。「管理者になる」を押すと、そのまま設定画面に入れます。
 
-画面（`src/DataViewer.Client`）のコードを直すと、自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。
+動かしたまま直したものは、次のように反映されます。
 
-起動したときに `Property CliPath: The path to the DCP executable used for Aspire orchestration is required.` と出るときは、Aspire CLI が見つからないままビルドされています。Aspire CLI を入れて Visual Studio を開き直し、`DataViewer.AppHost` を右クリックして「リビルド」を選んでから、もう一度 F5 を押してください。
+- 画面（`src/DataViewer.Client` の TypeScript や CSS）：保存すると自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。ビルドの様子は VS の「出力」ウィンドウに `[画面のビルド]` として出ます。
+- サーバー（C#）：VS のホットリロードで反映されます。反映できない変更のときは、VS が再起動を求めます。
+
+設定などのデータは `C:\ProgramData\DataViewer\DataViewer.Server` に作られます。
 
 画面のフッタの「表示名」には、「ユーザー情報」の設定で取った氏名を出します。設定がないか、氏名を取れなかったときは、Windows（Active Directory）の表示名を出します（ドメインに参加していない PC では、その PC のアカウントの表示名）。本番の IIS でも同じです。Windows の表示名は表示にだけ使い、グループの条件の `:displayName` には使いません。
 
-デバッグ中にブラウザーが要求を途中で打ち切っても（画面の移動、一覧のスクロールなど）、サーバーは例外を出さずに終えます。それでも VS が `TaskCanceledException` で止まるときは、例外の設定で「Common Language Runtime Exceptions」の `System.Threading.Tasks.TaskCanceledException` と `System.OperationCanceledException` のチェックを外してください。VS が止まっている間は、Aspire のリソース画面も応答しなくなります。
-
-起動に失敗し、ダッシュボードが開かないときは、Aspire CLI を入れてからもう一度 F5 を押します（PowerShell で `irm https://aspire.dev/install.ps1 | iex`）。
+デバッグ中にブラウザーが要求を途中で打ち切っても（画面の移動、一覧のスクロールなど）、サーバーは例外を出さずに終えます。それでも VS が `TaskCanceledException` で止まるときは、例外の設定で「Common Language Runtime Exceptions」の `System.Threading.Tasks.TaskCanceledException` と `System.OperationCanceledException` のチェックを外してください。
 
 ### まっさらな状態に戻す
 
@@ -65,7 +58,7 @@ Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画�
 
 次のどちらかで写します。どちらの方法でも、接続のパスワードは写りません。写した後に、本番の「設定」の「接続」で、各接続のパスワードを入力し直してください（Windows では、パスワードを暗号化する鍵がその PC でだけ使えるため）。
 
-- **設定の DB を写す**：VS のデバッグを止めてから、`src/DataViewer.Server/App_Data` の `dataviewer.db`（`dataviewer.db-wal` と `dataviewer.db-shm` が残っていれば、それも）を、本番のアプリケーションプールを止めて本番のデータの置き場所（IIS なら `C:\ProgramData\DataViewer\{フォルダー名}`）へ写します。履歴や利用者が保存した条件も移ります。**`keys` フォルダーは写さないでください**（本番の鍵を上書きすると、本番の鍵で暗号化したものも読めなくなります）。
+- **設定の DB を写す**：VS のデバッグを止めてから、`C:\ProgramData\DataViewer\DataViewer.Server` の `dataviewer.db`（`dataviewer.db-wal` と `dataviewer.db-shm` が残っていれば、それも）を、本番のアプリケーションプールを止めて本番のデータの置き場所（IIS なら `C:\ProgramData\DataViewer\{フォルダー名}`）へ写します。履歴や利用者が保存した条件も移ります。**`keys` フォルダーは写さないでください**（本番の鍵を上書きすると、本番の鍵で暗号化したものも読めなくなります）。
 - **書き出したファイルを取り込む**：デバッグの「移行・バックアップ」で書き出し、本番で取り込みます。
 
 管理者や「本人を指定した設定」は、ユーザー ID で一致させます。
@@ -78,14 +71,14 @@ Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画�
 画面を直しながら確かめるときは、サーバーと画面を別々のターミナルで起動します（仮のユーザー `DEV001` でログインした状態になります）。
 
 ```bash
-dotnet run --project src/DataViewer.Server
+dotnet run --project src/DataViewer.Server --launch-profile http
 ```
 
 ```bash
 npm install --prefix src/DataViewer.Client && npm run dev --prefix src/DataViewer.Client
 ```
 
-http://localhost:5173 を開きます。開発中は、仮のユーザー `DEV001` でログインした状態になります。DB などのデータは、Windows では `C:\ProgramData\DataViewer\DataViewer.Server`、それ以外では `src/DataViewer.Server/App_Data` に作られます（上の VS 2026 でのデバッグは、Windows でも `src/DataViewer.Server/App_Data` を使います）。
+http://localhost:5173 を開きます。開発中は、仮のユーザー `DEV001` でログインした状態になります。DB などのデータは、Windows では `C:\ProgramData\DataViewer\DataViewer.Server`、それ以外では `src/DataViewer.Server/App_Data` に作られます。
 
 別の人の見え方を確かめるときは、ブラウザーの開発者ツールで次を実行し、画面を読み込み直します。開発環境だけの機能です。
 
