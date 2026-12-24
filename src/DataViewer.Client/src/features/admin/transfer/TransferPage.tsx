@@ -324,9 +324,51 @@ function BackupSection() {
                 </tbody>
               </table>
             )}
+            {backups.canResetAll && <ResetSection />}
           </>
         )}
       </Loaded>
+    </section>
+  );
+}
+
+/** 開発環境だけ。設定の確かめ用に、まっさらな状態へ戻す。 */
+function ResetSection() {
+  const feedback = useFeedback();
+  const queryClient = useQueryClient();
+  const [isSending, setIsSending] = useState(false);
+
+  const reset = async () => {
+    const isConfirmed = await feedback.confirm({
+      title: 'すべての設定を消す',
+      body: 'すべての設定を消します。消した後は管理者もいなくなり、最初に開いた人が管理者になれます。よろしいですか？',
+      action: 'すべて消す',
+      isDanger: true,
+    });
+    if (!isConfirmed) return;
+    setIsSending(true);
+    try {
+      await apiSend('POST', 'api/admin/transfer/reset');
+      // 管理者でなくなったので、セッションから読み直して「まだ管理者がいません」の画面に切り替える
+      await queryClient.invalidateQueries();
+    } catch {
+      feedback.toast('消せませんでした。もう一度お試しください。');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="transfer-reset">
+      <h3 id="transfer-reset" className="settings-subhead">
+        すべての設定を消す（開発環境だけ）
+      </h3>
+      <p className="settings-lead">
+        設定、アイコン、利用者が保存した条件、履歴と記録をすべて消して、まっさらな状態に戻します。元に戻せません。
+      </p>
+      <button type="button" className="btn btn-danger" disabled={isSending} onClick={() => void reset()}>
+        すべての設定を消す
+      </button>
     </section>
   );
 }

@@ -35,6 +35,8 @@ export interface BackupEntry {
 }
 
 export interface Backups {
+  /** 開発環境だけ、すべての設定を消せる。 */
+  canResetAll: boolean;
   enabled: boolean;
   generations: number;
   provider: 'sqlite' | 'sqlServer';

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { closeApp, openApp, problem } from '../../../test/fakeApi';
+import { closeApp, openApp, problem, session } from '../../../test/fakeApi';
 import type { ImportPreview } from './transferTypes';
 
 const PREVIEW = 'POST /api/admin/transfer/import/preview';
@@ -266,4 +266,48 @@ it('確認した後にファイルを選び直したら、前の確認の結果�
   await userEvent.upload(input, new File(['{"b":1}'], 'b.json', { type: 'application/json' }));
 
   expect(screen.queryByRole('button', { name: '反映する' })).toBeNull();
+});
+
+describe('すべての設定を消す', () => {
+  const RESET = 'POST /api/admin/transfer/reset';
+  const backups = (canResetAll: boolean) => ({
+    'GET /api/admin/transfer/backups': () => ({ canResetAll, enabled: true, generations: 14, provider: 'sqlite', items: [] }),
+  });
+
+  it('開発環境でだけボタンを出す', async () => {
+    openTransfer(backups(false));
+    await screen.findByRole('heading', { name: '自動バックアップ' });
+    await screen.findByText(/バックアップはまだありません/);
+
+    expect(screen.queryByRole('button', { name: 'すべての設定を消す' })).not.toBeInTheDocument();
+  });
+
+  it('キャンセルしたら送らない', async () => {
+    const app = openTransfer(backups(true));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'すべての設定を消す' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('消した後は管理者もいなくなり、最初に開いた人が管理者になれます。');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }));
+
+    expect(app.of(RESET)).toHaveLength(0);
+  });
+
+  it('確認してから消し、管理者がいない状態の画面に切り替える', async () => {
+    let isReset = false;
+    const app = openTransfer({
+      ...backups(true),
+      'GET /api/session': () => (isReset ? problem(403, 'system_access_denied') : session),
+      'GET /api/setup': () => ({ canClaimAdministrator: true, userId: 'U1001', csrfToken: 't' }),
+      [RESET]: () => {
+        isReset = true;
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('button', { name: 'すべての設定を消す' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'すべて消す' }));
+
+    expect(await screen.findByRole('heading', { name: 'まだ管理者がいません' })).toBeInTheDocument();
+    expect(app.of(RESET)).toHaveLength(1);
+  });
 });

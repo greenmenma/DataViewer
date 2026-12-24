@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { ApiError, apiGet, onAccessChanged, onSignedOut, SESSION_PATH, setCsrfToken } from '../api/client';
 import { Loading } from '../ui/Loading';
+import { FirstAdministratorPage } from './FirstAdministratorPage';
 import { StatusPage } from './StatusPage';
 
 export interface Session {
@@ -50,7 +51,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
   if (error instanceof ApiError && error.status === 403) {
     const userId = error.details['userId'];
-    return <StatusPage kind="denied" userId={typeof userId === 'string' ? userId : undefined} />;
+    return (
+      <FirstAdministratorPage userId={typeof userId === 'string' ? userId : undefined} onClaimed={() => void refetch()} />
+    );
   }
   if (data) {
     return (

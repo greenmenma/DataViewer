@@ -22,6 +22,7 @@ interface Call {
   body: unknown;
   signal?: AbortSignal | null;
   url: URL;
+  headers?: HeadersInit;
 }
 
 /** 応答を決めておき、実際の画面を開く。キーは「GET /api/session」の形。 */
@@ -32,7 +33,7 @@ export function openApp(path: string, routes: Record<string, Handler> = {}) {
     const url = new URL(input);
     const key = `${init?.method ?? 'GET'} ${url.pathname}`;
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : init?.body;
-    calls.push({ key, body, url, signal: init?.signal });
+    calls.push({ key, body, url, signal: init?.signal, headers: init?.headers });
     const handler = all[key];
     const result = handler ? await handler(body, url) : problem(404, 'not_found', `用意していない呼び出し：${key}`);
     if (result instanceof Response) {

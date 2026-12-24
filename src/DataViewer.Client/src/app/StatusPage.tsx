@@ -41,11 +41,13 @@ interface StatusPageProps {
   /** 利用できないとき、管理者に伝える本人のユーザー ID。 */
   userId?: string;
   onRetry?: () => void;
+  /** 本文の下に出すお知らせ。 */
+  notice?: string;
   /** 共通レイアウトの中に表示する。タイトルはレイアウトが決める。 */
   embedded?: boolean;
 }
 
-export function StatusPage({ kind, traceId, userId, onRetry, embedded = false }: StatusPageProps) {
+export function StatusPage({ kind, traceId, userId, onRetry, notice, embedded = false }: StatusPageProps) {
   const { title, heading, body } = MESSAGES[kind];
   const Container = embedded ? 'section' : 'main';
 
@@ -60,6 +62,11 @@ export function StatusPage({ kind, traceId, userId, onRetry, embedded = false }:
       <h2>{heading}</h2>
       <p>{body}</p>
       {userId && <p>あなたのユーザー ID：{userId}</p>}
+      {notice && (
+        <p className="notice notice-warn" role="alert">
+          {notice}
+        </p>
+      )}
       {traceId && (
         <dl className="status-trace">
           <dt>問い合わせ番号</dt>
