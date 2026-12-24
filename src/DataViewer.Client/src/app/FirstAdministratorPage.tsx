@@ -45,7 +45,8 @@ export function FirstAdministratorPage({ userId, onClaimed }: { userId?: string;
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setIsTaken(true);
-        setNotice(TAKEN);
+        // 本人への拒否が残っていてなれないときは、サーバーが理由を返す
+        setNotice(error.code === 'administrator_blocked' ? error.message : TAKEN);
       } else {
         setNotice('管理者になれませんでした。もう一度お試しください。');
       }

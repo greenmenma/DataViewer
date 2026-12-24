@@ -56,3 +56,13 @@ it('先を越されたら知らせる', async () => {
   expect(screen.getByRole('heading', { name: 'このシステムを利用できません' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '管理者になる' })).not.toBeInTheDocument();
 });
+
+it('拒否が残っていてなれないときは理由を出す', async () => {
+  openDenied(true, () => problem(409, 'administrator_blocked', '利用許可か設定画面の権限で、あなたが拒否されているため、管理者になれません。'));
+
+  await userEvent.click(await screen.findByRole('button', { name: '管理者になる' }));
+
+  expect(await screen.findByText(/拒否されているため、管理者になれません/)).toBeInTheDocument();
+  expect(screen.queryByText('ほかの人が先に管理者になりました。')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '管理者になる' })).not.toBeInTheDocument();
+});

@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using DataViewer.Core.Access;
+using DataViewer.Core.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DataViewer.Integration.Tests;
 
@@ -111,6 +114,26 @@ public sealed class SetupApiTests
         var rows = history.GetProperty("items").EnumerateArray().ToList();
         Assert.Contains(rows, x => x.GetProperty("type").GetString() == "accessRules" && ChangedBy(x).StartsWith("U1"));
         Assert.Contains(rows, x => x.GetProperty("type").GetString() == "permissions" && ChangedBy(x).StartsWith("U1"));
+    }
+
+    [Fact]
+    public async Task 利用許可で拒否されている人はなれず_ほかの人の道もふさがない()
+    {
+        using var app = WithoutAdministrators();
+        await app.Services.GetRequiredService<IConfigStore>().ApplyAsync(
+            [new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id,
+                new AccessRulesConfig([new AccessRule(new Subject(SubjectType.User, "U1"), Effect.Deny)]), 0)],
+            "test", Ct);
+        var denied = As(app, "U1");
+
+        Assert.False((await denied.GetJsonAsync("/api/setup")).GetProperty("canClaimAdministrator").GetBoolean());
+        var response = await ClaimAsync(denied);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("administrator_blocked", (await response.ReadJsonAsync()).GetProperty("code").GetString());
+        var other = As(app, "U2");
+        Assert.True((await other.GetJsonAsync("/api/setup")).GetProperty("canClaimAdministrator").GetBoolean());
+        Assert.Equal(HttpStatusCode.NoContent, (await ClaimAsync(other)).StatusCode);
     }
 
     [Fact]

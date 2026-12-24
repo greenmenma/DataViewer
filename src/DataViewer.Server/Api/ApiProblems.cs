@@ -11,6 +11,8 @@ public static class ApiProblems
     public const string AdminRequired = "admin_required";
     /// <summary>最初の管理者になろうとしたが、既に管理者がいる。</summary>
     public const string AdministratorExists = "administrator_exists";
+    /// <summary>最初の管理者になろうとしたが、本人への拒否が残っていてなれない。</summary>
+    public const string AdministratorBlocked = "administrator_blocked";
     public const string CsrfInvalid = "csrf_invalid";
     public const string CursorInvalid = "cursor_invalid";
     public const string DefinitionUnchecked = "definition_unchecked";

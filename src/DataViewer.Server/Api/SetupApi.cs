@@ -19,12 +19,13 @@ public static partial class SetupApi
 
         group.MapGet("", async (
             HttpContext context, ICurrentUser user, IConfigStore store, BootstrapAdministrators administrators,
-            IAntiforgery antiforgery, CancellationToken ct) =>
+            IUserAccessService access, IAntiforgery antiforgery, CancellationToken ct) =>
         {
             var snapshot = await store.GetSnapshotAsync(ct);
             return new
             {
-                CanClaimAdministrator = FirstAdministrator.IsOpen(snapshot, !administrators.IsEmpty),
+                CanClaimAdministrator = FirstAdministrator.IsOpen(snapshot, !administrators.IsEmpty)
+                    && await IsGrantedAsync(access, user.UserId, snapshot, ct),
                 user.UserId,
                 // 許可のない人はセッションを取れないため、管理者になる操作に使うトークンをここで渡す
                 CsrfToken = antiforgery.GetAndStoreTokens(context).RequestToken!,
@@ -41,6 +42,14 @@ public static partial class SetupApi
                 return Exists();
             }
 
+            if (!await IsGrantedAsync(access, user.UserId, snapshot, ct))
+            {
+                // 本人や所属グループへの拒否が残っていると、保存しても管理者になれず、ほかの人も押せなくなる
+                return ApiProblems.Create(StatusCodes.Status409Conflict, ApiProblems.AdministratorBlocked,
+                    "利用許可か設定画面の権限で、あなた（または所属するグループ）が拒否されているため、管理者になれません。"
+                    + "サーバーの設定ファイルで管理者を指定してください。");
+            }
+
             try
             {
                 // 読んだ版のまま保存するので、同時に押した人のうち 1 人だけが保存できる
@@ -55,6 +64,14 @@ public static partial class SetupApi
             LogClaimed(loggers.CreateLogger(typeof(SetupApi)), user.UserId);
             return Results.NoContent();
         });
+    }
+
+    /// <summary>管理者になる変更を当てた設定で、本人がシステムと設定画面を本当に使えるようになるか。</summary>
+    private static async Task<bool> IsGrantedAsync(
+        IUserAccessService access, string userId, ConfigSnapshot snapshot, CancellationToken ct)
+    {
+        var after = await access.EvaluateFreshAsync(userId, snapshot.With(FirstAdministrator.Claim(snapshot, userId)), ct);
+        return after.System.IsAllowed && after.Administrator.IsAllowed;
     }
 
     private static IResult Exists()
