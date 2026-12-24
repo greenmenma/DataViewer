@@ -18,7 +18,8 @@ public interface IUserAccessService
 }
 
 public sealed class UserAccessService(
-    IConfigStore store, IExternalDatabase database, BootstrapAdministrators administrators, TimeProvider time)
+    IConfigStore store, IExternalDatabase database, BootstrapAdministrators administrators, TimeProvider time,
+    IDirectoryDisplayNames? directory = null)
     : IUserAccessService
 {
     private const int MaxEntries = 10_000;
@@ -68,6 +69,20 @@ public sealed class UserAccessService(
         var target = database.With(snapshot);
         var today = snapshot.GetToday(time);
         var profile = await new UserProfileLoader(target, today).LoadAsync(userId, sources, linked.Token);
+        if (string.IsNullOrEmpty(profile.Attributes.GetValueOrDefault(UserAttributes.DisplayName))
+            && directory is not null && await directory.FindAsync(userId, linked.Token) is { } name)
+        {
+            // ユーザー情報の設定で取れなければ、Windows の表示名を使う。グループの条件の :displayName にも使う
+            profile = profile with
+            {
+                DisplayName = name,
+                Attributes = new Dictionary<string, string?>(profile.Attributes, StringComparer.OrdinalIgnoreCase)
+                {
+                    [UserAttributes.DisplayName] = name,
+                },
+            };
+        }
+
         var groups = await new GroupResolver(target, today).ResolveAsync(
             profile, snapshot.All<GroupConfig>(ConfigType.Group).ToDictionary(x => x.Key, x => x.Value.Value), linked.Token);
         ct.ThrowIfCancellationRequested();

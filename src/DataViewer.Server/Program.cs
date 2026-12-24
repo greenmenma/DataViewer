@@ -21,6 +21,15 @@ builder.Services.AddSingleton(InstanceId.FromDataDirectory(dataDirectory));
 var authentication = AuthenticationStartup.Add(
     builder, StorageStartup.ReadStored<AuthenticationSettings>(storage, AuthenticationSettings.Key));
 builder.Services.AddSingleton(BootstrapAdministrators.Create);
+if (OperatingSystem.IsWindows() && authentication.Mode == AuthenticationMode.Windows)
+{
+    builder.Services.AddSingleton<IDirectoryDisplayNames, ActiveDirectoryDisplayNames>();
+}
+else
+{
+    builder.Services.AddSingleton<IDirectoryDisplayNames, NoDirectoryDisplayNames>();
+}
+
 builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
 builder.Services.AddSingleton<AccessLogger>();
 builder.Services.AddSingleton<IConfigValidator, GroupValidator>();
