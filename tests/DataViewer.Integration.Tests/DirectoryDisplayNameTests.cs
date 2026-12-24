@@ -40,7 +40,8 @@ public sealed class DirectoryDisplayNameTests : IDisposable
         var access = await _service.GetAsync("U1", Ct);
 
         Assert.Equal("青木 花子", access.Profile.DisplayName);
-        Assert.Equal("青木 花子", access.Profile.Attributes[UserAttributes.DisplayName]);
+        // 権限の判定（グループの条件の :displayName）には使わない
+        Assert.False(access.Profile.Attributes.ContainsKey(UserAttributes.DisplayName));
     }
 
     [Fact]

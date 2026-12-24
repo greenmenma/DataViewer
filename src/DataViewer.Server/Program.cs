@@ -23,7 +23,11 @@ var authentication = AuthenticationStartup.Add(
 builder.Services.AddSingleton(BootstrapAdministrators.Create);
 if (OperatingSystem.IsWindows() && authentication.Mode == AuthenticationMode.Windows)
 {
-    builder.Services.AddSingleton<IDirectoryDisplayNames, ActiveDirectoryDisplayNames>();
+    builder.Services.AddSingleton<IDirectoryDisplayNames>(x => new CachedDirectoryDisplayNames(
+        OperatingSystem.IsWindows()
+            ? new ActiveDirectoryDisplayNames(x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<ActiveDirectoryDisplayNames>>())
+            : new NoDirectoryDisplayNames(),
+        x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<CachedDirectoryDisplayNames>>()));
 }
 else
 {

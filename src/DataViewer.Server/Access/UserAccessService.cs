@@ -70,17 +70,12 @@ public sealed class UserAccessService(
         var today = snapshot.GetToday(time);
         var profile = await new UserProfileLoader(target, today).LoadAsync(userId, sources, linked.Token);
         if (string.IsNullOrEmpty(profile.Attributes.GetValueOrDefault(UserAttributes.DisplayName))
-            && directory is not null && await directory.FindAsync(userId, linked.Token) is { } name)
+            && directory is not null && !linked.IsCancellationRequested
+            && await directory.FindAsync(userId, linked.Token) is { } name)
         {
-            // ユーザー情報の設定で取れなければ、Windows の表示名を使う。グループの条件の :displayName にも使う
-            profile = profile with
-            {
-                DisplayName = name,
-                Attributes = new Dictionary<string, string?>(profile.Attributes, StringComparer.OrdinalIgnoreCase)
-                {
-                    [UserAttributes.DisplayName] = name,
-                },
-            };
+            // ユーザー情報の設定で取れなければ、Windows の表示名を表示にだけ使う。
+            // グループの条件の :displayName には入れず、権限の判定が設定だけで決まるようにする
+            profile = profile with { DisplayName = name };
         }
 
         var groups = await new GroupResolver(target, today).ResolveAsync(
