@@ -19,8 +19,10 @@ public static partial class SetupApi
 
         group.MapGet("", async (
             HttpContext context, ICurrentUser user, IConfigStore store, BootstrapAdministrators administrators,
-            IUserAccessService access, IAntiforgery antiforgery, CancellationToken ct) =>
+            IUserAccessService access, IAntiforgery antiforgery) =>
         {
+            // 管理者がいないときだけ使う、手元の DB で終わる処理なので、ブラウザーが打ち切っても止めない
+            var ct = CancellationToken.None;
             var snapshot = await store.GetSnapshotAsync(ct);
             return new
             {
@@ -34,8 +36,10 @@ public static partial class SetupApi
 
         group.MapPost("/administrator", async (
             ICurrentUser user, IConfigStore store, BootstrapAdministrators administrators, IUserAccessService access,
-            ILoggerFactory loggers, CancellationToken ct) =>
+            ILoggerFactory loggers) =>
         {
+            // 押した後に画面を離れても、管理者になる処理は最後まで終える
+            var ct = CancellationToken.None;
             var snapshot = await store.GetSnapshotAsync(ct);
             if (!FirstAdministrator.IsOpen(snapshot, !administrators.IsEmpty))
             {

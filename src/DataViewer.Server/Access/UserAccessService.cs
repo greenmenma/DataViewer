@@ -38,18 +38,20 @@ public sealed class UserAccessService(
 
     public async Task<UserAccess> GetAsync(string userId, CancellationToken ct)
     {
-        var snapshot = await store.GetSnapshotAsync(ct);
+        // 判定には十秒の時間切れがあるため、ブラウザーが要求を打ち切っても結果を待ってから終える。
+        // 打ち切りで例外にすると、VS のデバッグではそのたびに止まってしまう
+        var snapshot = await store.GetSnapshotAsync(CancellationToken.None);
         var entry = GetEntry(userId, snapshot);
         if (!administrators.Contains(userId) || entry.Work.IsCompleted)
         {
-            return await entry.Work.WaitAsync(ct);
+            return await entry.Work;
         }
 
         // 設定ファイルの管理者は、外部 DB の応答を待たずに設定画面を開けるようにする
         var wait = entry.StartedAt + AdministratorWait - time.GetUtcNow();
         try
         {
-            return await entry.Work.WaitAsync(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, time, ct);
+            return await entry.Work.WaitAsync(wait > TimeSpan.Zero ? wait : TimeSpan.Zero, time);
         }
         catch (TimeoutException)
         {

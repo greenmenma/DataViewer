@@ -28,6 +28,18 @@ public sealed class ConfigStoreTests : IDisposable
         => snapshot.Find<SystemSettings>(ConfigType.AppSetting, id)?.Value.SystemName;
 
     [Fact]
+    public async Task ブラウザーが打ち切った要求でも例外を出さずに設定を読む()
+    {
+        // 手元の DB で数ミリ秒で終わるため、打ち切りでは止めない（VS のデバッグが毎回止まらないように）
+        var store = CreateStore();
+        await store.GetSnapshotAsync(Ct);
+
+        var snapshot = await store.GetSnapshotAsync(new CancellationToken(canceled: true));
+
+        Assert.NotNull(snapshot);
+    }
+
+    [Fact]
     public async Task 段階1で保存した設定を引き継ぐ()
     {
         await using (var db = AppDatabase.Open(_temp.Path))

@@ -14,6 +14,9 @@ public sealed class EfConfigStore(
 
     public async ValueTask<ConfigSnapshot> GetSnapshotAsync(CancellationToken ct)
     {
+        // アプリ専用の DB は手元にあり数ミリ秒で読めるため、ブラウザーが要求を打ち切っても止めない。
+        // 止めると TaskCanceledException になり、VS のデバッグではそのたびに止まってしまう
+        ct = CancellationToken.None;
         await using var db = open();
         // IIS の再起動中は新旧の処理が重なるため、ほかの処理の保存にも番号で気づけるようにする
         var revision = await ReadRevisionAsync(db, ct);

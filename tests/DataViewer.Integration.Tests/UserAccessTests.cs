@@ -111,7 +111,7 @@ public sealed class UserAccessTests : IDisposable
     }
 
     [Fact]
-    public async Task 同時の要求は一回にまとめ一方の中止に影響されない()
+    public async Task 同時の要求は一回にまとめ_打ち切られた要求も例外を出さずに結果を待つ()
     {
         await _store.ApplyAsync(Setup(), "admin", Ct);
         var answer = new TaskCompletionSource<QueryResult>();
@@ -121,9 +121,10 @@ public sealed class UserAccessTests : IDisposable
         var first = _service.GetAsync("U1", aborted.Token);
         var second = _service.GetAsync("U1", Ct);
         await aborted.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
         answer.SetResult(FakeExternalDatabase.Rows(["NAME", "DEPT"], ["佐藤 健", "営業部"]));
 
+        // 判定には十秒の時間切れがあるため、打ち切られても待ってから終える（VS のデバッグが毎回止まらないように）
+        Assert.Equal("佐藤 健", (await first).Profile.DisplayName);
         Assert.Equal("佐藤 健", (await second).Profile.DisplayName);
         Assert.Single(_database.Queries);
     }
