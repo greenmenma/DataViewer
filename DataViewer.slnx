@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/DataViewer.AppHost/DataViewer.AppHost.csproj" />
     <Project Path="src/DataViewer.Core/DataViewer.Core.csproj" />
     <Project Path="src/DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
     <Project Path="src/DataViewer.Server/DataViewer.Server.csproj" />

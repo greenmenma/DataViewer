@@ -3,7 +3,21 @@
     "http": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5080",
-      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development" }
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Authentication__Mode": "Development",
+        "Authentication__DevelopmentUserId": "DEV001",
+        "Access__BootstrapAdministrators__0": "DEV001"
+      }
+    },
+    "aspire": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_WEBROOT": "../DataViewer.Client/dist",
+        "Authentication__Mode": "Windows"
+      }
     }
   }
 }
