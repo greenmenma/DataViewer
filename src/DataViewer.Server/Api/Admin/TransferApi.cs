@@ -4,6 +4,7 @@ using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
 using DataViewer.Core.Transfer;
 using DataViewer.Infrastructure.Storage;
+using DataViewer.Server.Access;
 using DataViewer.Server.Authentication;
 using Microsoft.EntityFrameworkCore;
 
@@ -117,13 +118,29 @@ public static partial class TransferApi
             return Results.Ok(new { revision = after.Revision, savedAs });
         }).DisableAntiforgery();
 
+        var isDevelopment = admin.ServiceProvider.GetRequiredService<IWebHostEnvironment>().IsDevelopment();
         group.MapGet("/backups", (StorageTarget storage, BackupOptions options) => new
         {
+            // 設定の確かめ用に、まっさらな状態へ戻すボタンを出す
+            CanResetAll = isDevelopment,
             options.Enabled,
             options.Generations,
             Provider = storage.Provider == StorageProvider.Sqlite ? "sqlite" : "sqlServer",
             Items = SqliteBackup.List(storage.DataDirectory),
         });
+
+        // 誤って押すと全設定が消えるため、本番では API そのものを置かない
+        if (isDevelopment)
+        {
+            group.MapPost("/reset", async (
+                HttpContext context, ICurrentUser user, Func<AppDbContext> open, IUserAccessService access, CancellationToken ct) =>
+            {
+                await AppDataReset.ResetAsync(open, ct);
+                access.Clear();
+                LogReset(Logger(context), user.UserId);
+                return Results.NoContent();
+            });
+        }
     }
 
     private static async Task<SettingsPackage> CreatePackageAsync(
@@ -308,4 +325,7 @@ public static partial class TransferApi
 
     [LoggerMessage(LogLevel.Warning, "設定の取り込み {UserId} 変更{Changes}件 アイコン{Icons}件 利用者の条件{UserViews}件")]
     private static partial void LogImported(ILogger logger, string userId, int changes, int icons, int? userViews);
+
+    [LoggerMessage(LogLevel.Warning, "すべての設定を消しました {UserId}")]
+    private static partial void LogReset(ILogger logger, string userId);
 }

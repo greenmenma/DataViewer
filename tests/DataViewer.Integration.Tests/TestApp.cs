@@ -17,6 +17,9 @@ public sealed class TestApp(params (string Key, string? Value)[] settings) : Web
     /// <summary>本物の部品をテスト用に差し替える。</summary>
     public Action<IServiceCollection>? ReplaceServices { get; init; }
 
+    /// <summary>実行環境。指定しなければ Development。</summary>
+    public string? Environment { get; init; }
+
     /// <summary>指定した人でログイン済みにする。</summary>
     public static TestApp SignedInAs(
         string userId,
@@ -46,6 +49,11 @@ public sealed class TestApp(params (string Key, string? Value)[] settings) : Web
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseWebRoot(CreateWebRoot());
+        if (Environment is not null)
+        {
+            builder.UseEnvironment(Environment);
+        }
+
         builder.UseSetting("Storage:DataDirectory", _temp.Path);
         foreach (var (key, value) in settings)
         {
