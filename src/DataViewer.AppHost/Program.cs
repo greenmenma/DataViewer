@@ -9,7 +9,9 @@ const string clientPath = "../DataViewer.Client";
 var clientBuild = builder.AddJavaScriptApp("client-build", clientPath, "build:dev");
 
 // 画面のコードを直すと、ビルドし直す。ブラウザーを読み込み直すと反映される
+// パッケージは client-build だけが入れる。同じフォルダーで 2 つ同時に入れると、Windows では失敗しやすい
 builder.AddJavaScriptApp("client", clientPath, "build:watch")
+    .WithNpm(install: false)
     .WaitForCompletion(clientBuild);
 
 // Windows の既定（C:\ProgramData\DataViewer\...）ではなく、リポジトリの中に置き、本番へ写しやすくする
