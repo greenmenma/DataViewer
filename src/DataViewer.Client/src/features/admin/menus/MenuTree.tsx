@@ -1,8 +1,10 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { FILTER_THRESHOLD, ListFilter, matchesText } from '../../../ui/ListFilter';
 import { MenuIcon } from '../../menu/icons';
 import type { ScreenItem } from '../screens/screenTypes';
 import { useRemove } from '../shared/useRemove';
+import { useRevealCurrent } from '../shared/useRevealCurrent';
 import { dropOn, flatten, moveTo, type Direction, type MenuItem, type MenuPosition } from './hierarchy';
 import { lostScreens, NEW_KINDS, newPath, nodePath, OVERALL, parentFor, placeOf, unplacedId, type TreeNode } from './nodes';
 
@@ -37,10 +39,18 @@ export function MenuTree({ items, screens, selected, configured, canChange, onMo
   const [dragging, setDragging] = useState<MenuItem>();
   const [drop, setDrop] = useState<{ id: string; place: 'before' | 'after' | 'inside'; position: MenuPosition }>();
   const remove = useRemove();
-  const unplaced = screens.filter((x) => !placeOf(items, x.id));
+  const [query, setQuery] = useState('');
+  const placed = flatten(items);
+  const allUnplaced = screens.filter((x) => !placeOf(items, x.id));
+  const hasFilter = placed.length + allUnplaced.length > FILTER_THRESHOLD;
+  const isFiltering = hasFilter && query.trim() !== '';
+  const found = isFiltering ? withParents(items, placed.filter((x) => matchesText(query, x.value.name))) : undefined;
+  const shown = found ? placed.filter((x) => found.has(x.id)) : placed;
+  const unplaced = isFiltering ? allUnplaced.filter((x) => matchesText(query, x.value.name)) : allUnplaced;
   const parentId = parentFor(selected);
   const parentName = items.find((x) => x.id === parentId)?.value.name;
   const item = selected?.kind === 'menu' ? selected.item : undefined;
+  const list = useRevealCurrent<HTMLUListElement>(item?.id ?? (selected?.kind === 'unplaced' ? selected.screen.id : selected?.kind));
   const hasPermission = (x: MenuItem) =>
     configured.includes(`Menu:${x.id}`) || (x.value.linkType === 'screen' && configured.includes(`Screen:${x.value.target}`));
 
@@ -102,15 +112,18 @@ export function MenuTree({ items, screens, selected, configured, canChange, onMo
           </Link>
         ))}
       </div>
-      <ul aria-label="メニューの一覧">
+      {hasFilter && <ListFilter label="メニューの一覧を絞り込む" placeholder="名前で探す" value={query} onChange={setQuery} />}
+      <ul ref={list} aria-label="メニューの一覧">
         <li>
           <Node to={nodePath(OVERALL)} isSelected={selected?.kind === 'overall'} icon="globe" kind="" name="全体" note="利用許可と権限" />
         </li>
-        {flatten(items).map((x) => (
+        {isFiltering && shown.length + unplaced.length === 0 && <li className="list-none">見つかりません</li>}
+        {shown.map((x) => (
           <li
             key={x.id}
             className={drop?.id === x.id ? `drop-${drop.place}` : undefined}
-            draggable={canChange}
+            // 隠れている項目があると、落とす場所を正しく示せない
+            draggable={canChange && !isFiltering}
             onDragStart={(e) => {
               e.dataTransfer.effectAllowed = 'move';
               setDragging(x);
@@ -186,6 +199,18 @@ export function MenuTree({ items, screens, selected, configured, canChange, onMo
       )}
     </div>
   );
+}
+
+/** 見つけた項目と、その上にあるフォルダー。どこにあるかが分かるように、一緒に見せる。 */
+function withParents(items: MenuItem[], found: MenuItem[]): Set<string> {
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const ids = new Set<string>();
+  for (const start of found) {
+    for (let x: MenuItem | undefined = start; x && !ids.has(x.id); x = byId.get(x.value.parentId ?? '')) {
+      ids.add(x.id);
+    }
+  }
+  return ids;
 }
 
 interface NodeProps {

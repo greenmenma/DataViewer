@@ -36,6 +36,8 @@
 
 .admin-body {
   overflow: auto;
+  /* 固定した見出しの下に、フォーカスした欄が隠れないようにする */
+  scroll-padding-block: 130px 12px;
   background: var(--paper);
 }
 
@@ -244,9 +246,21 @@
 
 .split-page > :last-child {
   overflow: auto;
+  scroll-padding-block: 130px 12px;
+}
+
+.item-list .list-filter {
+  flex: none;
+  width: 100%;
+  margin-top: 8px;
 }
 
 .settings-form {
+  --head-height: 54px;
+  --tabs-height: 38px;
+  /* 表の見出しを止める位置 */
+  --sticky-top: var(--head-height);
+
   padding: 0 24px 40px;
 }
 
@@ -257,7 +271,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 54px;
+  min-height: var(--head-height);
   margin-bottom: 14px;
   border-bottom: 1px solid var(--rule);
   background: var(--paper);
@@ -613,6 +627,45 @@ fieldset.field {
   border-style: dashed;
 }
 
+/* 表の見出しは、スクロールしても画面の見出しとタブの下に残す */
+.settings-form [role='tabpanel'] {
+  --sticky-top: calc(var(--head-height) + var(--tabs-height));
+}
+
+.settings-form .table thead th,
+.dialog-wide .table-scroll thead th {
+  position: sticky;
+  top: var(--sticky-top, 0px);
+  z-index: 1;
+  /* 罫線は表と一緒に流れてしまうため、影で引く */
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+/* 横のスクロールを表に持たせると、見出しがその中だけで止まり、画面の上に残らない */
+.settings-form .table-scroll:not(.preview-table) {
+  overflow: visible;
+}
+
+.settings-form .table tbody tr:hover {
+  background: var(--surface);
+}
+
+.table-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.check-all {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.check-all input {
+  margin: 0;
+}
+
 /* 最小の画面幅でも、「全体」の 8 列がスクロールせずに収まる幅 */
 .permission-table td:first-child {
   min-width: 96px;
@@ -737,6 +790,15 @@ fieldset.field {
   border-bottom: 1px solid var(--rule);
 }
 
+/* 下までスクロールしても、ほかのタブへ移れるようにする */
+.settings-form .tab-list {
+  position: sticky;
+  top: var(--head-height);
+  z-index: 2;
+  height: var(--tabs-height);
+  background: var(--paper);
+}
+
 .tab-list button {
   gap: 7px;
   border: 0;
@@ -813,9 +875,9 @@ legend.field-label {
   margin: 0;
 }
 
-.preview-table th {
-  position: sticky;
-  top: 0;
+/* この表は、枠の中でスクロールする */
+.settings-form .preview-table {
+  --sticky-top: 0px;
 }
 
 .preview-table th small {
@@ -885,6 +947,34 @@ legend.field-label {
   text-overflow: ellipsis;
 }
 
+.column-name:has(.drag-handle) {
+  position: relative;
+  padding-left: 22px;
+}
+
+.drag-handle {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: var(--muted);
+  font-style: normal;
+  cursor: grab;
+}
+
+.drag-handle:hover {
+  color: var(--accent-strong);
+}
+
+.column-table .drop-before > td {
+  box-shadow: inset 0 2px 0 var(--blue);
+}
+
+.column-table .drop-after > td {
+  box-shadow: inset 0 -2px 0 var(--blue);
+}
+
 .column-actions {
   white-space: nowrap;
 }
@@ -901,15 +991,43 @@ legend.field-label {
   }
 
   .column-table .input:not(select, .input-short) {
-    width: 116px;
+    width: 108px;
+  }
+
+  .column-table .input-short {
+    width: 50px;
+  }
+
+  /* 「左に固定」を 2 行に折る */
+  .column-table th:nth-child(6) {
+    min-width: 38px;
+    white-space: normal;
   }
 
   .column-name {
     max-width: 104px;
   }
 
+  .column-table select.input {
+    width: 108px;
+  }
+
+  .column-table .check-all {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
   .column-actions .btn {
-    padding-inline: 4px;
+    padding-inline: 3px;
+  }
+
+  .column-name:has(.drag-handle) {
+    padding-left: 18px;
+  }
+
+  .drag-handle {
+    width: 16px;
   }
 }
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeApp, openApp, problem } from '../../../test/fakeApi';
 import type { ScreenConfig } from './screenTypes';
@@ -301,4 +301,52 @@ it('接続の DB によって文字の検索で大文字と小文字を区別す
   open();
 
   expect(await screen.findByText('Oracle では、文字の検索で大文字と小文字を区別します（「abc を含む」で「ABC」は出ません）。')).toBeVisible();
+});
+
+const many = { ...orders, columns: Array.from({ length: 12 }, (_, i) => column(`C${i + 1}`, `項目${i + 1}`)) };
+const namesOf = (value: ScreenConfig) => value.columns.map((x) => x.name);
+
+it('列をドラッグして、離れた場所へ並べ替えられる', async () => {
+  const app = open({}, many);
+  await goTo('列');
+  const rowOf = (name: string) => screen.getByLabelText(`${name}の表示名`).closest('tr')!;
+  const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+  fireEvent.dragStart(rowOf('C12').querySelector('.drag-handle')!, { dataTransfer });
+  // jsdom の要素は高さが 0 のため、下半分に落とした扱いになる
+  fireEvent.dragOver(rowOf('C1'), { dataTransfer, clientY: 1 });
+  expect(rowOf('C1')).toHaveClass('drop-after');
+  fireEvent.drop(rowOf('C1'), { dataTransfer });
+  await save();
+
+  expect(namesOf(await savedBy(app))).toEqual(['C1', 'C12', ...Array.from({ length: 10 }, (_, i) => `C${i + 2}`)]);
+});
+
+it('列を絞り込み、見つかった列だけの表示をまとめて切り替える', async () => {
+  const app = open({}, many);
+  await goTo('列');
+  await userEvent.type(screen.getByLabelText('列を絞り込む'), '項目１{Enter}');
+  // 1、10、11、12
+  expect(screen.getByText('12 列のうち 4 列')).toBeVisible();
+  expect(screen.queryByLabelText('C2の表示名')).toBeNull();
+  expect(screen.getByRole('button', { name: 'C10を上へ' })).toBeDisabled();
+  expect(app.of(`PUT ${PATH}/s1`)).toHaveLength(0);
+
+  await userEvent.click(screen.getByLabelText('見つかった列の表示をまとめて切り替える'));
+  await userEvent.clear(screen.getByLabelText('列を絞り込む'));
+  expect(screen.getByLabelText('すべての列の表示をまとめて切り替える')).toBePartiallyChecked();
+  await save();
+
+  expect((await savedBy(app)).columns.filter((x) => !x.visible).map((x) => x.name)).toEqual(['C1', 'C10', 'C11', 'C12']);
+});
+
+it('絞り込んでいても、誤りのある列は隠さない', async () => {
+  open({ [`PUT ${PATH}/s1`]: () => Response.json({ code: 'validation_failed', errors: [{ field: 'columns[1].label', message: '表示名を入力してください。' }] }, { status: 422 }) }, many);
+  await goTo('列');
+  await userEvent.type(screen.getByLabelText('C2の表示名'), 'x');
+  await userEvent.type(screen.getByLabelText('列を絞り込む'), 'C5');
+  expect(screen.queryByLabelText('C2の表示名')).toBeNull();
+  await save();
+
+  expect(await screen.findByText('表示名を入力してください。')).toBeVisible();
+  expect(screen.getByLabelText('C2の表示名')).toBeInvalid();
 });

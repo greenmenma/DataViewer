@@ -34,6 +34,8 @@ export interface VersionedForm<T> {
   isSaving: boolean;
   errors: FieldErrors;
   clearError: (name: string) => void;
+  /** 保存していない変更を取り消す。 */
+  reset: () => void;
   /** 保存できたら true。 */
   submit: () => Promise<boolean>;
   /** 保存を試した回数。終わるたびに増える。 */
@@ -221,6 +223,10 @@ export function useVersionedForm<T extends object>({
       (name: string) => setErrors(({ [name]: _, ...rest }) => rest),
       [],
     ),
+    reset: () => {
+      setDraft(undefined);
+      setErrors({});
+    },
     submit: () => submit(),
     submitCount,
     fail,

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFeedback } from '../../../ui/Feedback';
 import { FieldErrorsContext } from '../../../ui/Field';
+import { useSaveShortcut } from '../../../ui/useSaveShortcut';
 import type { VersionedForm } from './useVersionedForm';
 
 interface SettingsFormProps<T> {
@@ -15,6 +17,9 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
   const ref = useRef<HTMLFormElement>(null);
   const [orphans, setOrphans] = useState<string[]>([]);
   const { errors, isSaving, isDirty, isNew, clearError, submitCount } = form;
+  const { confirm } = useFeedback();
+  const canSave = !isSaving && (isDirty || isNew);
+  useSaveShortcut(() => canSave && ref.current!.requestSubmit());
 
   // 誤りが変わらない限り、欄を描き直さない
   const context = useMemo(() => ({ errors, clear: clearError }), [errors, clearError]);
@@ -49,6 +54,21 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
     }
   }, [submitCount]);
 
+  const reset = async () => {
+    const isAccepted = await confirm({
+      title: '変更を元に戻しますか',
+      body: <p>保存していない変更が消えます。</p>,
+      action: '元に戻す',
+      cancel: 'やめる',
+      isDanger: true,
+    });
+    if (isAccepted) {
+      form.reset();
+      // 押したボタンは消えるため、見出しに移す
+      heading.current?.focus();
+    }
+  };
+
   return (
     <form
       ref={ref}
@@ -67,7 +87,12 @@ export function SettingsForm<T>({ form, title, actions, children }: SettingsForm
         {isDirty && <span className="settings-dirty">保存していない変更があります</span>}
         <div className="settings-actions">
           {actions}
-          <button type="submit" className="btn btn-primary" disabled={isSaving || !(isDirty || isNew)}>
+          {isDirty && !isNew && (
+            <button type="button" className="btn" disabled={isSaving} onClick={() => void reset()}>
+              元に戻す
+            </button>
+          )}
+          <button type="submit" className="btn btn-primary" disabled={!canSave} title="Ctrl+S でも保存できます" aria-keyshortcuts="Control+S Meta+S">
             {isSaving ? '保存中…' : '保存'}
           </button>
         </div>

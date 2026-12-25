@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 export interface TabItem<K extends string> {
   key: K;
@@ -17,6 +17,18 @@ interface TabsProps<K extends string> {
 /** 内容を切り替えるタブ。隠れている内容も残すため、入力は消えない。 */
 export function Tabs<K extends string>({ label, items, selected, onSelect }: TabsProps<K>) {
   const id = useId();
+  const list = useRef<HTMLDivElement>(null);
+  const shown = useRef(selected);
+
+  // 下までスクロールしたまま切り替えても、内容の先頭から見せる
+  useLayoutEffect(() => {
+    if (shown.current === selected) return;
+    shown.current = selected;
+    const panel = document.getElementById(`${id}-panel-${selected}`)!;
+    if (panel.getBoundingClientRect().top < list.current!.getBoundingClientRect().bottom) {
+      panel.scrollIntoView({ block: 'start' });
+    }
+  }, [id, selected]);
 
   const move = (e: KeyboardEvent) => {
     const index = items.findIndex((x) => x.key === selected);
@@ -31,7 +43,7 @@ export function Tabs<K extends string>({ label, items, selected, onSelect }: Tab
 
   return (
     <>
-      <div className="tabs tab-list" role="tablist" aria-label={label} onKeyDown={move}>
+      <div ref={list} className="tabs tab-list" role="tablist" aria-label={label} onKeyDown={move}>
         {items.map(({ key, name, hasError }) => (
           <button
             key={key}

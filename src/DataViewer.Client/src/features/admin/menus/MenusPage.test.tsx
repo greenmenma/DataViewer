@@ -285,3 +285,13 @@ it('検索画面の一覧を読めないときは、削除できるツリーを�
   expect(await screen.findByRole('button', { name: /再試行|もう一度|再読み込み/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: '削除' })).toBeNull();
 });
+
+it('項目が多いときは名前で絞り込め、見つけた項目の上のフォルダーも見せる', async () => {
+  const more = Array.from({ length: 8 }, (_, i) => menu(`m${i}`, `業務${i}`, null, i + 10));
+  open('b', { [`GET ${PATH}`]: () => [...menus, ...more] });
+  await userEvent.type(await screen.findByLabelText('メニューの一覧を絞り込む'), '受注');
+
+  const list = within(screen.getByRole('list', { name: 'メニューの一覧' }));
+  expect(list.getAllByRole('link').map((x) => x.querySelector('span')!.textContent)).toEqual(['全体', '販売', '受注']);
+  expect(list.getByRole('link', { name: /受注/ }).closest('li')).toHaveAttribute('draggable', 'false');
+});

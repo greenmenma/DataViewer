@@ -152,3 +152,40 @@ it('確認の最中に入力を変えたら、変える前の値での結果は�
   await waitFor(() => expect(screen.getByRole('button', { name: '接続を確認' })).toBeEnabled());
   expect(screen.queryByText('接続できました。')).toBeNull();
 });
+
+it('Ctrl+S で保存し、変更がなければ送らない', async () => {
+  const app = open(undefined, { [`PUT ${PATH}/c1`]: () => ({ ...sales, version: 4 }) });
+  const name = await screen.findByLabelText('名前');
+  await userEvent.keyboard('{Control>}s{/Control}');
+  expect(app.of(`PUT ${PATH}/c1`)).toHaveLength(0);
+
+  await userEvent.type(name, '2');
+  await userEvent.keyboard('{Control>}s{/Control}');
+  await waitFor(() => expect(app.of(`PUT ${PATH}/c1`)).toHaveLength(1));
+});
+
+it('保存していない変更を、確かめてから元に戻す', async () => {
+  open();
+  const name = await screen.findByLabelText('名前');
+  expect(screen.queryByRole('button', { name: '元に戻す' })).toBeNull();
+  await userEvent.type(name, '2');
+  await userEvent.click(screen.getByRole('button', { name: '元に戻す' }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'やめる' }));
+  expect(name).toHaveValue('販売DB2');
+
+  await userEvent.click(screen.getByRole('button', { name: '元に戻す' }));
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '元に戻す' }));
+  await waitFor(() => expect(screen.getByLabelText('名前')).toHaveValue('販売DB'));
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+});
+
+it('接続が多いときだけ、名前で絞り込める', async () => {
+  const items = Array.from({ length: 11 }, (_, i) => ({ ...sales, id: `c${i + 1}`, value: { ...sales.value, name: `ＤＢ${i + 1}` } }));
+  open(undefined, { [`GET ${PATH}`]: () => items });
+  const filter = await screen.findByRole('searchbox');
+  await userEvent.type(filter, 'db11');
+  expect(screen.getByRole('link', { name: /ＤＢ11/ })).toBeVisible();
+  expect(screen.queryByRole('link', { name: /ＤＢ2/ })).toBeNull();
+  await userEvent.type(filter, 'x');
+  expect(screen.getByText('見つかりません')).toBeVisible();
+});

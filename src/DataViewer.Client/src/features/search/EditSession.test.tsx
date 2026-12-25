@@ -539,3 +539,17 @@ it('選択肢と置き換えの両方がある列では、行にまだない値�
 
   await waitFor(() => expect(cellAt(1, 2)).toHaveTextContent('大阪'));
 });
+
+it('入力中のセルも、Ctrl+S で確定してから保存する', async () => {
+  const app = open({
+    [`${API}/changes`]: () => ({ rows: [savedRow('id-1', { ID: 'N1', PRICE: '2000', NAME: '名前1' })], reload: false }),
+  });
+  await start();
+  await userEvent.dblClick(cellAt(1, 1));
+  await userEvent.keyboard('{Control>}a{/Control}2000{Control>}s{/Control}');
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  expect(app.of(`${API}/changes`)[0]!.body).toMatchObject({ updates: [{ clientId: 'id-1', values: { PRICE: '2000' } }] });
+  // 続けてキーボードで操作できる
+  expect(document.activeElement?.closest('[role="grid"]')).not.toBeNull();
+});
