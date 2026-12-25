@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+  <!--
+    通しのテスト（Playwright） のファイルを、Visual Studio のソリューション エクスプローラーに出すためだけのプロジェクト。何もビルドしない。
+    npm の部品とビルド結果は、数が多く VS が重くなるため出さない。
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="**/*" Exclude="node_modules/**;dist/**;bin/**;obj/**;test-results/**;playwright-report/**;*.tsbuildinfo;*.csproj;*.user" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,38 @@
 <Solution>
+  <Folder Name="/.claude/">
+    <File Path=".claude/launch.json" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/dataviewer-overview.html" />
+  </Folder>
+  <Folder Name="/docs/deployment/">
+    <File Path="docs/deployment/acceptance.md" />
+    <File Path="docs/deployment/app-service.md" />
+    <File Path="docs/deployment/iis.md" />
+  </Folder>
+  <Folder Name="/docs/superpowers/" />
+  <Folder Name="/docs/superpowers/plans/">
+    <File Path="docs/superpowers/plans/2026-12-22-stage1-foundation.md" />
+    <File Path="docs/superpowers/plans/2026-12-22-stage2-settings-and-permissions.md" />
+    <File Path="docs/superpowers/plans/2026-12-22-stage3-search-and-grid.md" />
+    <File Path="docs/superpowers/plans/2026-12-23-stage4-edit.md" />
+    <File Path="docs/superpowers/plans/2026-12-23-stage5-gantt.md" />
+    <File Path="docs/superpowers/plans/2026-12-23-stage6-output.md" />
+    <File Path="docs/superpowers/plans/2026-12-23-stage7-transfer-and-finish.md" />
+    <File Path="docs/superpowers/plans/2026-12-24-aspire-debug.md" />
+  </Folder>
+  <Folder Name="/docs/superpowers/specs/">
+    <File Path="docs/superpowers/specs/2026-12-22-dataviewer-design.md" />
+    <File Path="docs/superpowers/specs/2026-12-22-dataviewer-detailed-design.md" />
+    <File Path="docs/superpowers/specs/2026-12-24-aspire-debug-design.md" />
+  </Folder>
+  <Folder Name="/scripts/" />
+  <Folder Name="/scripts/iis/">
+    <File Path="scripts/iis/Setup-DataViewerSite.ps1" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/DataViewer.AppHost/DataViewer.AppHost.csproj" />
+    <Project Path="src/DataViewer.Client/DataViewer.Client.csproj" />
     <Project Path="src/DataViewer.Core/DataViewer.Core.csproj" />
     <Project Path="src/DataViewer.Infrastructure/DataViewer.Infrastructure.csproj" />
     <Project Path="src/DataViewer.Server/DataViewer.Server.csproj" />
@@ -8,6 +40,22 @@
   <Folder Name="/tests/">
     <Project Path="tests/DataViewer.Core.Tests/DataViewer.Core.Tests.csproj" />
     <Project Path="tests/DataViewer.Database.Tests/DataViewer.Database.Tests.csproj" />
+    <Project Path="tests/DataViewer.E2E/DataViewer.E2E.csproj" />
     <Project Path="tests/DataViewer.Integration.Tests/DataViewer.Integration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Shared/">
+    <File Path="tests/Shared/FakeExternalDatabase.cs" />
+    <File Path="tests/Shared/FakeScreenDatabase.cs" />
+    <File Path="tests/Shared/FakeScreenWriter.cs" />
+  </Folder>
+  <Folder Name="/ソリューション項目/">
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="README.md" />
+    <File Path="dotnet-tools.json" />
+    <File Path="global.json" />
+    <File Path="memo.md" />
+    <File Path="nuget.config" />
   </Folder>
 </Solution>
