@@ -18,6 +18,8 @@ export interface ColumnsDiff {
   added: string[];
   removed: string[];
   changed: { name: string; before: ColumnType; after: ColumnType }[];
+  /** 列名のままの表示名を、DB のコメントに変える列。 */
+  labeled: { name: string; label: string }[];
   /** 画像など、画面に出せない型の列。 */
   unsupported: string[];
 }
@@ -32,6 +34,9 @@ function isTypeChanged(column: ScreenColumn, found: PreviewColumn): boolean {
   return !isChosen && (column.dbType !== found.dbType || found.type === 'text');
 }
 
+/** DB のコメント。なければ列名。 */
+const labelOf = ({ name, comment }: PreviewColumn) => comment || name;
+
 /** 今の列と、試し実行で見つかった列の違い。 */
 export function diffColumns(columns: ScreenColumn[], preview: ScreenPreview): ColumnsDiff {
   const found = new Map(preview.columns.filter((x) => x.isSupported).map((x) => [x.name, x]));
@@ -43,17 +48,22 @@ export function diffColumns(columns: ScreenColumn[], preview: ScreenPreview): Co
       const next = found.get(x.name);
       return next && isTypeChanged(x, next) ? [{ name: x.name, before: x.type, after: next.type }] : [];
     }),
+    // 管理者が直した表示名は変えない
+    labeled: columns.flatMap(({ name, label }) => {
+      const next = found.get(name);
+      return next && label === name && labelOf(next) !== name ? [{ name, label: labelOf(next) }] : [];
+    }),
     unsupported: preview.columns.filter((x) => !x.isSupported).map((x) => x.name),
   };
 }
 
-/** 試し実行の結果を列に反映する。残る列の表示名、幅、順番などは変えない。 */
+/** 試し実行の結果を列に反映する。残る列の幅、順番などと、管理者が直した表示名は変えない。 */
 export function mergeColumns(
   config: ScreenConfig,
   preview: ScreenPreview,
 ): Pick<ScreenConfig, 'source' | 'columns' | 'initialSort' | 'restrictions'> {
   const found = new Map(preview.columns.filter((x) => x.isSupported).map((x) => [x.name, x]));
-  const { added, changed } = diffColumns(config.columns, preview);
+  const { added, changed, labeled } = diffColumns(config.columns, preview);
   const hasMarker = hasFilterMarker(config.source);
 
   const kept = config.columns.flatMap((column): ScreenColumn[] => {
@@ -62,19 +72,21 @@ export function mergeColumns(
       return [];
     }
     const dbType = next.dbType;
+    const label = labeled.find((x) => x.name === column.name)?.label ?? column.label;
     if (!changed.some((x) => x.name === column.name)) {
-      return [{ ...column, dbType }];
+      return [{ ...column, label, dbType }];
     }
     const canKeep = column.aggregate && aggregatesFor(next.type).includes(column.aggregate);
-    return [{ ...column, dbType, type: next.type, format: null, aggregate: canKeep ? column.aggregate : null }];
+    return [{ ...column, label, dbType, type: next.type, format: null, aggregate: canKeep ? column.aggregate : null }];
   });
   const columns = [
     ...kept,
     ...added.map((name): ScreenColumn => {
-      const { type, dbType, sortable, filterable } = found.get(name)!;
+      const next = found.get(name)!;
+      const { type, dbType, sortable, filterable } = next;
       return {
         name,
-        label: name,
+        label: labelOf(next),
         type,
         dbType,
         format: null,
@@ -89,6 +101,8 @@ export function mergeColumns(
         aggregate: null,
         editable: true,
         validation: null,
+        display: null,
+        link: null,
       };
     }),
   ];

@@ -1,3 +1,4 @@
+using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 
 namespace DataViewer.Core.Queries;
@@ -5,7 +6,12 @@ namespace DataViewer.Core.Queries;
 public sealed record QueryResult(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<object?>> Rows);
 
 /// <summary>外部 DB への接続や問い合わせの失敗。文言に接続文字列とパスワードを含めない。</summary>
-public sealed class ExternalDatabaseException(string message) : Exception(message);
+public class ExternalDatabaseException(string message) : Exception(message);
+
+/// <summary>SQL で使う本人の情報を取得できていない。空の値で実行すると、誤った結果を正しい結果のように見せてしまう。</summary>
+/// <param name="name">パラメーターの名前。</param>
+public sealed class UserAttributeUnavailableException(string name) : ExternalDatabaseException(
+    $"利用者の{(name.Equals(UserAttributes.Department, StringComparison.OrdinalIgnoreCase) ? "所属名" : "表示名")}を取得できません。しばらくしてから、もう一度お試しください。");
 
 public interface IExternalDatabase
 {

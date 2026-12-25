@@ -25,8 +25,10 @@ public static class ScreensApi
                 .OrderBy(x => x.Value.Value.Name, StringComparer.CurrentCulture)
                 .Select(x => new VersionedItem<ScreenConfig>(x.Key, x.Value.Value, x.Value.Version)));
 
-        group.MapPost("/", (NewItem<ScreenConfig> body, HttpContext context, CancellationToken ct, bool @unchecked = false)
-            => SaveAsync(Guid.CreateVersion7().ToString(), body.Value, 0, @unchecked, context, ct));
+        // place を付けると、メニューのツリーの parentId の下（なければ最上位）に、開くためのボタンも作る
+        group.MapPost("/", (NewItem<ScreenConfig> body, HttpContext context, CancellationToken ct, bool @unchecked = false,
+            bool place = false, string? parentId = null)
+            => SaveAsync(Guid.CreateVersion7().ToString(), body.Value, 0, @unchecked, context, ct, place, parentId));
 
         group.MapPut("/{id}", (string id, VersionedInput<ScreenConfig> body, HttpContext context, CancellationToken ct,
             bool @unchecked = false) => SaveAsync(id, body.Value, body.Version, @unchecked, context, ct));
@@ -49,7 +51,8 @@ public static class ScreensApi
     }
 
     private static async Task<IResult> SaveAsync(
-        string id, ScreenConfig input, int version, bool isUnchecked, HttpContext context, CancellationToken ct)
+        string id, ScreenConfig input, int version, bool isUnchecked, HttpContext context, CancellationToken ct,
+        bool isPlaced = false, string? parentId = null)
     {
         var services = context.RequestServices;
         var store = services.GetRequiredService<IConfigStore>();
@@ -63,6 +66,15 @@ public static class ScreensApi
         }
 
         ThrowIfAny(ScreenValidator.ValidateInput(config, snapshot));
+        var chain = PermissionChain.For(snapshot);
+        var before = snapshot.Find<ScreenConfig>(ConfigType.Screen, id)?.Value;
+        if ((isPlaced || chain.PlaceOf(id) is not null) && config.Path != before?.Path
+            && MenuRelocation.Validate(
+                config.Path, MenuRelocation.PathOf(chain.Tree, isPlaced ? parentId : chain.PlaceOf(id)!.Value.ParentId)) is { } outside)
+        {
+            throw new ConfigValidationException([new("path", outside)]);
+        }
+
         ThrowIfAny(new ScreenValidator().Validate(snapshot.With([new SaveConfig(ConfigType.Screen, id, config, version)])));
         if (!isUnchecked)
         {
@@ -76,10 +88,27 @@ public static class ScreensApi
             }
         }
 
-        var after = await store.ApplyAsync(
-            [new SaveConfig(ConfigType.Screen, id, config, version)], services.GetRequiredService<ICurrentUser>().UserId, ct);
+        var changes = new List<ConfigChange> { new SaveConfig(ConfigType.Screen, id, config, version) };
+        string? menuId = null;
+        if (isPlaced)
+        {
+            menuId = Guid.CreateVersion7().ToString();
+            var system = snapshot.Find<SystemSettings>(ConfigType.AppSetting, SystemSettings.Key)?.Value ?? new();
+            var order = chain.Tree.Children(parentId).Select(x => x.Value.SortOrder + 1).DefaultIfEmpty(0).Max();
+            changes.Add(new SaveConfig(ConfigType.Menu, menuId, new MenuConfig(
+                parentId, order, config.Name, "", system.BaseColor, "#ffffff", BuiltinIcons.Prefix + "table", MenuLinkType.Screen, id), 0));
+        }
+        else if (before is not null && before.Name != config.Name)
+        {
+            // ボタンに別の名前を付けていなければ、画面の名前に合わせる
+            changes.AddRange(chain.Tree.All
+                .Where(x => x.Value.LinkType == MenuLinkType.Screen && x.Value.Target == id && x.Value.Name == before.Name)
+                .Select(x => new SaveConfig(ConfigType.Menu, x.Id, x.Value with { Name = config.Name }, x.Version)));
+        }
+
+        var after = await store.ApplyAsync(changes, services.GetRequiredService<ICurrentUser>().UserId, ct);
         var saved = after.Find<ScreenConfig>(ConfigType.Screen, id)!;
-        return Results.Ok(new VersionedItem<ScreenConfig>(id, saved.Value, saved.Version));
+        return Results.Ok(new { Id = id, saved.Value, saved.Version, MenuId = menuId });
     }
 
     /// <summary>利用者が使う SQL をひととおり実行して確かめる。</summary>
@@ -119,6 +148,12 @@ public static class ScreensApi
             if (column.Options?.Sql is { } sql && !string.IsNullOrWhiteSpace(sql))
             {
                 await CheckOptionsAsync($"columns[{i}].options", config.ConnectionId, sql, view, context, ct);
+            }
+
+            if (column.Display is { Source: DisplaySource.Sql, Sql: { } display })
+            {
+                await CheckOptionsAsync(
+                    $"columns[{i}].display", column.Display.ConnectionId ?? config.ConnectionId, display, view, context, ct, "表示の置き換え");
             }
         }
 
@@ -166,16 +201,21 @@ public static class ScreensApi
     }
 
     private static async Task CheckOptionsAsync(
-        string field, string connectionId, string sql, ScreenView view, HttpContext context, CancellationToken ct)
+        string field, string connectionId, string sql, ScreenView view, HttpContext context, CancellationToken ct,
+        string label = "選択肢")
     {
         try
         {
             await context.RequestServices.GetRequiredService<IExternalDatabase>()
                 .QueryAsync(connectionId, sql, view.UserParameters, 1, ct);
         }
+        catch (MissingParameterException ex) when (view.IsUnavailable(ex.Name))
+        {
+            throw new UserAttributeUnavailableException(ex.Name);
+        }
         catch (ExternalDatabaseException ex)
         {
-            throw new ConfigValidationException([new(field, $"選択肢の SQL を実行できません。{ex.Message}")]);
+            throw new ConfigValidationException([new(field, $"{label}の SQL を実行できません。{ex.Message}")]);
         }
     }
 
@@ -194,16 +234,17 @@ public static class ScreensApi
         ThrowIfAny(ScreenValidator.ValidateInput(config, snapshot)
             .Where(x => x.Field.StartsWith("source.", StringComparison.Ordinal) && x.Field != "source.keyColumns"));
 
-        var statement = new ScreenQuery(ViewOf(config, snapshot, context), NoFilter, Today(snapshot, context)).Preview(ScreenPreview.MaxRows);
-        var watch = Stopwatch.StartNew();
         try
         {
+            var statement = new ScreenQuery(ViewOf(config, snapshot, context), NoFilter, Today(snapshot, context)).Preview(ScreenPreview.MaxRows);
+            var watch = Stopwatch.StartNew();
             var result = await ExecuteAsync(SourceField(config), () => database.ExecuteAsync(
                 config.ConnectionId, statement, config.Source.TimeoutSeconds, withKeyInfo: true, ct));
             var elapsed = watch.Elapsed;
             var provider = snapshot.ProviderOf(config.ConnectionId);
             result = await TableCatalog.AddPrimaryKeyAsync(external, config.ConnectionId, provider, config.Source, result, ct);
-            return Results.Ok(ScreenPreview.Create(config, provider, result, statement.Text, elapsed));
+            var comments = await TableCatalog.FindCommentsAsync(external, config.ConnectionId, provider, config.Source, result, ct);
+            return Results.Ok(ScreenPreview.Create(config, provider, result, statement.Text, elapsed, comments));
         }
         catch (ExternalDatabaseException ex)
         {

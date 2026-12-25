@@ -11,6 +11,8 @@ interface Props {
   onChange: (value: FilterGroup) => void;
   /** 最後に検索した条件。 */
   searched: FilterGroup;
+  /** まだ一度も検索していない。 */
+  isIdle: boolean;
   /** 確かめて整えた条件を渡す。 */
   onSearch: (filter: FilterGroup) => void;
   isOpen: boolean;
@@ -20,7 +22,7 @@ interface Props {
 const countOf = (group: FilterGroup): number =>
   group.items.reduce((sum, x) => sum + (x.kind === 'group' ? countOf(x) : 1), 0);
 
-export function FilterPane({ screen, columns, value, onChange, searched, onSearch, isOpen, onToggle }: Props) {
+export function FilterPane({ screen, columns, value, onChange, searched, isIdle, onSearch, isOpen, onToggle }: Props) {
   const [dialog, setDialog] = useState<'save' | 'load'>();
   const [error, setError] = useState<string | null>(null);
   const prepared = prepareFilter(value, columns);
@@ -73,7 +75,7 @@ export function FilterPane({ screen, columns, value, onChange, searched, onSearc
               {error}
             </p>
           ) : (
-            isChanged && <p className="search-pending">変更した条件は、まだ検索していません</p>
+            isChanged && !isIdle && <p className="search-pending">変更した条件は、まだ検索していません</p>
           )}
           <button type="button" className="btn btn-quiet search-toggle" aria-expanded={isOpen} onClick={onToggle}>
             {isOpen ? '条件を閉じる' : `条件を開く（${count} 個）`}

@@ -73,7 +73,7 @@
 .splitter:hover,
 .splitter:focus-visible {
   outline: 0;
-  background: var(--green);
+  background: var(--accent);
 }
 
 .search-result {
@@ -331,7 +331,7 @@
 .column-splitter:hover,
 .column-splitter:focus-visible {
   outline: 0;
-  background: var(--green);
+  background: var(--accent);
 }
 
 /* 一覧（左）と、ガント（右） */
@@ -371,9 +371,9 @@
 }
 
 .btn[aria-pressed='true'] {
-  border-color: var(--green);
+  border-color: var(--accent);
   background: var(--band);
-  color: var(--green-strong);
+  color: var(--accent-strong);
   font-weight: 700;
 }
 

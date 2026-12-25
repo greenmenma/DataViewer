@@ -1,6 +1,7 @@
 using DataViewer.Core.Screens;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Settings;
+using DataViewer.Infrastructure.Storage;
 using DataViewer.Server.Authentication;
 
 namespace DataViewer.Server.Api;
@@ -17,7 +18,8 @@ public static class SystemSettingsApi
         });
 
         admin.MapPut("/settings/system", async (
-            VersionedValue<SystemSettings> body, ISettingsStore store, ICurrentUser user, CancellationToken ct) =>
+            VersionedValue<SystemSettings> body, ISettingsStore store, ICurrentUser user, Func<AppDbContext> open,
+            CancellationToken ct) =>
         {
             // JSON では null を渡せるため、型が string でも確かめる
             var value = new SystemSettings(
@@ -29,10 +31,17 @@ public static class SystemSettingsApi
                 body.Value?.CsvFormulaGuard ?? false,
                 body.Value?.DefaultPagingMode ?? PagingMode.Infinite,
                 body.Value?.DefaultPageSize ?? ScreenValidator.DefaultPageSize,
-                body.Value?.DefaultTimeoutSeconds ?? ScreenValidator.DefaultTimeoutSeconds);
+                body.Value?.DefaultTimeoutSeconds ?? ScreenValidator.DefaultTimeoutSeconds,
+                body.Value?.IconId ?? "",
+                body.Value?.BaseColor ?? SystemSettings.DefaultBaseColor);
             if (Validate(value, body.Version) is { } error)
             {
                 throw new ConfigValidationException([error]);
+            }
+
+            if (!await IconsApi.ExistsAsync(value.IconId, open, ct))
+            {
+                throw new ConfigValidationException([new("iconId", "選んだ画像は削除されています。アイコンを選び直してください。")]);
             }
 
             return new { version = await store.SaveAsync(SystemSettings.Key, value, body.Version, user.UserId, ct) };

@@ -43,11 +43,19 @@ public static class ScreenViewBuilder
     }
 
     private static Dictionary<string, object?> UserParameters(UserProfile profile, DateOnly today)
-        => new(StringComparer.OrdinalIgnoreCase)
+    {
+        var parameters = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             [UserAttributes.UserId] = profile.UserId,
             [UserAttributes.DisplayName] = profile.DisplayName,
             [UserAttributes.Department] = profile.Department,
             [UserAttributes.Today] = today.ToDateTime(TimeOnly.MinValue),
         };
+        foreach (var name in profile.Unavailable)
+        {
+            parameters.Remove(name);
+        }
+
+        return parameters;
+    }
 }

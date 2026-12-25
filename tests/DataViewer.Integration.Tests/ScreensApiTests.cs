@@ -115,6 +115,114 @@ public sealed class ScreensApiTests : IDisposable
     }
 
     [Fact]
+    public async Task 値を見せる文字に置き換える対応を_返した行の分だけ付ける()
+    {
+        await SetUpAsync(_app);
+        var config = Config();
+        await SaveAsync(_app, new SaveConfig(ConfigType.Screen, "s1", config with
+        {
+            Columns =
+            [
+                config.Columns[0] with { Display = new(DisplaySource.Sql, null, "SELECT ID, NAME FROM CUSTOMERS") },
+                config.Columns[1] with { Link = new("https://example.co.jp/{ID}") },
+                config.Columns[2] with { Link = new("https://example.co.jp/{AREA}") },
+            ],
+            Restrictions = [new("g", ["AREA"])],
+        }, 1), new SaveConfig(ConfigType.Group, "g", new GroupConfig("制限", "", [new UserListRule(["U1"])]), 0));
+        _options.OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], ["1", "東京商店"], ["2", "大阪商店"], ["9", "ほかの客"]));
+        var client = _app.CreateClient();
+
+        var screen = await client.GetJsonAsync(Url);
+        Assert.False(screen.GetProperty("searchOnOpen").GetBoolean());
+        Assert.Equal("https://example.co.jp/{ID}", screen.GetProperty("columns")[1].GetProperty("link").GetProperty("url").GetString());
+        Assert.DoesNotContain("CUSTOMERS", screen.GetRawText());
+
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["ID:int", "NAME:nvarchar"], ["1", "あ"], ["2", "い"], ["3", "う"]));
+        var rows = await (await PostAsync(client, "rows", Rows(columns: ["ID", "NAME"]))).ReadJsonAsync();
+
+        var labels = rows.GetProperty("labels").GetProperty("ID").EnumerateObject().ToDictionary(x => x.Name, x => x.Value.GetString());
+        Assert.Equal(new Dictionary<string, string?> { ["1"] = "東京商店", ["2"] = "大阪商店" }, labels);
+        // 値そのものは変えない
+        Assert.Equal("1", rows.GetProperty("rows")[0][0].GetString());
+    }
+
+    [Theory]
+    [InlineData(ColumnType.Boolean, "true", "false")]
+    [InlineData(ColumnType.Date, "2026-04-01T00:00:00", "2026-04-02T00:00:00")]
+    public async Task 書き方の違う日付とはいいいえも_見せる文字に置き換える(ColumnType type, string first, string second)
+    {
+        await SetUpAsync(_app);
+        var config = Config();
+        await SaveAsync(_app, new SaveConfig(ConfigType.Screen, "s1", config with
+        {
+            Columns = [config.Columns[0] with { Type = type, Aggregate = null, Display = new(DisplaySource.Sql, null, "SELECT A, B FROM M") }, .. config.Columns.Skip(1)],
+        }, 1));
+        object[] keys = type == ColumnType.Boolean ? [true, false] : [new DateTime(2026, 4, 1), new DateTime(2026, 4, 2)];
+        _options.OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], [keys[0], "甲"], [keys[1], "乙"]));
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["ID:x"], [first], [second]));
+
+        var rows = await (await PostAsync(_app.CreateClient(), "rows", Rows(sort: [], columns: ["ID"]))).ReadJsonAsync();
+
+        var labels = rows.GetProperty("labels").GetProperty("ID");
+        Assert.Equal(("甲", "乙"), (labels.GetProperty(first).GetString(), labels.GetProperty(second).GetString()));
+    }
+
+    [Theory]
+    [InlineData("SELECT ID, NAME FROM CUSTOMERS", 1)]
+    [InlineData("SELECT ID, NAME FROM CUSTOMERS WHERE OWNER = :userId", 2)]
+    public async Task 置き換えの対応は_本人の情報を使うSQLのときだけ_人ごとに読む(string sql, int expected)
+    {
+        var count = 0;
+        _options.OnQuery = (_, _, _) =>
+        {
+            Interlocked.Increment(ref count);
+            return Task.FromResult(FakeExternalDatabase.Rows(["V", "L"], ["1", "東京商店"]));
+        };
+        var column = Config().Columns[0] with { Display = new(DisplaySource.Sql, null, sql) };
+        var displays = _app.Services.GetRequiredService<Server.Access.ColumnDisplays>();
+
+        foreach (var user in new[] { "U1", "U2" })
+        {
+            var view = ScreenViewBuilder.Unrestricted(Config(), DatabaseProvider.SqlServer,
+                new UserProfile(user, user, "", new Dictionary<string, string?>(), true), new DateOnly(2026, 12, 25));
+            Assert.Equal("東京商店", (await displays.FindAsync(view, column, Ct))!["1"]);
+        }
+
+        Assert.Equal(expected, count);
+    }
+
+    [Fact]
+    public async Task 本人の所属名を取得できないとき_それを使う画面は空の結果ではなく理由を返す()
+    {
+        using var app = TestApp.SignedInAs("U1", "admin", x =>
+        {
+            x.AddSingleton<IScreenDatabase>(_database);
+            x.AddSingleton<IExternalDatabase>(_options);
+            x.AddSingleton<Server.Access.IDirectoryUsers>(new FailedDirectory());
+        });
+        await SetUpAsync(app);
+        await SaveAsync(app, new SaveConfig(ConfigType.Screen, "s1", Config() with { Restrictions = [new("g", RowFilterSql: "DEPT <> :department")] }, 1),
+            new SaveConfig(ConfigType.Group, "g", new GroupConfig("制限", "", [new UserListRule(["U1"])]), 0));
+
+        var response = await PostAsync(app.CreateClient(), "rows", Rows());
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var problem = await response.ReadJsonAsync();
+        Assert.Equal("external_unavailable", problem.GetProperty("code").GetString());
+        Assert.Contains("所属名", problem.GetProperty("detail").GetString());
+        Assert.Empty(_database.Statements);
+    }
+
+    private sealed class FailedDirectory : Server.Access.IDirectoryUsers
+    {
+        public Task<Server.Access.DirectoryResult> FindAsync(string userId, CancellationToken ct)
+            => Task.FromResult(new Server.Access.DirectoryResult(Server.Access.DirectoryState.Failed, Reason: "停止中"));
+
+        public Task<IReadOnlyList<Server.Access.DirectoryUser>> ListAsync(CancellationToken ct)
+            => Task.FromResult<IReadOnlyList<Server.Access.DirectoryUser>>([]);
+    }
+
+    [Fact]
     public async Task 一行多く取って続きの有無を決め_並べ替えだけの列は返さない()
     {
         await SetUpAsync(_app);

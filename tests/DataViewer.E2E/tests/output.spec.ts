@@ -57,10 +57,38 @@ async function addGroup(page: Page, name: string, userIds: string[]) {
   await save(page);
 }
 
+/** 「全体」で利用を許可する。閲覧は、フォルダーや画面ごとに許可するため、未設定に戻す。 */
+async function allowUse(page: Page, ...groups: string[]) {
+  await openSection(page, 'メニュー');
+  await selectNode(page, '全体');
+  for (const group of groups) {
+    await page.getByLabel('追加するグループ').selectOption(group);
+    await page.getByRole('button', { name: 'グループを追加' }).click();
+    await clearView(page, group);
+  }
+  await save(page);
+}
+
+/** 追加した相手の閲覧を、「許可」から「拒否」を経て「未設定」に戻す。 */
+async function clearView(page: Page, name: string) {
+  await page.getByRole('button', { name: `${name}の閲覧：許可` }).click();
+  await page.getByRole('button', { name: `${name}の閲覧：拒否` }).click();
+}
+
+/** ツリーの項目を選ぶ。 */
+async function selectNode(page: Page, name: string) {
+  await page.getByRole('list', { name: 'メニューの一覧' }).getByRole('link').filter({ has: page.getByText(name, { exact: true }) }).click();
+}
+
+/** 設定の区分（「権限」など）を開く。 */
+async function openTab(page: Page, name: string) {
+  await page.getByRole('navigation', { name: '設定の区分' }).getByRole('link', { name, exact: true }).click();
+}
+
 /** SQL を書く検索画面を作る。 */
 async function addScreen(page: Page, name: string, url: string, sql: string, keys: string[], labels: string[][]) {
-  await openSection(page, '検索画面');
-  await page.getByRole('link', { name: '検索画面を追加' }).click();
+  await openSection(page, 'メニュー');
+  await page.getByRole('link', { name: '＋ 検索画面' }).click();
   // 前の検索画面の内容が消えてから入力する
   await expect(page.getByRole('heading', { name: '新しい検索画面' })).toBeVisible();
   await page.getByLabel('名前', { exact: true }).fill(name);
@@ -78,13 +106,16 @@ async function addScreen(page: Page, name: string, url: string, sql: string, key
   for (const [column, label] of labels) {
     await page.getByLabel(`${column}の表示名`).fill(label!);
   }
+  await page.getByRole('tab', { name: '一覧とガント', exact: true }).click();
+  await page.getByRole('checkbox', { name: '開いたときに検索する' }).check();
   await save(page);
 }
 
 /** 検索画面の権限で、グループに許可を与える（欄を 1 回押すと「許可」）。 */
 async function allow(page: Page, target: string, group: string, rights: string[]) {
-  await openSection(page, '権限の割り当て');
-  await page.getByRole('list', { name: '権限の対象' }).locator('a[href*="/Screen:"]').getByText(target, { exact: true }).click();
+  await openSection(page, 'メニュー');
+  await selectNode(page, target);
+  await openTab(page, '権限');
   await expect(page.getByRole('heading', { name: `${target}の権限` })).toBeVisible();
   await page.getByLabel('追加するグループ').selectOption(group);
   await page.getByRole('button', { name: 'グループを追加' }).click();
@@ -130,12 +161,7 @@ test('管理者が出力と印刷を許可し、利用者が10万行をExcelで�
     [['order_no', '受注番号'], ['customer', '得意先'], ['n', '枝番']]);
   await addGroup(admin, '営業部', ['U2001']);
   await addGroup(admin, '閲覧のみ', ['U3001']);
-  await openSection(admin, '利用許可');
-  for (const group of ['営業部', '閲覧のみ']) {
-    await admin.getByLabel('追加するグループ').selectOption(group);
-    await admin.getByRole('button', { name: 'グループを追加' }).click();
-  }
-  await save(admin);
+  await allowUse(admin, '営業部', '閲覧のみ');
   await allow(admin, '受注一覧', '営業部', ['閲覧', '出力', '印刷']);
   await allow(admin, '受注一覧', '閲覧のみ', ['閲覧']);
   await allow(admin, '数式の確認', '営業部', ['閲覧', '出力']);

@@ -33,6 +33,8 @@ interface Options {
   page: number;
   /** 管理者が画面の内容を変えていたときに呼ぶ。 */
   onOutdated: () => void;
+  /** まだ検索していない。DB に問い合わせず、行も持たない。 */
+  isIdle?: boolean;
   /** ガントを出しているか。出しているなら、合計と一緒に表示期間を取る。 */
   withGantt?: boolean;
 }
@@ -44,7 +46,7 @@ export interface TotalsResponse {
 }
 
 /** 行、件数、合計を別々に取得する。行は、件数と合計を待たずに出す。 */
-export function useSearch({ screen, visible, sort, request, page, onOutdated, withGantt = false }: Options) {
+export function useSearch({ screen, visible, sort, request, page, onOutdated, isIdle = false, withGantt = false }: Options) {
   const path = screenPath(screen.id);
   const isPaged = screen.paging.mode === 'page';
   const maxRows = isPaged ? screen.paging.pageSize : MAX_ROWS;
@@ -62,17 +64,19 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated, wi
     ...options,
     queryKey: ['search-count', screen.id, request],
     queryFn: ({ signal }) => apiSend<{ count: number }>('POST', `${path}/count`, { filter: request.filter }, { signal }),
+    enabled: !isIdle,
   });
   const totals = useQuery({
     ...options,
     queryKey: ['search-totals', screen.id, request],
     queryFn: ({ signal }) => apiSend<TotalsResponse>('POST', `${path}/totals`, { filter: request.filter }, { signal }),
-    enabled: hasTotals || withGantt,
+    enabled: !isIdle && (hasTotals || withGantt),
   });
 
   const [source, setSource] = useState<RowSource | null>(null);
   const previous = useRef<{ request: SearchRequest; page: number; source: RowSource } | null>(null);
   useLayoutEffect(() => {
+    if (isIdle) return;
     const start = isPaged ? page * maxRows : 0;
     const created = new RowSource({
       fields,
@@ -105,7 +109,7 @@ export function useSearch({ screen, visible, sort, request, page, onOutdated, wi
     previous.current = { request, page, source: created };
     setSource(created);
     return () => created.dispose();
-  }, [path, fields, stableSort, request, isPaged, page, maxRows]);
+  }, [path, fields, stableSort, request, isPaged, page, maxRows, isIdle]);
 
   const total = count.data?.count;
   useLayoutEffect(() => {

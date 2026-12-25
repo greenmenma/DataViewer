@@ -117,4 +117,39 @@ public abstract class ScreenPreviewTests
         var preview = await PreviewAsync(new(SourceMode.Table, table.Schema, table.Name));
         Assert.Equal("7", preview.Rows.Single().Single());
     }
+
+    [Fact]
+    public async Task 列のコメントを_表からもSQLからも読める()
+    {
+        var provider = _fixture.Config.Provider;
+        await RecreateAsync("COMMENT_CASES", "ID INT, CUSTOMER INT");
+        await _fixture.ExecuteAsync(provider == DatabaseProvider.SqlServer
+            ? "EXEC sys.sp_addextendedproperty 'MS_Description', N'得意先', 'SCHEMA', 'dbo', 'TABLE', 'COMMENT_CASES', 'COLUMN', 'CUSTOMER'"
+            : "COMMENT ON COLUMN COMMENT_CASES.CUSTOMER IS '得意先'");
+
+        var name = provider == DatabaseProvider.PostgreSql ? "comment_cases" : "COMMENT_CASES";
+        var column = provider == DatabaseProvider.PostgreSql ? "customer" : "CUSTOMER";
+        Assert.Equal(new Dictionary<string, string> { [column] = "得意先" }, await CommentsAsync(new(SourceMode.Table, Table: name)));
+
+        if (provider == DatabaseProvider.Oracle)
+        {
+            await _fixture.ExecuteAsync("CREATE OR REPLACE SYNONYM COMMENT_ALIAS FOR COMMENT_CASES");
+            Assert.Equal(new Dictionary<string, string> { [column] = "得意先" }, await CommentsAsync(new(SourceMode.Table, Table: "COMMENT_ALIAS")));
+        }
+
+        // Oracle のドライバーは、SQL の結果の元の表を教えてくれないことがある
+        var bySql = await CommentsAsync(new(SourceMode.Sql, Sql: "SELECT ID, CUSTOMER AS C FROM COMMENT_CASES"));
+        if (provider != DatabaseProvider.Oracle)
+        {
+            Assert.Equal("得意先", Assert.Single(bySql).Value);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>> CommentsAsync(ScreenSource source)
+    {
+        var view = new ScreenView("s", new ScreenConfig("x", "/x", "c", source, []), _fixture.Config.Provider, [], [], new Dictionary<string, object?>());
+        var statement = new ScreenQuery(view, new FilterGroup(FilterOp.And, []), new DateOnly(2026, 12, 27)).Preview(50);
+        var result = await _fixture.CreateScreenDatabase().ExecuteAsync("c", statement, 30, true, Ct);
+        return await TableCatalog.FindCommentsAsync(_fixture.CreateDatabase(), "c", _fixture.Config.Provider, source, result, Ct);
+    }
 }

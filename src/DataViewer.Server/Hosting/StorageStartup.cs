@@ -40,6 +40,7 @@ public static class StorageStartup
         }
 
         AppDatabase.Migrate(target);
+        PermissionMigrationStartup.Run(target);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(target);
         var backup = builder.Configuration.GetSection(BackupOptions.Section).Get<BackupOptions>() ?? new();

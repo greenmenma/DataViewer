@@ -139,7 +139,8 @@ public sealed class SqlServerAppStorageTests(SqlServerFixture fixture) : IClassF
     [Fact]
     public void Azure_SQLの一時的な接続の失敗をやり直す()
     {
-        using var db = AppDatabase.Open(Target);
+        // 設定だけを見て接続はしないため、実物の DB がなくても確かめられる
+        using var db = AppDatabase.Open(new StorageTarget(StorageProvider.SqlServer, Path.GetTempPath(), "Server=unused;Database=unused"));
 
         Assert.True(db.Database.CreateExecutionStrategy().RetriesOnFailure);
     }

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ApiError, apiGet } from '../../api/client';
 import { Layout } from '../../app/Layout';
 import type { OptionLabels } from '../../grid/Grid';
+import { columnsOfLink } from '../../grid/link';
 import '../../styles/search.css';
 import { useFeedback } from '../../ui/Feedback';
 import { splitFilter } from '../../ui/filter/prepare';
@@ -89,10 +90,14 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
   };
 
   const withGantt = !!screen.gantt && (layout.gantt?.visible ?? true);
+  // 「開いたときに検索する」でなければ、「検索」を押すまで問い合わせない
+  const isIdle = !screen.searchOnOpen && request.run === 0;
+  const visible = screen.columns.filter((x) => layout.columns.some((c) => c.name === x.name && c.visible));
   const search = useSearch({
     screen,
-    // ガントが読む列は、一覧で見せていなくても取る
-    visible: [...layout.columns.filter((x) => x.visible).map((x) => x.name), ...(withGantt ? columnsOfGantt(screen.gantt!) : [])],
+    isIdle,
+    // リンクとガントが読む列は、一覧で見せていなくても取る
+    visible: [...visible.flatMap((x) => [x.name, ...(x.link ? columnsOfLink(x.link.url) : [])]), ...(withGantt ? columnsOfGantt(screen.gantt!) : [])],
     withGantt,
     sort: layout.sort,
     request,
@@ -134,6 +139,7 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
           value={filter}
           onChange={setFilter}
           searched={request.filter}
+          isIdle={isIdle}
           onSearch={(next) => {
             setFilter(next);
             // 未保存の変更があれば、消してよいか確かめる。編集中のままにする
@@ -157,6 +163,7 @@ function Search({ screen, savedLayout, reload }: SearchProps) {
         }}
         optionLabels={optionLabels}
         search={search}
+        isIdle={isIdle}
         run={request.run}
         page={page}
         onPageChange={setPage}

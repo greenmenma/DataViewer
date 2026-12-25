@@ -23,17 +23,18 @@ var authentication = AuthenticationStartup.Add(
 builder.Services.AddSingleton(BootstrapAdministrators.Create);
 if (OperatingSystem.IsWindows() && authentication.Mode == AuthenticationMode.Windows)
 {
-    builder.Services.AddSingleton<IDirectoryDisplayNames>(x => new CachedDirectoryDisplayNames(
+    builder.Services.AddSingleton<IDirectoryUsers>(x => new CachedDirectoryUsers(
         OperatingSystem.IsWindows()
-            ? new ActiveDirectoryDisplayNames(x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<ActiveDirectoryDisplayNames>>())
-            : new NoDirectoryDisplayNames(),
-        x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<CachedDirectoryDisplayNames>>()));
+            ? new ActiveDirectoryUsers(x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<ActiveDirectoryUsers>>())
+            : new NoDirectoryUsers(),
+        x.GetRequiredService<TimeProvider>(), x.GetRequiredService<ILogger<CachedDirectoryUsers>>()));
 }
 else
 {
-    builder.Services.AddSingleton<IDirectoryDisplayNames, NoDirectoryDisplayNames>();
+    builder.Services.AddSingleton<IDirectoryUsers, NoDirectoryUsers>();
 }
 
+builder.Services.AddSingleton<ColumnDisplays>();
 builder.Services.AddSingleton<IUserAccessService, UserAccessService>();
 builder.Services.AddSingleton<AccessLogger>();
 builder.Services.AddSingleton<IConfigValidator, GroupValidator>();
@@ -65,8 +66,6 @@ builder.Services.AddProblemDetails(options =>
 // 開発環境でも、本文の形が違うときは例外ではなく 400 にする
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 Csrf.Add(builder.Services);
-
-builder.Services.AddHostedService<ClientWatcher>();
 
 var app = builder.Build();
 

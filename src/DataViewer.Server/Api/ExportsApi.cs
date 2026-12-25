@@ -40,7 +40,7 @@ public static partial class ExportsApi
 
     public static void Map(RouteGroupBuilder screen)
         => screen.MapPost("/exports", async (
-            string id, ExportRequest body, HttpContext context, IScreenDatabase database, IExternalDatabase options,
+            string id, ExportRequest body, HttpContext context, IScreenDatabase database, IExternalDatabase options, ColumnDisplays displays,
             ISettingsStore settings, ExportStore store, TimeProvider time, IConfiguration configuration, CancellationToken ct) =>
         {
             var opened = await OpenedScreen.OpenAsync(id, context, ct);
@@ -54,7 +54,7 @@ public static partial class ExportsApi
 
             var query = opened.Query(body.Filter);
             var logger = Logger(context);
-            var exportColumns = await OutputRequest.ExportColumnsAsync(opened, columns, options, logger, ct);
+            var exportColumns = await OutputRequest.ExportColumnsAsync(opened, columns, options, displays, logger, ct);
             var system = (await settings.GetAsync<SystemSettings>(SystemSettings.Key, ct))?.Value ?? new SystemSettings();
             var userId = context.GetUserAccess().Profile.UserId;
             if (!store.TryBegin(userId))

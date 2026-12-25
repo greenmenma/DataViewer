@@ -1,6 +1,6 @@
 import type { ColumnValidation } from '../../grid/edit/validation';
 import type { GanttBar, GanttMilestone, GanttUnit } from '../../gantt/types';
-import type { ColumnType, SortKey } from '../../grid/types';
+import type { CellLink, ColumnType, SortKey } from '../../grid/types';
 import type { FilterGroup, OptionItem } from '../../ui/filter/types';
 
 export type Aggregate = 'sum' | 'avg' | 'min' | 'max' | 'count';
@@ -18,6 +18,8 @@ export interface SearchColumn {
   aggregate: Aggregate | null;
   /** 'remote' なら別に取り寄せる。 */
   options: OptionItem[] | 'remote' | null;
+  /** 値を押すと開く先。使う列がすべて見えるときだけある。 */
+  link?: CellLink | null;
 }
 
 export interface SearchScreen {
@@ -35,6 +37,8 @@ export interface SearchScreen {
   gantt: GanttInfo | null;
   /** 「設定」の地域の今日（YYYY-MM-DD）。 */
   today: string;
+  /** 開いたときに、条件なしで検索するか。 */
+  searchOnOpen: boolean;
 }
 
 /** ガントの設定。見せない列を使う線、ラベル、色の決まりはサーバーで除いてある。 */

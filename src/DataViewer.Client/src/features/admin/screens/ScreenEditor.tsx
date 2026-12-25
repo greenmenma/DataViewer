@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { apiSend } from '../../../api/client';
 import type { FieldErrors } from '../../../ui/Field';
-import { Loaded } from '../../../ui/Loaded';
+import { Loading } from '../../../ui/Loading';
 import { Tabs } from '../../../ui/Tabs';
+import type { MenuItem } from '../menus/hierarchy';
+import { nodePath } from '../menus/nodes';
 import { useAdminQuery } from '../shared/api';
-import { EmptyItems, ItemList } from '../shared/ItemList';
 import { SettingsForm } from '../shared/SettingsForm';
-import { useRemove } from '../shared/useRemove';
 import { useVersionedForm, type Versioned } from '../shared/useVersionedForm';
 import { ColumnsTab } from './ColumnsTab';
 import { EditTab } from './EditTab';
@@ -15,8 +15,6 @@ import { ListTab } from './ListTab';
 import { RestrictionsTab } from './RestrictionsTab';
 import { newScreen, SCREEN_DEFAULTS, type ScreenConfig, type ScreenDefaults, type ScreenItem } from './screenTypes';
 import { SourceTab } from './SourceTab';
-
-const BASE = '/admin/screens';
 
 const TABS = ['source', 'columns', 'list', 'restrictions', 'edit'] as const;
 type Tab = (typeof TABS)[number];
@@ -34,6 +32,7 @@ function tabOf(field: string): Tab | undefined {
     case 'initialSort':
     case 'paging':
     case 'gantt':
+    case 'searchOnOpen':
       return 'list';
     case 'restrictions':
       return 'restrictions';
@@ -44,65 +43,51 @@ function tabOf(field: string): Tab | undefined {
   }
 }
 
-export function ScreensPage() {
-  const { id } = useParams();
-  const isNew = id === 'new';
-  // 新しい画面の既定は、システムの設定で決める（読めなければ元からの既定で始める）
-  const system = useAdminQuery<Versioned<ScreenDefaults>>('settings/system', isNew);
-  const isWaiting = isNew && system.isPending;
-  const defaults = system.data?.value;
-  const created = useMemo<ScreenItem>(
-    () => ({ id: '', version: 0, value: newScreen({ ...SCREEN_DEFAULTS, ...defaults }) }),
-    [defaults],
-  );
-  return (
-    <Loaded query={useAdminQuery<ScreenItem[]>('screens')}>
-      {(items) => {
-        if (isWaiting) {
-          return null;
-        }
-        const selected = isNew ? created : items.find((x) => x.id === id);
-        if (!selected && items[0]) {
-          return <Navigate to={`${BASE}/${items[0].id}`} replace />;
-        }
-        return (
-          <div className="split-page">
-            <ItemList
-              label="検索画面の一覧"
-              base={BASE}
-              addLabel="検索画面を追加"
-              items={items.map((x) => ({ id: x.id, name: x.value.name, note: x.value.path }))}
-            />
-            {selected ? (
-              <Editor key={selected.id} item={selected} />
-            ) : (
-              <EmptyItems
-                title="検索画面がまだありません"
-                body="先に「接続」を追加してから、「検索画面を追加」で表やビューを選ぶか SQL を書くと、条件で探せる一覧の画面ができます。"
-              />
-            )}
-          </div>
-        );
-      }}
-    </Loaded>
-  );
+interface NewScreenEditorProps {
+  /** 置くフォルダー。最上位なら undefined。 */
+  parent: MenuItem | undefined;
 }
 
-function Editor({ item }: { item: ScreenItem }) {
+/** 新しい検索画面。保存すると、メニューを開くボタンも一緒に作る。 */
+export function NewScreenEditor({ parent }: NewScreenEditorProps) {
+  // 新しい画面の既定は、システムの設定で決める（読めなければ元からの既定で始める）
+  const system = useAdminQuery<Versioned<ScreenDefaults>>('settings/system');
+  const defaults = system.data?.value;
+  const parentPath = parent?.value.target ?? '';
+  const created = useMemo<ScreenItem>(
+    () => ({ id: '', version: 0, value: { ...newScreen({ ...SCREEN_DEFAULTS, ...defaults }), path: `${parentPath}/` } }),
+    [defaults, parentPath],
+  );
+  return system.isPending ? <Loading /> : <ScreenEditor item={created} parentPath={parentPath} parent={parent} />;
+}
+
+interface ScreenEditorProps {
+  item: ScreenItem;
+  /** 親の URL。最上位か、メニューに置いていなければ空。 */
+  parentPath: string;
+  /** 新しく作るときの、置くフォルダー。 */
+  parent?: MenuItem;
+  actions?: ReactNode;
+}
+
+/** 検索画面の定義。 */
+export function ScreenEditor({ item, parentPath, parent, actions }: ScreenEditorProps) {
   const navigate = useNavigate();
-  const remove = useRemove();
   const form = useVersionedForm<ScreenConfig>({
     source: item,
     isNew: !item.id,
-    save: (value, version, isConfirmed) => {
-      const query = isConfirmed ? '?unchecked=true' : '';
-      return item.id
-        ? apiSend<ScreenItem>('PUT', `api/admin/screens/${item.id}${query}`, { value, version })
-        : apiSend<ScreenItem>('POST', `api/admin/screens${query}`, { value });
+    save: async (value, version, isConfirmed) => {
+      if (item.id) {
+        return apiSend<ScreenItem>('PUT', `api/admin/screens/${item.id}${isConfirmed ? '?unchecked=true' : ''}`, { value, version });
+      }
+      const query = new URLSearchParams({ place: 'true', ...(parent && { parentId: parent.id }), ...(isConfirmed && { unchecked: 'true' }) });
+      const { menuId, ...saved } = await apiSend<ScreenItem & { menuId: string }>('POST', `api/admin/screens?${query}`, { value });
+      // 続きは、メニューに置いたところで編集する
+      return { ...saved, id: menuId };
     },
     onSaved: ({ id }) => {
       if (!item.id) {
-        void navigate(`${BASE}/${id}`);
+        void navigate(nodePath(id!));
       }
     },
   });
@@ -112,30 +97,14 @@ function Editor({ item }: { item: ScreenItem }) {
   return (
     <SettingsForm
       form={form}
-      title={item.id ? item.value.name : '新しい検索画面'}
+      title={item.id ? item.value.name : `新しい検索画面${parent ? `（「${parent.value.name}」の下）` : ''}`}
       actions={
         item.id && (
           <>
+            {actions}
             <Link to={item.value.path} className="btn">
               画面を開く
             </Link>
-            <Link to={`/admin/permissions/Screen:${item.id}`} className="btn">
-              権限
-            </Link>
-            <button
-              type="button"
-              className="btn"
-              onClick={() =>
-                void remove({
-                  path: `api/admin/screens/${item.id}?version=${item.version}`,
-                  name: item.value.name,
-                  note: <p>この検索画面の権限の設定も一緒に消えます。</p>,
-                  onRemoved: () => void navigate(BASE),
-                })
-              }
-            >
-              削除
-            </button>
           </>
         )
       }
@@ -145,7 +114,7 @@ function Editor({ item }: { item: ScreenItem }) {
         selected={tab}
         onSelect={setTab}
         items={[
-          { key: 'source', name: '検索の定義', content: <SourceTab value={value} change={change} onError={form.fail} /> },
+          { key: 'source', name: '検索の定義', content: <SourceTab value={value} change={change} parentPath={parentPath} onError={form.fail} /> },
           { key: 'columns', name: '列', content: <ColumnsTab value={value} change={change} /> },
           { key: 'list', name: '一覧とガント', content: <ListTab value={value} change={change} /> },
           { key: 'restrictions', name: '列と行の制限', content: <RestrictionsTab value={value} change={change} /> },

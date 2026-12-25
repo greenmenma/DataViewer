@@ -24,7 +24,8 @@ test('下の階層を再読み込みしても見つからない画面が崩れ�
 
   await expect(page).toHaveTitle('ページが見つかりません|データビュアー');
   // スタイルが読めていることを、ヘッダの背景色で確かめる
-  await expect(page.getByRole('banner')).toHaveCSS('background-color', 'rgb(23, 57, 43)');
+  await expect(page.getByRole('banner')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.getByRole('banner')).toHaveCSS('color', /^(rgb\(255, 255, 255\)|oklab\(1 )/);
 
   await page.getByRole('link', { name: 'ホーム' }).click();
   await expect(page).toHaveTitle('メニュー|データビュアー');

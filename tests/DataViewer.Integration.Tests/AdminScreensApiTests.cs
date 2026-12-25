@@ -300,4 +300,73 @@ public sealed class AdminScreensApiTests : IDisposable
 
         Assert.Equal(JsonValueKind.Null, saved.GetProperty("value").GetProperty("edit").GetProperty("plan").ValueKind);
     }
+
+    [Fact]
+    public async Task 検索画面とメニューのボタンを一度に作り_名前を変えるとボタンも変わる()
+    {
+        await SetUpAsync(new SaveConfig(ConfigType.Menu, "f", new MenuConfig(null, 0, "販売", "", "#000000", "#FFFFFF", "builtin:folder", MenuLinkType.Page, "/sales"), 0));
+
+        var outside = await SendAsync(HttpMethod.Post, "?place=true&parentId=f", new { value = Screen() });
+        Assert.Equal((HttpStatusCode.BadRequest, "path"), (outside.StatusCode, (await ErrorAsync(outside)).Item2));
+
+        var saved = await (await SendAsync(HttpMethod.Post, "?place=true&parentId=f", new { value = Screen("/sales/orders") })).ReadJsonAsync();
+        var menuId = saved.GetProperty("menuId").GetString()!;
+        var id = saved.GetProperty("id").GetString();
+        var store = _app.Services.GetRequiredService<IConfigStore>();
+        async Task<MenuConfig> MenuAsync() => (await store.GetSnapshotAsync(Ct)).Find<MenuConfig>(ConfigType.Menu, menuId)!.Value;
+        var menu = await MenuAsync();
+        Assert.Equal(("f", "受注一覧", MenuLinkType.Screen, id), (menu.ParentId, menu.Name, menu.LinkType, menu.Target));
+        Assert.False(saved.GetProperty("value").GetProperty("searchOnOpen").GetBoolean());
+
+        var value = JsonSerializer.SerializeToNode(Screen("/sales/orders"))!;
+        value["name"] = "受注の検索";
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, $"/{id}", new { value, version = 1 })).StatusCode);
+        Assert.Equal("受注の検索", (await MenuAsync()).Name);
+
+        // 親の部分は、検索画面からは変えられない
+        value["path"] = "/other/orders";
+        var moved = await SendAsync(HttpMethod.Put, $"/{id}", new { value, version = 2 });
+        Assert.Equal((HttpStatusCode.BadRequest, "path"), (moved.StatusCode, (await ErrorAsync(moved)).Item2));
+    }
+
+    [Fact]
+    public async Task 試し実行でDBのコメントを返し_読めなくても結果は見せる()
+    {
+        await SetUpAsync();
+        _database.OnExecute = (_, _) => Task.FromResult(new ScreenResult(
+            [
+                new("ID", "int", false, true, BaseTable: "T", BaseColumn: "ID"),
+                new("NAME", "nvarchar", true, false, BaseTable: "T", BaseColumn: "CUSTOMER_NAME"),
+            ], []));
+        _external.OnQuery = (_, _, _) => Task.FromResult(FakeExternalDatabase.Rows(["C", "T"], ["CUSTOMER_NAME", " 得意先名\r\n正式な名前"]));
+
+        var columns = (await (await SendAsync(HttpMethod.Post, "/preview", Screen())).ReadJsonAsync()).GetProperty("columns");
+        Assert.Equal([null, "得意先名"], columns.EnumerateArray().Select(x => x.GetProperty("comment").GetString()));
+
+        _external.OnQuery = (_, _, _) => throw new ExternalDatabaseException("権限がありません");
+        var response = await SendAsync(HttpMethod.Post, "/preview", Screen());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task 表示の置き換えとリンクの誤りも_欄を示す()
+    {
+        await SetUpAsync();
+        _external.OnQuery = (x, _, _) => x.Contains("BAD") ? throw new ExternalDatabaseException("BAD は無効です。") : Task.FromResult(new QueryResult(["V", "L"], []));
+        async Task<string?> FieldAsync(object patch)
+        {
+            var value = JsonSerializer.SerializeToNode(Screen())!;
+            foreach (var (name, node) in JsonSerializer.SerializeToNode(patch)!.AsObject())
+            {
+                value["columns"]![1]![name] = node?.DeepClone();
+            }
+
+            return (await ErrorAsync(await SendAsync(HttpMethod.Post, "", new { value }))).Item2;
+        }
+
+        Assert.Equal("columns[1].display", await FieldAsync(new { display = new { source = "sql", sql = "SELECT BAD, NAME FROM M" } }));
+        Assert.Equal("columns[1].display", await FieldAsync(new { display = new { source = "sql", sql = "DELETE FROM M" } }));
+        Assert.Equal("columns[1].link", await FieldAsync(new { link = new { url = "javascript:alert(1)" } }));
+        Assert.Equal("columns[1].link", await FieldAsync(new { link = new { url = "https://example.co.jp/{NONE}" } }));
+    }
 }

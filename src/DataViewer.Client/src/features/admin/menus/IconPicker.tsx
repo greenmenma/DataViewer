@@ -10,10 +10,12 @@ interface IconPickerProps {
   value: string;
   onChange: (iconId: string) => void;
   onError: (error: unknown) => void;
+  /** 「なし」を選べるようにするときの、その説明。選ぶと空になる。 */
+  noneLabel?: string;
 }
 
 /** 組み込みのアイコンと、登録した画像から選ぶ。 */
-export function IconPicker({ value, onChange, onError }: IconPickerProps) {
+export function IconPicker({ value, onChange, onError, noneLabel }: IconPickerProps) {
   const name = useId();
   const { errors } = useContext(FieldErrorsContext);
   const queryClient = useQueryClient();
@@ -55,6 +57,7 @@ export function IconPicker({ value, onChange, onError }: IconPickerProps) {
       </div>
       <div className="field-body">
         <div className="icon-choices">
+          {noneLabel && choice('', noneLabel, <span className="icon-none">なし</span>)}
           {Object.entries(BUILTIN_ICONS).map(([key, { label }]) =>
             choice(`builtin:${key}`, label, <MenuIcon id={`builtin:${key}`} />),
           )}
@@ -75,7 +78,7 @@ export function IconPicker({ value, onChange, onError }: IconPickerProps) {
                   path: `api/admin/icons/${chosen.id}`,
                   name: chosen.name,
                   note: <p>画像は元に戻せません。必要なときは、もう一度登録してください。</p>,
-                  onRemoved: () => onChange('builtin:folder'),
+                  onRemoved: () => onChange(noneLabel ? '' : 'builtin:folder'),
                 })
               }
             >

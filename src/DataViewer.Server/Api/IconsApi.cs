@@ -1,12 +1,13 @@
 using System.Xml;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Menus;
+using DataViewer.Core.Settings;
 using DataViewer.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 
 namespace DataViewer.Server.Api;
 
-/// <summary>メニューに使う画像の登録と配信。</summary>
+/// <summary>メニューとシステムのアイコンに使う画像の登録と配信。</summary>
 public static class IconsApi
 {
     internal const int MaxBytes = 256 * 1024;
@@ -63,11 +64,17 @@ public static class IconsApi
             return Results.Ok(new { icon.Id, icon.Name });
         }).DisableAntiforgery(); // トークンは UseCsrfCheck で確かめている
 
-        group.MapDelete("/{id:guid}", async (Guid id, Func<AppDbContext> open, IConfigStore store, CancellationToken ct) =>
+        group.MapDelete("/{id:guid}", async (Guid id, Func<AppDbContext> open, IConfigStore store, ISettingsStore settings,
+            CancellationToken ct) =>
         {
             var iconId = $"{BuiltinIcons.AssetPrefix}{id}";
             var users = (await store.GetSnapshotAsync(ct)).All<MenuConfig>(ConfigType.Menu).Values
                 .Where(x => x.Value.IconId == iconId).Select(x => $"メニュー「{x.Value.Name}」").ToList();
+            if ((await settings.GetAsync<SystemSettings>(SystemSettings.Key, ct))?.Value.IconId == iconId)
+            {
+                users.Add("システムのアイコン");
+            }
+
             if (users.Count > 0)
             {
                 return ApiProblems.InUse(users);

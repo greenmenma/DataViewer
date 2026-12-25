@@ -86,6 +86,110 @@ public static class TableCatalog
         ORDER BY a.attnum
         """;
 
+    private const string SqlServerComments = """
+        SELECT c.name, CAST(p.value AS nvarchar(4000))
+        FROM sys.columns c JOIN sys.extended_properties p
+          ON p.class = 1 AND p.major_id = c.object_id AND p.minor_id = c.column_id AND p.name = 'MS_Description'
+        WHERE c.object_id = OBJECT_ID(QUOTENAME(COALESCE(:owner, SCHEMA_NAME())) + '.' + QUOTENAME(:name))
+        """;
+
+    // 別名の先を OR でまとめると、11g では数分かかることがある
+    private const string OracleComments = """
+        SELECT COLUMN_NAME, COMMENTS
+        FROM ALL_COL_COMMENTS
+        WHERE OWNER = NVL(:owner, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) AND TABLE_NAME = :name AND COMMENTS IS NOT NULL
+        UNION ALL
+        SELECT c.COLUMN_NAME, c.COMMENTS
+        FROM ALL_SYNONYMS s JOIN ALL_COL_COMMENTS c ON c.OWNER = s.TABLE_OWNER AND c.TABLE_NAME = s.TABLE_NAME
+        WHERE s.OWNER = NVL(:owner, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) AND s.SYNONYM_NAME = :name AND c.COMMENTS IS NOT NULL
+        """;
+
+    private const string PostgreSqlComments = """
+        SELECT CAST(a.attname AS text), col_description(a.attrelid, CAST(a.attnum AS int))
+        FROM pg_catalog.pg_attribute a
+        WHERE a.attrelid = to_regclass(CASE WHEN CAST(:owner AS text) IS NULL THEN quote_ident(CAST(:name AS text))
+            ELSE quote_ident(CAST(:owner AS text)) || '.' || quote_ident(CAST(:name AS text)) END)
+          AND a.attnum > 0 AND NOT a.attisdropped AND col_description(a.attrelid, CAST(a.attnum AS int)) IS NOT NULL
+        """;
+
+    // 結合の多い SQL でも、試し実行を長く待たせない
+    private const int MaxCommentTables = 10;
+
+    private const int MaxCommentLength = 100;
+
+    /// <summary>結果の列に対応する、DB のコメント。取れない列は含めない。</summary>
+    /// <remarks>SQL を書いた画面では、元の表が分かる列だけ調べる（式の列や、ドライバーが元の表を返さない列は分からない）。</remarks>
+    public static async Task<IReadOnlyDictionary<string, string>> FindCommentsAsync(
+        IExternalDatabase database, string connectionId, DatabaseProvider provider, ScreenSource source, ScreenResult result,
+        CancellationToken ct)
+    {
+        var comments = new Dictionary<string, string>(StringComparer.Ordinal);
+        var isTable = source.Mode == SourceMode.Table;
+        if (isTable)
+        {
+            await AddAsync(source.Schema, source.Table!, result.Columns.Select(x => (x.Name, x.Name)));
+        }
+
+        // ビューの列にコメントがなければ、元の表のコメントを使う
+        foreach (var table in result.Columns
+            .Where(x => x is { BaseTable: not null, BaseColumn: not null } && !comments.ContainsKey(x.Name))
+            .GroupBy(x => (x.BaseSchema, x.BaseTable))
+            .Where(x => !isTable || x.Key.BaseTable != source.Table)
+            .Take(MaxCommentTables)
+            .ToList())
+        {
+            await AddAsync(table.Key.BaseSchema, table.Key.BaseTable!, table.Select(x => (x.Name, x.BaseColumn!)));
+        }
+
+        return comments;
+
+        async Task AddAsync(string? schema, string table, IEnumerable<(string Name, string Column)> columns)
+        {
+            var sql = provider switch
+            {
+                DatabaseProvider.SqlServer => SqlServerComments,
+                DatabaseProvider.Oracle => OracleComments,
+                _ => PostgreSqlComments,
+            };
+            QueryResult found;
+            try
+            {
+                found = await database.QueryAsync(
+                    connectionId, sql,
+                    new Dictionary<string, object?> { ["owner"] = string.IsNullOrEmpty(schema) ? null : schema, ["name"] = table }, 10_000, ct);
+            }
+            catch (ExternalDatabaseException)
+            {
+                // 表示名の候補を示せないだけなので、試し実行の結果は見せる
+                return;
+            }
+
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var row in found.Rows)
+            {
+                if (row[0]?.ToString() is { } column && Shorten(row[1]?.ToString()) is { } text)
+                {
+                    texts.TryAdd(column, text);
+                }
+            }
+
+            foreach (var (name, column) in columns)
+            {
+                if (texts.TryGetValue(column, out var text))
+                {
+                    comments.TryAdd(name, text);
+                }
+            }
+        }
+    }
+
+    /// <summary>表示名に使えるよう、最初の行だけにして長さをそろえる。</summary>
+    private static string? Shorten(string? comment)
+    {
+        var line = comment?.Split('\r', '\n').Select(x => x.Trim()).FirstOrDefault(x => x.Length > 0);
+        return line?.Length > MaxCommentLength ? line[..MaxCommentLength] : line;
+    }
+
     /// <summary>更新先の表の列、主キー、値を入れられない列を調べる。表がなければ null。</summary>
     /// <exception cref="ExternalDatabaseException">接続か問い合わせに失敗した。</exception>
     public static async Task<TableInfo?> DescribeTableAsync(

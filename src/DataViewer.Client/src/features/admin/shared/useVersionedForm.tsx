@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useBlocker, type Location } from 'react-router';
 import { ApiError } from '../../../api/client';
 import { useFeedback } from '../../../ui/Feedback';
@@ -34,10 +34,18 @@ export interface VersionedForm<T> {
   isSaving: boolean;
   errors: FieldErrors;
   clearError: (name: string) => void;
-  submit: () => Promise<void>;
+  /** 保存していない変更を取り消す。 */
+  reset: () => void;
+  /** 保存できたら true。 */
+  submit: () => Promise<boolean>;
+  /** 保存を試した回数。終わるたびに増える。 */
+  submitCount: number;
   /** 保存以外の操作の失敗を、保存と同じ形で表示する。 */
   fail: (error: unknown) => void;
 }
+
+/** 保存していない変更があるかを、フォームの外側（ツリーなど）へ知らせる。 */
+export const DirtyContext = createContext<(isDirty: boolean) => void>(() => {});
 
 /** 欄と結び付かない誤りの名前。 */
 export const FORM_ERROR = '';
@@ -64,7 +72,28 @@ export function useVersionedForm<T extends object>({
   const editing = draft && !isSame(draft.value, draft.base.value) ? draft : { value: current.value, base: current };
   const isDirty = editing === draft;
 
-  const guard = useUnsavedGuard(isDirty);
+  const [submitCount, setSubmitCount] = useState(0);
+  const isBusy = useRef(false);
+  /** @param isLeaving 保存した後に移る先が決まっている。追加したものへは移らない。 */
+  const submit = async (isLeaving = false): Promise<boolean> => {
+    // 送っている間にもう一度押しても、二重に保存しない
+    if (isBusy.current) {
+      return false;
+    }
+    isBusy.current = true;
+    try {
+      return await send(false, isLeaving);
+    } finally {
+      isBusy.current = false;
+      setSubmitCount((x) => x + 1);
+    }
+  };
+  const guard = useUnsavedGuard(isDirty, () => submit(true));
+  const reportDirty = useContext(DirtyContext);
+  useEffect(() => {
+    reportDirty(isDirty);
+    return () => reportDirty(false);
+  }, [isDirty, reportDirty]);
 
   const fail = (error: unknown) => {
     if (error instanceof ApiError && error.errors.length > 0) {
@@ -77,13 +106,13 @@ export function useVersionedForm<T extends object>({
     setErrors({ [FORM_ERROR]: `${error instanceof ApiError ? error.message : '保存できませんでした。もう一度お試しください。'}${reference || ''}` });
   };
 
-  const submit = async (isConfirmed = false): Promise<void> => {
+  const send = async (isConfirmed: boolean, isLeaving: boolean): Promise<boolean> => {
     // 前の「保存しました」が、今回の結果と紛れないようにする
     dismiss();
     const found = validate?.(editing.value) ?? {};
     setErrors(found);
     if (Object.keys(found).length > 0) {
-      return;
+      return false;
     }
 
     setIsSaving(true);
@@ -96,19 +125,22 @@ export function useVersionedForm<T extends object>({
       // 名前や権限はほかの画面にも表示されるため、すべて読み直す。
       // 追加したものを一覧で見つけられるよう、移動はその後にする
       await queryClient.invalidateQueries();
-      onSaved?.(result);
+      if (!isLeaving) {
+        onSaved?.(result);
+      }
+      return true;
     } catch (error) {
       setIsSaving(false);
-      await recover(error, isConfirmed);
+      return await recover(error, isConfirmed, isLeaving);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const recover = async (error: unknown, isConfirmed: boolean) => {
+  const recover = async (error: unknown, isConfirmed: boolean, isLeaving: boolean): Promise<boolean> => {
     if (!(error instanceof ApiError)) {
       fail(error);
-      return;
+      return false;
     }
     if (error.status === 401) {
       const canRetry = await confirm({
@@ -125,7 +157,7 @@ export function useVersionedForm<T extends object>({
         action: 'もう一度保存',
         cancel: '閉じる',
       });
-      return canRetry ? submit(isConfirmed) : undefined;
+      return canRetry && send(isConfirmed, isLeaving);
     }
     if (error.code === 'self_lockout') {
       const isAccepted = await confirm({
@@ -134,7 +166,7 @@ export function useVersionedForm<T extends object>({
         action: '入れなくなっても保存する',
         isDanger: true,
       });
-      return isAccepted ? submit(true) : undefined;
+      return isAccepted && send(true, isLeaving);
     }
     if (error.code === 'user_ids_changed') {
       const isAccepted = await confirm({
@@ -143,7 +175,7 @@ export function useVersionedForm<T extends object>({
         action: '規則を変えて保存する',
         isDanger: true,
       });
-      return isAccepted ? submit(true) : undefined;
+      return isAccepted && send(true, isLeaving);
     }
     if (error.code === 'definition_unchecked') {
       const isAccepted = await confirm({
@@ -157,7 +189,7 @@ export function useVersionedForm<T extends object>({
         action: '確かめずに保存',
         cancel: '編集を続ける',
       });
-      return isAccepted ? submit(true) : undefined;
+      return isAccepted && send(true, isLeaving);
     }
     if (error.code === 'settings_conflict') {
       const discards = await confirm({
@@ -170,9 +202,10 @@ export function useVersionedForm<T extends object>({
         setDraft(undefined);
         void queryClient.invalidateQueries();
       }
-      return;
+      return false;
     }
     fail(error);
+    return false;
   };
 
   return {
@@ -190,7 +223,12 @@ export function useVersionedForm<T extends object>({
       (name: string) => setErrors(({ [name]: _, ...rest }) => rest),
       [],
     ),
+    reset: () => {
+      setDraft(undefined);
+      setErrors({});
+    },
     submit: () => submit(),
+    submitCount,
     fail,
   };
 }
@@ -198,8 +236,9 @@ export function useVersionedForm<T extends object>({
 const addressOf = ({ pathname, search }: Location) => pathname + search;
 
 /** 保存していない変更があるとき、画面の移動とタブを閉じる前に確認する。 */
-function useUnsavedGuard(isDirty: boolean) {
-  const { confirm } = useFeedback();
+/** @param save 保存できたら true を返す。 */
+function useUnsavedGuard(isDirty: boolean, save: () => Promise<boolean>) {
+  const { choose } = useFeedback();
   const isGuarding = useRef(false);
 
   useEffect(() => {
@@ -216,23 +255,31 @@ function useUnsavedGuard(isDirty: boolean) {
     ({ currentLocation, nextLocation }) =>
       isGuarding.current && addressOf(currentLocation) !== addressOf(nextLocation),
   );
-  const latest = useRef(blocker);
+  const latest = useRef({ blocker, save });
   useEffect(() => {
-    latest.current = blocker;
+    latest.current = { blocker, save };
   });
 
   useEffect(() => {
     if (blocker.state !== 'blocked') {
       return;
     }
-    void confirm({
+    void choose({
       title: '保存していない変更があります',
-      body: <p>移動すると、入力した内容は消えます。</p>,
+      body: <p>このまま移動すると、入力した内容は消えます。</p>,
       action: '変更を破棄して移動',
+      recommended: '保存して移動',
       cancel: '編集を続ける',
       isDanger: true,
-    }).then((canLeave) => (canLeave ? latest.current.proceed?.() : latest.current.reset?.()));
-  }, [blocker.state, confirm]);
+    }).then(async (choice) => {
+      const canLeave = choice === 'recommended' ? !isGuarding.current || (await latest.current.save()) : choice === 'action';
+      if (canLeave) {
+        latest.current.blocker.proceed?.();
+      } else {
+        latest.current.blocker.reset?.();
+      }
+    });
+  }, [blocker.state, choose]);
 
   return {
     /** 保存できた直後の移動では確認しない。 */

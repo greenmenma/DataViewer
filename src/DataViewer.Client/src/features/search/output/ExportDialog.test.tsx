@@ -21,7 +21,7 @@ const column = (name: string, label: string, rest: object = {}) => ({
   aggregate: null, options: null, ...rest,
 });
 const screenOf = (rights: string[], edit: object | null = null) => ({
-  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: false, hasKey: true, rights,
+  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: false, hasKey: true, searchOnOpen: true, rights,
   initialSort: [{ column: 'ID', direction: 'desc' }], edit, gantt: null, today: '2026-12-23',
   columns: [column('ID', '番号'), column('NAME', '名前'), column('NOTE', '備考', { visible: false })],
 });

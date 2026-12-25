@@ -301,11 +301,13 @@ public sealed class ExportsApiTests : IDisposable
         var client = _app.CreateClient();
         var first = PostAsync(client, Body());
         var second = PostAsync(client, Body());
-        for (var i = 0; i < 100 && Volatile.Read(ref running) < 2; i++)
+        // PC が混んでいると始まるまでに時間がかかるため、長めに待つ
+        for (var i = 0; i < 1500 && Volatile.Read(ref running) < 2; i++)
         {
             await Task.Delay(20, Ct);
         }
 
+        Assert.Equal(2, Volatile.Read(ref running));
         var third = await PostAsync(client, Body());
 
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
@@ -444,5 +446,28 @@ public sealed class ExportsApiTests : IDisposable
 
         Assert.Equal(100_000, json.GetProperty("rows").GetInt32());
         Assert.InRange(growth, long.MinValue, 32L * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task 表示を置き換える列は_置き換えた文字で出力する()
+    {
+        await SetUpAsync();
+        var config = Config();
+        await _app.Services.GetRequiredService<IConfigStore>().ApplyAsync(
+            [new SaveConfig(ConfigType.Screen, "s1", config with
+            {
+                Columns = [config.Columns[0] with { Display = new(DisplaySource.Sql, null, "SELECT ID, NAME FROM CUSTOMERS") }, .. config.Columns.Skip(1)],
+            }, 1)], "admin", Ct);
+        _options.OnQuery = (sql, _, _) => Task.FromResult(sql.Contains("CUSTOMERS", StringComparison.Ordinal)
+            ? FakeExternalDatabase.Rows(["V", "L"], ["1", "東京商店"], ["2", "大阪商店"])
+            : FakeExternalDatabase.Rows(["V", "L"], ["1", "東京"]));
+        _database.OnExecute = (_, _) => Task.FromResult(FakeScreenDatabase.Rows(["ID:int", "AREA:nvarchar"], ["1", "1"], ["2", "9"], ["3", null]));
+        var client = _app.CreateClient();
+
+        var (_, id) = await ExportAsync(client, Body(columns: ["ID", "AREA"]));
+
+        var bytes = await (await client.GetAsync($"/api/exports/{id}", Ct)).Content.ReadAsByteArrayAsync(Ct);
+        // 対応のない値は、そのまま出す
+        Assert.Equal("番号,地域\r\n東京商店,東京\r\n大阪商店,9\r\n3,\r\n", Encoding.UTF8.GetString(bytes.AsSpan(3)));
     }
 }

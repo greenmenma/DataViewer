@@ -4,6 +4,8 @@ using System.Text.Json;
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Menus;
+using DataViewer.Core.Queries;
+using DataViewer.Core.Screens;
 
 namespace DataViewer.Integration.Tests;
 
@@ -106,13 +108,13 @@ public sealed class MenusApiTests() : MenuTestBase("admin")
         var child = await CreateAsync("子", "/a/b", parent);
         var grandchild = await CreateAsync("孫", "/a/b/c", child);
         await CreateAsync("残る", "/z");
-        await SaveAsync(View(grandchild, Effect.Allow), View(Resource.All, Effect.Allow));
+        await SaveAsync(View(grandchild, Effect.Allow), new SaveConfig(ConfigType.Permissions, "Screen:*", new PermissionsConfig([]), 0));
 
         var response = await Client.SendWithTokenAsync(HttpMethod.Delete, $"{Url}/{parent}?version=1");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(["残る"], (await SnapshotAsync()).All<MenuConfig>(ConfigType.Menu).Values.Select(x => x.Value.Name));
-        Assert.Equal(["Menu:*"], (await SnapshotAsync()).All<PermissionsConfig>(ConfigType.Permissions).Keys);
+        Assert.Equal(["Screen:*"], (await SnapshotAsync()).All<PermissionsConfig>(ConfigType.Permissions).Keys);
     }
 
     [Fact]
@@ -166,4 +168,119 @@ public sealed class MenusApiTests() : MenuTestBase("admin")
     [Fact]
     public async Task ない画像は選べない()
         => Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(Input("A", "/a", iconId: "asset:none"))).StatusCode);
+
+    private Task SaveScreenAsync(string id, string path)
+        => SaveAsync(
+            new SaveConfig(ConfigType.Connection, "c",
+                new ConnectionConfig("基幹DB", DatabaseProvider.SqlServer, "h", null, "D", false, false, new("reader", null), null), 0),
+            new SaveConfig(ConfigType.Screen, id,
+                new ScreenConfig("受注一覧", path, "c", new(SourceMode.Table, Table: "T"), [new("ID", "番号", ColumnType.Number)]), 0));
+
+    private async Task<string> ScreenPathAsync(string id)
+        => (await SnapshotAsync()).Find<ScreenConfig>(ConfigType.Screen, id)!.Value.Path;
+
+    private async Task<(string Target, int Version)> MenuAsync(string id)
+    {
+        var menu = (await SnapshotAsync()).Find<MenuConfig>(ConfigType.Menu, id)!;
+        return (menu.Value.Target, menu.Version);
+    }
+
+    [Fact]
+    public async Task フォルダーのURLは_親のURLから始める()
+    {
+        var parent = await CreateAsync("親", "/a");
+
+        var response = await PostAsync(Input("子", "/b", parentId: parent));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("/a/", (await response.ReadJsonAsync()).GetProperty("errors")[0].GetProperty("message").GetString());
+        // 外部の URL は、親に関わらない
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(Input("外", "https://example.co.jp/", "url", parent))).StatusCode);
+    }
+
+    [Fact]
+    public async Task 親のURLを変えるか移すと_下のフォルダーと検索画面のURLも変わる()
+    {
+        await SaveScreenAsync("s1", "/orders");
+        var parent = await CreateAsync("親", "/a");
+        var child = await CreateAsync("子", "/a/b", parent);
+        // まだ置いていない検索画面は、置いた場所の URL になる
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(Input("受注", "s1", "screen", child))).StatusCode);
+        Assert.Equal("/a/b/orders", await ScreenPathAsync("s1"));
+
+        var renamed = await Client.PutWithTokenAsync($"{Url}/{parent}", new { value = Input("親", "/x"), version = 1 });
+
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        Assert.Equal("/x/b", (await MenuAsync(child)).Target);
+        Assert.Equal("/x/b/orders", await ScreenPathAsync("s1"));
+
+        Assert.Equal(HttpStatusCode.OK, (await MoveAsync(child, null, 0, (await MenuAsync(child)).Version)).StatusCode);
+        Assert.Equal("/b", (await MenuAsync(child)).Target);
+        Assert.Equal("/b/orders", await ScreenPathAsync("s1"));
+        Assert.Equal(["子", "親"], await NamesAsync());
+    }
+
+    [Fact]
+    public async Task 移した後のURLが使えないときは_移さない()
+    {
+        await SaveScreenAsync("s1", "/api");
+        var parent = await CreateAsync("親", "/a");
+        var child = await CreateAsync("子", "/a/admin", parent);
+
+        var moved = await MoveAsync(child, null, 0, 1);
+
+        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
+        Assert.Contains("「/admin」", (await moved.ReadJsonAsync()).GetProperty("detail").GetString());
+        Assert.Equal(("/a/admin", 1), await MenuAsync(child));
+
+        // 親の URL を変えて、下の URL が長くなりすぎるときも断る
+        var deep = "/a/" + string.Join('/', Enumerable.Repeat(new string('x', 48), 4));
+        await CreateAsync("深い", deep, parent);
+        var renamed = await Client.PutWithTokenAsync($"{Url}/{parent}", new { value = Input("親", "/abcdefghij"), version = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, renamed.StatusCode);
+        Assert.Equal("/a", (await MenuAsync(parent)).Target);
+    }
+
+    [Fact]
+    public async Task フォルダーを消すと_ほかから開けない検索画面も消える()
+    {
+        await SaveScreenAsync("s1", "/orders");
+        var a = await CreateAsync("A", "/a");
+        var b = await CreateAsync("B", "/b");
+        await PostAsync(Input("受注", "s1", "screen", a));
+        await PostAsync(Input("受注", "s1", "screen", b));
+        await SaveAsync(new SaveConfig(ConfigType.Permissions, "Screen:s1", new PermissionsConfig([new(U1, Right.View, Effect.Allow)], true), 0));
+
+        // B からまだ開けるため、残る
+        await Client.SendWithTokenAsync(HttpMethod.Delete, $"{Url}/{a}?version=1");
+        Assert.NotNull((await SnapshotAsync()).Find<ScreenConfig>(ConfigType.Screen, "s1"));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.SendWithTokenAsync(HttpMethod.Delete, $"{Url}/{b}?version=1")).StatusCode);
+        var after = await SnapshotAsync();
+        Assert.Null(after.Find<ScreenConfig>(ConfigType.Screen, "s1"));
+        Assert.Empty(after.All<PermissionsConfig>(ConfigType.Permissions));
+    }
+
+    [Fact]
+    public async Task システムのアイコンに使っている画像は削除できない()
+    {
+        var icon = (await (await UploadAsync(Png, "社章.png")).ReadJsonAsync()).GetProperty("id").GetString();
+        var settings = (await Client.GetJsonAsync("/api/admin/settings/system")).GetProperty("value");
+        var value = settings.EnumerateObject().ToDictionary(x => x.Name, x => (object)x.Value);
+        async Task<HttpStatusCode> PutAsync(string iconId, string baseColor, int version)
+        {
+            (value["iconId"], value["baseColor"]) = (iconId, baseColor);
+            return (await Client.PutWithTokenAsync("/api/admin/settings/system", new { value, version })).StatusCode;
+        }
+
+        Assert.Equal(HttpStatusCode.BadRequest, await PutAsync("asset:none", "#1f4e8c", 0));
+        Assert.Equal(HttpStatusCode.BadRequest, await PutAsync("", "red;}", 0));
+        Assert.Equal(HttpStatusCode.OK, await PutAsync($"asset:{icon}", "#1f4e8c", 0));
+
+        var session = await Client.GetJsonAsync("/api/session");
+        Assert.Equal(($"asset:{icon}", "#1f4e8c"), (session.GetProperty("iconId").GetString(), session.GetProperty("baseColor").GetString()));
+        var refused = await Client.SendWithTokenAsync(HttpMethod.Delete, $"{Icons}/{icon}");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("システムのアイコン", (await refused.ReadJsonAsync()).GetProperty("detail").GetString());
+    }
 }

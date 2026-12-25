@@ -6,7 +6,12 @@ export interface RowBlock {
   /** 続きを取るための位置。なければ、続きは行番号で取る。 */
   nextAfter: string | null;
   hasMore: boolean;
+  /** 値の代わりに見せる文字。列の名前ごとに、この行にある値の分だけ。 */
+  labels?: Record<string, Record<string, string>> | null;
 }
+
+/** 列の名前ごとの、値から見せる文字への対応。 */
+export type ValueLabels = Record<string, ReadonlyMap<string, string>>;
 
 export type LoadBlock = (
   request: { offset: number; limit: number; after: string | null },
@@ -56,6 +61,7 @@ export class RowSource {
   /** 取得できなかった単位と、その理由。再試行するまで取り直さない。 */
   readonly #failed = new Map<number, unknown>();
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #labels: ValueLabels = {};
   #version = 0;
   #isDisposed = false;
 
@@ -68,6 +74,11 @@ export class RowSource {
 
   get rowCount(): number {
     return Math.min(this.#maxRows, this.#end ?? Math.max(this.#total ?? 0, this.#reached));
+  }
+
+  /** 読んだ行の値の代わりに見せる文字。増えたときだけ、新しいものに替わる。 */
+  get labels(): ValueLabels {
+    return this.#labels;
   }
 
   /** 最後の行まで読み終えたか。 */
@@ -110,7 +121,6 @@ export class RowSource {
     return this.#blocks.get(Math.floor(index / this.#blockSize))?.[index % this.#blockSize];
   }
 
-  /** 読み込んだ行を書き換える。update が undefined を返した行はそのまま。 */
   /** 読み込み済みの行から、条件に合う最初の行を探す。 */
   findRow(match: (row: readonly CellValue[]) => boolean): readonly CellValue[] | undefined {
     for (const rows of this.#blocks.values()) {
@@ -120,6 +130,7 @@ export class RowSource {
     return undefined;
   }
 
+  /** 読み込んだ行を書き換える。update が undefined を返した行はそのまま。 */
   updateRows(update: (row: CellValue[]) => CellValue[] | undefined): void {
     let isChanged = false;
     for (const rows of this.#blocks.values()) {
@@ -194,6 +205,7 @@ export class RowSource {
       const block = await this.#load({ offset, limit, after: this.#positions.get(index) ?? null }, controller.signal);
       if (controller.signal.aborted) return;
       this.#blocks.set(index, block.rows);
+      this.#addLabels(block.labels);
       if (block.nextAfter !== null) this.#positions.set(index + 1, block.nextAfter);
       const read = offset + block.rows.length;
       if (block.hasMore) {
@@ -211,6 +223,17 @@ export class RowSource {
     this.#loading.delete(index);
     this.#notify();
     this.#update();
+  }
+
+  #addLabels(added: RowBlock['labels']): void {
+    const changed = Object.entries(added ?? {}).filter(([name, labels]) =>
+      Object.entries(labels).some(([value, label]) => this.#labels[name]?.get(value) !== label),
+    );
+    if (changed.length === 0) return;
+    this.#labels = {
+      ...this.#labels,
+      ...Object.fromEntries(changed.map(([name, labels]) => [name, new Map([...(this.#labels[name] ?? []), ...Object.entries(labels)])])),
+    };
   }
 
   #notify(): void {

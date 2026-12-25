@@ -79,7 +79,7 @@ public static partial class AuthenticationSettingsApi
                 return ApiProblems.Create(
                     StatusCodes.Status409Conflict, ApiProblems.UserIdsChanged,
                     $"本人を指定した許可・拒否のユーザー ID {mismatched.Count} 件が、新しい規則で変換したログイン後の ID と合わなくなります（{from} → {to}）。"
-                    + "合わない拒否は効かなくなります。保存した後、「利用許可」「権限の割り当て」「グループ」で ID を直してください。");
+                    + "合わない拒否は効かなくなります。保存した後、「メニュー」（全体と、それぞれの権限）と「グループ」で ID を直してください。");
             }
 
             return Results.Ok(new { version = await store.SaveAsync(AuthenticationSettings.Key, value, body.Version, user.UserId, ct) });

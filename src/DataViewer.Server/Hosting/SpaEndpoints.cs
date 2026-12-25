@@ -46,7 +46,9 @@ public static class SpaEndpoints
             var file = environment.WebRootFileProvider.GetFileInfo(IndexFile);
             if (!file.Exists)
             {
-                return Results.Problem("画面のファイルがありません。画面をビルドしてください。", statusCode: 404);
+                return Results.Problem(environment.IsDevelopment()
+                    ? "画面のファイルがありません。Visual Studio では DataViewer.AppHost をスタートアップ プロジェクトにして起動してください。"
+                    : "画面のファイルがありません。画面をビルドしてください。", statusCode: 404);
             }
 
             using var reader = new StreamReader(file.CreateReadStream());

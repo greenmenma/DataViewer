@@ -26,7 +26,7 @@
 
 .admin > nav a[aria-current] {
   background: var(--paper);
-  box-shadow: inset 4px 0 0 var(--green);
+  box-shadow: inset 4px 0 0 var(--accent);
   font-weight: 700;
 }
 
@@ -36,6 +36,8 @@
 
 .admin-body {
   overflow: auto;
+  /* 固定した見出しの下に、フォーカスした欄が隠れないようにする */
+  scroll-padding-block: 130px 12px;
   background: var(--paper);
 }
 
@@ -59,6 +61,152 @@
   overflow-y: auto;
   margin: 10px -4px 0;
   padding: 4px;
+}
+
+/* メニューのツリーは、名前と印が並ぶため広めにする */
+.menu-page {
+  grid-template-columns: 264px minmax(0, 1fr);
+}
+
+.tree-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.tree-tools-label {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-tools .btn {
+  padding: 5px 4px;
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.menu-tree .item-marked {
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-tree .menu-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent-strong);
+}
+
+.menu-tree .item-marked small {
+  font-size: 11px;
+}
+
+.item-list .tree-group ul {
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+}
+
+.tree-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.tree-group > span {
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menu-tree .item-moves {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.menu-tree .tree-remove {
+  grid-column: 5;
+  color: var(--red);
+}
+
+.menu-tree .tree-remove:disabled {
+  color: inherit;
+}
+
+.menu-detail > .tab-list {
+  margin: 0;
+  padding: 0 24px;
+  background: var(--surface);
+}
+
+.path-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.path-prefix {
+  flex: 0 1 auto;
+  overflow: hidden;
+  max-width: 50%;
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: var(--desk);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-input .input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.path-input .btn {
+  flex: none;
+}
+
+.icon-none {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.icon-choice:has(:checked) .icon-none {
+  color: inherit;
+}
+
+.color-sample {
+  display: flex;
+  align-items: center;
+  border: 1px solid color-mix(in oklab, var(--base), white 67%);
+  font-size: 12px;
+}
+
+.color-sample > * {
+  padding: 5px 12px;
+  font-style: normal;
+}
+
+.color-sample b {
+  background: color-mix(in oklab, var(--base), black 41%);
+  color: var(--paper);
+}
+
+.color-sample i {
+  background: var(--base);
+  color: var(--paper);
+}
+
+.color-sample span {
+  background: color-mix(in oklab, var(--base), white 91%);
+}
+
+.check-rights {
+  display: block;
+  color: var(--muted);
 }
 
 .item-add {
@@ -98,9 +246,21 @@
 
 .split-page > :last-child {
   overflow: auto;
+  scroll-padding-block: 130px 12px;
+}
+
+.item-list .list-filter {
+  flex: none;
+  width: 100%;
+  margin-top: 8px;
 }
 
 .settings-form {
+  --head-height: 54px;
+  --tabs-height: 38px;
+  /* 表の見出しを止める位置 */
+  --sticky-top: var(--head-height);
+
   padding: 0 24px 40px;
 }
 
@@ -111,7 +271,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  min-height: 54px;
+  min-height: var(--head-height);
   margin-bottom: 14px;
   border-bottom: 1px solid var(--rule);
   background: var(--paper);
@@ -200,7 +360,7 @@
 }
 
 .result-ok {
-  color: var(--green-strong);
+  color: var(--accent-strong);
   font-weight: 700;
 }
 
@@ -227,7 +387,7 @@
 }
 
 .notice-success {
-  border-color: var(--green);
+  border-color: var(--accent);
   background: var(--band);
 }
 
@@ -311,8 +471,8 @@ fieldset.field {
 }
 
 .icon-choice:has(:checked) {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--paper);
 }
 
@@ -357,7 +517,7 @@ fieldset.field {
   margin-bottom: 14px;
   padding: 0 16px 14px;
   border: 1px solid var(--rule);
-  border-left: 4px solid var(--green);
+  border-left: 4px solid var(--accent);
 }
 
 .panel > header {
@@ -450,8 +610,8 @@ fieldset.field {
 }
 
 .effect-allow {
-  border-color: var(--green);
-  background: var(--green);
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--paper);
   font-weight: 700;
 }
@@ -467,9 +627,57 @@ fieldset.field {
   border-style: dashed;
 }
 
-/* 最小の画面幅でも、6 種類の権限がスクロールせずに収まる幅 */
+/* 表の見出しは、スクロールしても画面の見出しとタブの下に残す */
+.settings-form [role='tabpanel'] {
+  --sticky-top: calc(var(--head-height) + var(--tabs-height));
+}
+
+.settings-form .table thead th,
+.dialog-wide .table-scroll thead th {
+  position: sticky;
+  top: var(--sticky-top, 0px);
+  z-index: 1;
+  /* 罫線は表と一緒に流れてしまうため、影で引く */
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+/* 横のスクロールを表に持たせると、見出しがその中だけで止まり、画面の上に残らない */
+.settings-form .table-scroll:not(.preview-table) {
+  overflow: visible;
+}
+
+.settings-form .table tbody tr:hover {
+  background: var(--surface);
+}
+
+.table-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.check-all {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.check-all input {
+  margin: 0;
+}
+
+/* 最小の画面幅でも、「全体」の 8 列がスクロールせずに収まる幅 */
 .permission-table td:first-child {
-  min-width: 170px;
+  min-width: 96px;
+}
+
+.permission-table .effect {
+  min-width: 52px;
+  padding-inline: 4px;
+}
+
+.permission-table .btn {
+  padding-inline: 6px;
 }
 
 .permission-table th:not(:first-child),
@@ -490,7 +698,7 @@ fieldset.field {
 
 .item-marked small {
   flex: none;
-  color: var(--green-strong);
+  color: var(--accent-strong);
 }
 
 .check-result {
@@ -532,7 +740,7 @@ fieldset.field {
 
 .tabs a[aria-current],
 .tabs button[aria-selected='true'] {
-  box-shadow: inset 0 -3px 0 var(--green);
+  box-shadow: inset 0 -3px 0 var(--accent);
   font-weight: 700;
 }
 
@@ -580,6 +788,15 @@ fieldset.field {
   height: 38px;
   margin-bottom: 18px;
   border-bottom: 1px solid var(--rule);
+}
+
+/* 下までスクロールしても、ほかのタブへ移れるようにする */
+.settings-form .tab-list {
+  position: sticky;
+  top: var(--head-height);
+  z-index: 2;
+  height: var(--tabs-height);
+  background: var(--paper);
 }
 
 .tab-list button {
@@ -658,9 +875,9 @@ legend.field-label {
   margin: 0;
 }
 
-.preview-table th {
-  position: sticky;
-  top: 0;
+/* この表は、枠の中でスクロールする */
+.settings-form .preview-table {
+  --sticky-top: 0px;
 }
 
 .preview-table th small {
@@ -730,6 +947,34 @@ legend.field-label {
   text-overflow: ellipsis;
 }
 
+.column-name:has(.drag-handle) {
+  position: relative;
+  padding-left: 22px;
+}
+
+.drag-handle {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: var(--muted);
+  font-style: normal;
+  cursor: grab;
+}
+
+.drag-handle:hover {
+  color: var(--accent-strong);
+}
+
+.column-table .drop-before > td {
+  box-shadow: inset 0 2px 0 var(--blue);
+}
+
+.column-table .drop-after > td {
+  box-shadow: inset 0 -2px 0 var(--blue);
+}
+
 .column-actions {
   white-space: nowrap;
 }
@@ -746,15 +991,43 @@ legend.field-label {
   }
 
   .column-table .input:not(select, .input-short) {
-    width: 116px;
+    width: 108px;
+  }
+
+  .column-table .input-short {
+    width: 50px;
+  }
+
+  /* 「左に固定」を 2 行に折る */
+  .column-table th:nth-child(6) {
+    min-width: 38px;
+    white-space: normal;
   }
 
   .column-name {
     max-width: 104px;
   }
 
+  .column-table select.input {
+    width: 108px;
+  }
+
+  .column-table .check-all {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
   .column-actions .btn {
-    padding-inline: 4px;
+    padding-inline: 3px;
+  }
+
+  .column-name:has(.drag-handle) {
+    padding-left: 18px;
+  }
+
+  .drag-handle {
+    width: 16px;
   }
 }
 
@@ -778,6 +1051,10 @@ legend.field-label {
 .column-details .input,
 .column-details select.input {
   width: 260px;
+}
+
+.column-details .input-long {
+  width: min(100%, 520px);
 }
 
 .sort-keys li {
@@ -830,7 +1107,7 @@ legend.field-label {
   margin: 8px 0;
   padding: 10px 12px;
   border: 1px solid var(--rule);
-  border-left: 4px solid var(--green);
+  border-left: 4px solid var(--accent);
 }
 
 .gantt-settings-row,

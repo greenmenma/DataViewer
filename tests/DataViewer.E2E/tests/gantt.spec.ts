@@ -53,6 +53,34 @@ async function addGroup(page: Page, name: string, userIds: string[]) {
   await saveSettings(page);
 }
 
+/** 「全体」で利用を許可する。閲覧は、フォルダーや画面ごとに許可するため、未設定に戻す。 */
+async function allowUse(page: Page, ...groups: string[]) {
+  await openSection(page, 'メニュー');
+  await selectNode(page, '全体');
+  for (const group of groups) {
+    await page.getByLabel('追加するグループ').selectOption(group);
+    await page.getByRole('button', { name: 'グループを追加' }).click();
+    await clearView(page, group);
+  }
+  await saveSettings(page);
+}
+
+/** 追加した相手の閲覧を、「許可」から「拒否」を経て「未設定」に戻す。 */
+async function clearView(page: Page, name: string) {
+  await page.getByRole('button', { name: `${name}の閲覧：許可` }).click();
+  await page.getByRole('button', { name: `${name}の閲覧：拒否` }).click();
+}
+
+/** ツリーの項目を選ぶ。 */
+async function selectNode(page: Page, name: string) {
+  await page.getByRole('list', { name: 'メニューの一覧' }).getByRole('link').filter({ has: page.getByText(name, { exact: true }) }).click();
+}
+
+/** 設定の区分（「権限」など）を開く。 */
+async function openTab(page: Page, name: string) {
+  await page.getByRole('navigation', { name: '設定の区分' }).getByRole('link', { name, exact: true }).click();
+}
+
 const grid = (page: Page) => page.getByRole('grid', { name: '工程計画の検索結果' });
 const gantt = (page: Page) => page.getByRole('group', { name: 'ガントチャート' });
 /** 線は「番号 T0001 12月2日から12月4日」のような名前を持つ。 */
@@ -121,8 +149,8 @@ test('管理者がガントを設定し、利用者の画面で一覧の右側�
   await admin.getByLabel('更新用のパスワード').fill(WRITER.password);
   await saveSettings(admin);
 
-  await openSection(admin, '検索画面');
-  await admin.getByRole('link', { name: '検索画面を追加' }).click();
+  await openSection(admin, 'メニュー');
+  await admin.getByRole('link', { name: '＋ 検索画面' }).click();
   await admin.getByLabel('名前', { exact: true }).fill('工程計画');
   await admin.getByLabel('URL', { exact: true }).fill(SCREEN_URL);
   await admin.getByLabel('接続', { exact: true }).selectOption('生産DB');
@@ -139,6 +167,7 @@ test('管理者がガントを設定し、利用者の画面で一覧の右側�
   }
 
   await admin.getByRole('tab', { name: '一覧とガント', exact: true }).click();
+  await admin.getByRole('checkbox', { name: '開いたときに検索する' }).check();
   await admin.getByRole('checkbox', { name: 'ガントを右側に表示する' }).check();
   await admin.getByRole('button', { name: '線を追加' }).click();
   const line = admin.getByRole('group', { name: '線 1' });
@@ -160,8 +189,8 @@ test('管理者がガントを設定し、利用者の画面で一覧の右側�
 
   await addGroup(admin, '生産管理部', ['U2001', 'U4001']);
   await addGroup(admin, '派遣社員', ['U4001']);
-  await openSection(admin, '検索画面');
-  await admin.getByRole('link', { name: /工程計画/ }).click();
+  await openSection(admin, 'メニュー');
+  await selectNode(admin, '工程計画');
   await admin.getByRole('tab', { name: '列と行の制限' }).click();
   await admin.getByLabel('制限を加えるグループ').selectOption('派遣社員');
   await admin.getByRole('button', { name: '制限を追加' }).click();
@@ -170,12 +199,9 @@ test('管理者がガントを設定し、利用者の画面で一覧の右側�
     await restriction.getByRole('group', { name: /編集させない列/ }).getByRole('checkbox', { name: label }).check();
   }
   await saveSettings(admin);
-  await openSection(admin, '利用許可');
-  await admin.getByLabel('追加するグループ').selectOption('生産管理部');
-  await admin.getByRole('button', { name: 'グループを追加' }).click();
-  await saveSettings(admin);
-  await openSection(admin, '権限の割り当て');
-  await admin.getByRole('list', { name: '権限の対象' }).locator('a[href*="/Screen:"]').getByText('工程計画', { exact: true }).click();
+  await allowUse(admin, '生産管理部');
+  await selectNode(admin, '工程計画');
+  await openTab(admin, '権限');
   await expect(admin.getByRole('heading', { name: '工程計画の権限' })).toBeVisible();
   await admin.getByLabel('追加するグループ').selectOption('生産管理部');
   await admin.getByRole('button', { name: 'グループを追加' }).click();

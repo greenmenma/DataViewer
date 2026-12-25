@@ -34,7 +34,7 @@ public static class FirstAdministrator
                 new AccessRulesConfig([.. rules?.Value.Rules ?? [], new AccessRule(me, Effect.Allow)]),
                 rules?.Version ?? 0),
             new SaveConfig(ConfigType.Permissions, AdminKey,
-                new PermissionsConfig([.. permissions?.Value.Entries ?? [], new PermissionEntry(me, Right.View, Effect.Allow)]),
+                new PermissionsConfig([.. permissions?.Value.Entries ?? [], new PermissionEntry(me, Right.View, Effect.Allow)], Inherits: true),
                 permissions?.Version ?? 0),
         ];
     }

@@ -7,6 +7,7 @@ namespace DataViewer.Core.Access;
 public sealed class UserAccess
 {
     private readonly ConfigSnapshot _snapshot;
+    private readonly PermissionChain _chain;
     private readonly bool _isBootstrap;
     private readonly Dictionary<string, GroupMembership> _memberships;
 
@@ -17,6 +18,7 @@ public sealed class UserAccess
         Profile = profile;
         Groups = groups;
         _snapshot = snapshot;
+        _chain = PermissionChain.For(snapshot);
         _isBootstrap = isBootstrap;
         _memberships = groups.ToDictionary(x => x.GroupId);
         System = EvaluateSystem();
@@ -48,9 +50,39 @@ public sealed class UserAccess
             return new(false, $"閲覧できないため（{view.Reason}）");
         }
 
-        foreach (var (key, label) in Levels(resource))
+        return Find(resource, right)?.Decision ?? new(false, "この人に当てはまる設定がないため");
+    }
+
+    /// <summary>メニューに出してよいか。下に見られるものがあるフォルダーは、たどり着けるように出す。</summary>
+    public bool CanSee(MenuNode menu)
+    {
+        var resource = new Resource(ResourceType.Menu, menu.Id);
+        var own = _snapshot.Find<PermissionsConfig>(ConfigType.Permissions, resource.Key)?.Value;
+        if (menu.Value.LinkType == MenuLinkType.Screen)
         {
-            var entries = _snapshot.Find<PermissionsConfig>(ConfigType.Permissions, key)?.Value.Entries
+            // 検索画面のボタンは、画面の権限で決まる。ボタンだけの設定は、以前の版で付けたものだけにある
+            return Can(new Resource(ResourceType.Screen, menu.Value.Target), Right.View).IsAllowed
+                && (own is null || Can(resource, Right.View).IsAllowed);
+        }
+
+        if (!System.IsAllowed)
+        {
+            return false;
+        }
+
+        // 引き継がないと決めたフォルダーと、拒否したフォルダーは、下の設定に関わらず出さない。
+        // 「全体」の拒否はこのフォルダーを隠すためのものではないので、下に見られるものがあれば出す
+        return Find(resource, Right.View) is { } found && (found.Decision.IsAllowed || found.Level != Resource.Overall)
+            ? found.Decision.IsAllowed
+            : own?.Inherits != false && _chain.Tree.Children(menu.Id).Any(CanSee);
+    }
+
+    /// <returns>判定と、それが決まった段階。どの段階にも当てはまる設定がなければ null。</returns>
+    private (Decision Decision, Resource Level)? Find(Resource resource, Right right)
+    {
+        foreach (var level in _chain.Of(resource))
+        {
+            var entries = _snapshot.Find<PermissionsConfig>(ConfigType.Permissions, level.Key)?.Value.Entries
                 .Where(x => x.Right == right)
                 .Select(x => (x.Subject, x.Effect))
                 .ToList() ?? [];
@@ -59,11 +91,13 @@ public sealed class UserAccess
                 ?? Judge(entries.Where(x => x.Subject.Type == SubjectType.Group));
             if (decision is not null)
             {
-                return decision with { Reason = $"{label}で、{decision.Reason}" };
+                var label = level == resource && level.Type == ResourceType.Screen && level.Id != Resource.All
+                    ? "この検索画面" : ConfigUsage.LabelOf(_snapshot, level);
+                return (decision with { Reason = $"{label}で、{decision.Reason}" }, level);
             }
         }
 
-        return new(false, "この人に当てはまる設定がないため");
+        return null;
     }
 
     private Decision EvaluateSystem()
@@ -108,28 +142,4 @@ public sealed class UserAccess
     private string NameOf(Subject subject) => subject.Type == SubjectType.User
         ? "本人"
         : $"グループ「{_snapshot.Find<GroupConfig>(ConfigType.Group, subject.Id)?.Value.Name ?? subject.Id}」";
-
-    /// <summary>自身から上へ、設定を探す順番。</summary>
-    private IEnumerable<(string Key, string Label)> Levels(Resource resource)
-    {
-        var seen = new HashSet<string>();
-        for (var id = resource.Id; resource.Type == ResourceType.Menu && id != Resource.All && seen.Add(id);)
-        {
-            if (_snapshot.Find<MenuConfig>(ConfigType.Menu, id)?.Value is not { } menu)
-            {
-                break;
-            }
-
-            yield return (new Resource(ResourceType.Menu, id).Key, $"メニュー「{menu.Name}」");
-            id = menu.ParentId ?? Resource.All;
-        }
-
-        if (resource.Type == ResourceType.Screen && resource.Id != Resource.All)
-        {
-            yield return (resource.Key, "この検索画面");
-        }
-
-        var all = resource with { Id = Resource.All };
-        yield return (all.Key, ConfigUsage.LabelOf(_snapshot, all));
-    }
 }

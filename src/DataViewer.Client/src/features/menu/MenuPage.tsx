@@ -135,7 +135,7 @@ function Menus({ items, isRoot }: { items: MenuItem[]; isRoot: boolean }) {
               <MenuButton
                 name="設定"
                 description="管理者だけに表示"
-                backColor="#17392b"
+                backColor="var(--deep)"
                 foreColor="#ffffff"
                 iconId="builtin:settings"
                 linkType="page"

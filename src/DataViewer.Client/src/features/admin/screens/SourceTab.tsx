@@ -4,6 +4,7 @@ import { Field } from '../../../ui/Field';
 import { SqlEditor } from '../../../ui/SqlEditor';
 import { useAdminQuery, type Item } from '../shared/api';
 import { ConnectionSelect } from '../shared/ConnectionSelect';
+import { PathInput } from '../shared/PathInput';
 import { ColumnChecks } from './ColumnChecks';
 import { PreviewPanel } from './PreviewPanel';
 import type { ScreenConfig, ScreenSource } from './screenTypes';
@@ -13,8 +14,14 @@ export interface ScreenTabProps {
   change: (patch: Partial<ScreenConfig>) => void;
 }
 
+interface SourceTabProps extends ScreenTabProps {
+  /** 親の URL。最上位なら空。 */
+  parentPath: string;
+  onError: (error: unknown) => void;
+}
+
 /** 名前と URL、どこから行を取るか。 */
-export function SourceTab({ value, change, onError }: ScreenTabProps & { onError: (error: unknown) => void }) {
+export function SourceTab({ value, change, parentPath, onError }: SourceTabProps) {
   const { source } = value;
   const setSource = (patch: Partial<ScreenSource>) => change({ source: { ...source, ...patch } });
 
@@ -24,14 +31,8 @@ export function SourceTab({ value, change, onError }: ScreenTabProps & { onError
       <Field name="name" label="名前" required>
         <input className="input" maxLength={100} value={value.name} onChange={(e) => change({ name: e.target.value })} />
       </Field>
-      <Field name="path" label="URL" required hint="「/sales/orders」のように入力します。日本語も使えます。">
-        <input
-          className="input input-long"
-          autoComplete="off"
-          spellCheck={false}
-          value={value.path}
-          onChange={(e) => change({ path: e.target.value })}
-        />
+      <Field name="path" label="URL" required hint={`${parentPath ? '親の部分は、親のフォルダーで変えます。' : ''}日本語も使えます。`}>
+        <PathInput value={value.path} parentPath={parentPath} onChange={(path) => change({ path })} />
       </Field>
       <Field name="connectionId" label="接続" required hint={caseNote}>
         <ConnectionSelect value={value.connectionId} onChange={(connectionId) => change({ connectionId })} />

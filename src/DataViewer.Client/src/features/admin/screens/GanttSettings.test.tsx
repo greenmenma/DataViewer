@@ -30,7 +30,8 @@ const plan = {
 afterEach(closeApp);
 
 const open = (value: object = plan, routes = {}) =>
-  openApp('/admin/screens/s1', {
+  openApp('/admin/menus/screen:s1', {
+    'GET /api/admin/menus': () => [],
     [`GET ${PATH}`]: () => [{ id: 's1', version: 3, value }],
     [`PUT ${PATH}/s1`]: (body: object) => ({ id: 's1', ...body, version: 4 }),
     'GET /api/admin/connections': () => [{ id: 'c1', version: 1, value: { name: '基幹DB', provider: 'oracle' } }],

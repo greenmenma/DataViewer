@@ -49,7 +49,7 @@ public static partial class PrintJobsApi
 
     public static void Map(RouteGroupBuilder screen)
         => screen.MapPost("/print-jobs", async (
-            string id, PrintRequest body, HttpContext context, IScreenDatabase database, IExternalDatabase options,
+            string id, PrintRequest body, HttpContext context, IScreenDatabase database, IExternalDatabase options, ColumnDisplays displays,
             ISettingsStore settings, PrintJobStore store, TimeProvider time, CancellationToken ct) =>
         {
             var opened = await OpenedScreen.OpenAsync(id, context, ct);
@@ -81,14 +81,15 @@ public static partial class PrintJobsApi
                     string.Create(Invariant, $"印刷できるのは {system.PrintLimit:N0} 行までです（{count:N0} 行あります）。条件を絞ってください。"));
             }
 
-            var labels = await OutputRequest.ExportColumnsAsync(opened, all, options, Logger(context), ct);
+            var labels = await OutputRequest.ExportColumnsAsync(opened, all, options, displays, Logger(context), ct);
             PrintColumn ColumnOf(string name, int index)
             {
                 var definition = opened.View.FindColumn(name)!;
                 // 選択肢は印刷する行にある値の分だけを渡す。全部渡すと、行の制限で見えない値の表示名が漏れる
                 var options = labels[index].Options;
-                var present = options is null ? null : result.Rows.Select(x => x[index]).OfType<string>().ToHashSet((options as Dictionary<string, string>)?.Comparer ?? StringComparer.Ordinal);
-                var items = options?.Where(x => present!.Contains(x.Key)).Select(x => new OptionItem(x.Key, x.Value)).ToList();
+                var items = options is null
+                    ? null
+                    : ColumnDisplays.Pick(options, result.Rows.Select(x => x[index])).Select(x => new OptionItem(x.Key, x.Value)).ToList();
                 return new(definition.Name, definition.Label, definition.Type, definition.Format, definition.Width, definition.Pinned, items);
             }
 

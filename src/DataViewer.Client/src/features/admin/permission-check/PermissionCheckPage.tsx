@@ -19,8 +19,10 @@ interface Evaluation {
   system: Decision;
   administrator: Decision;
   groups: { id: string; name: string; state: MembershipState; reason: string }[];
-  menus: { id: string; name: string; depth: number; view: Decision }[];
-  screens: { right: Right; decision: Decision }[];
+  /** Active Directory から取れなかった理由。 */
+  directoryNote: string | null;
+  /** rights は、検索画面でできること。フォルダーと外部の URL では null。 */
+  menus: { id: string; name: string; depth: number; view: Decision; rights: Right[] | null }[];
 }
 
 export function PermissionCheckPage() {
@@ -92,15 +94,16 @@ export function PermissionCheckPage() {
   );
 }
 
-function Result({ userId, displayName, department, isComplete, system, administrator, groups, menus, screens }: Evaluation) {
+function Result({ userId, displayName, department, isComplete, system, administrator, groups, menus, directoryNote }: Evaluation) {
   return (
     <section className="check-result" aria-label="確認の結果">
       <h3 className="settings-subhead">
         {displayName}（{[userId, department].filter(Boolean).join('、')}）
       </h3>
       {!isComplete && (
-        <p className="notice notice-warn">ユーザー情報の一部を取得できませんでした。接続とユーザー情報の設定を確かめてください。</p>
+        <p className="notice notice-warn">氏名や所属の一部を取得できませんでした。グループの条件に使っていると、正しく判定できません。</p>
       )}
+      {directoryNote && <p className="notice notice-warn">Active Directory から取得できませんでした：{directoryNote}</p>}
       <Table head={['利用', '結果', '理由']}>
         <Row name="システム" ok="利用できる" ng="利用できない" {...system} />
         <Row name="設定画面" ok="利用できる" ng="利用できない" {...administrator} />
@@ -120,16 +123,11 @@ function Result({ userId, displayName, department, isComplete, system, administr
       )}
       {menus.length > 0 && (
         <Table head={['メニュー', '結果', '理由']}>
-          {menus.map(({ id, name, depth, view }) => (
-            <Row key={id} name={name} depth={depth} ok="見える" ng="見えない" {...view} />
+          {menus.map(({ id, name, depth, view, rights }) => (
+            <Row key={id} name={name} depth={depth} ok="見える" ng="見えない" {...view} note={rights?.map((x) => RIGHTS[x]).join('、')} />
           ))}
         </Table>
       )}
-      <Table head={['検索画面', '結果', '理由']}>
-        {screens.map(({ right, decision }) => (
-          <Row key={right} name={RIGHTS[right]} ok="できる" ng="できない" {...decision} />
-        ))}
-      </Table>
     </section>
   );
 }
@@ -149,12 +147,16 @@ function Table({ head, children }: { head: string[]; children: ReactNode }) {
   );
 }
 
-function Row({ name, depth = 0, ok, ng, isAllowed, reason }: Decision & { name: string; depth?: number; ok: string; ng: string }) {
+/** @param note できること。 */
+function Row({ name, depth = 0, ok, ng, isAllowed, reason, note }: Decision & { name: string; depth?: number; ok: string; ng: string; note?: string }) {
   return (
     <tr>
       <td style={depth ? { paddingLeft: 10 + depth * 16 } : undefined}>{name}</td>
       <td className={isAllowed ? 'result-ok' : 'result-ng'}>{isAllowed ? ok : ng}</td>
-      <td>{reason}</td>
+      <td>
+        {reason}
+        {isAllowed && note && <small className="check-rights">できること：{note}</small>}
+      </td>
     </tr>
   );
 }

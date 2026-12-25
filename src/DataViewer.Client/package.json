@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "build:dev": "vite build",
-    "build:watch": "vite build --watch",
+    "build:watch": "vite build --watch --emptyOutDir false",
     "typecheck": "tsc --noEmit",
     "test": "vitest"
   },

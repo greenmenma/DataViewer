@@ -1,5 +1,6 @@
 using System.Globalization;
 using DataViewer.Core.Configuration;
+using DataViewer.Core.Menus;
 using DataViewer.Core.Screens;
 
 namespace DataViewer.Core.Settings;
@@ -10,6 +11,8 @@ namespace DataViewer.Core.Settings;
 /// <param name="DefaultPagingMode">新しい検索画面の、続きの表示の既定。</param>
 /// <param name="DefaultPageSize">新しい検索画面の、1 ページの行数の既定。</param>
 /// <param name="DefaultTimeoutSeconds">新しい検索画面の、検索の制限時間（秒）の既定。</param>
+/// <param name="IconId">ヘッダとブラウザーのタブに出すアイコン。空なら、ヘッダには出さず、タブは既定のもの。</param>
+/// <param name="BaseColor">画面の色のもとになる色。ほかの色は画面側でこの色から作る。</param>
 public sealed record SystemSettings(
     string SystemName = "データビュアー",
     bool ShowConfidential = true,
@@ -19,8 +22,12 @@ public sealed record SystemSettings(
     bool CsvFormulaGuard = false,
     PagingMode DefaultPagingMode = PagingMode.Infinite,
     int DefaultPageSize = ScreenValidator.DefaultPageSize,
-    int DefaultTimeoutSeconds = ScreenValidator.DefaultTimeoutSeconds)
+    int DefaultTimeoutSeconds = ScreenValidator.DefaultTimeoutSeconds,
+    string IconId = "",
+    string BaseColor = SystemSettings.DefaultBaseColor)
 {
+    public const string DefaultBaseColor = "#2f7d5b";
+
     public const string Key = "system";
 
     public const int DefaultPrintLimit = 5_000;
@@ -53,6 +60,9 @@ public sealed record SystemSettings(
                 => new("defaultPageSize", $"1 ページの行数は {ScreenValidator.MinPageSize}〜{ScreenValidator.MaxPageSize} 行で入力してください。"),
             { DefaultTimeoutSeconds: < ScreenValidator.MinTimeoutSeconds or > ScreenValidator.MaxTimeoutSeconds }
                 => new("defaultTimeoutSeconds", $"制限時間は {ScreenValidator.MinTimeoutSeconds}〜{ScreenValidator.MaxTimeoutSeconds} 秒で入力してください。"),
+            _ when string.IsNullOrEmpty(BaseColor) || !BuiltinIcons.IsColor(BaseColor)
+                => new("baseColor", "ベースの色は「#2F7D5B」の形で入力してください。"),
+            _ when IconId is null || (IconId.Length > 0 && !BuiltinIcons.IsIconId(IconId)) => new("iconId", "アイコンを選んでください。"),
             _ => null,
         };
 

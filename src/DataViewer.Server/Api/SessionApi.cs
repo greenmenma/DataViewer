@@ -14,7 +14,9 @@ public sealed record SessionResponse(
     string ConfidentialText,
     bool IsAdministrator,
     string CsrfToken,
-    int PrintLimit);
+    int PrintLimit,
+    string IconId,
+    string BaseColor);
 
 public static class SessionApi
 {
@@ -33,6 +35,8 @@ public static class SessionApi
                 system.ConfidentialText,
                 access.Administrator.IsAllowed,
                 antiforgery.GetAndStoreTokens(context).RequestToken!,
-                system.PrintLimit);
+                system.PrintLimit,
+                system.IconId,
+                system.BaseColor);
         });
 }

@@ -17,6 +17,17 @@ export function ListTab({ value, change }: ScreenTabProps) {
 
   return (
     <>
+      <div className="field" data-field="searchOnOpen">
+        <span className="field-label">最初の検索</span>
+        <div className="field-body">
+          <Check
+            label="開いたときに検索する"
+            checked={value.searchOnOpen ?? false}
+            onChange={(searchOnOpen) => change({ searchOnOpen })}
+          />
+          <p className="field-hint">外すと、「検索」を押すまで DB に問い合わせません。行の多い表では、外すことをお勧めします。</p>
+        </div>
+      </div>
       <Field
         name="initialSort"
         label="初期の並び順"

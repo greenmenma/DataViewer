@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { closeApp, openApp, problem } from '../../../test/fakeApi';
 import type { ScreenConfig } from './screenTypes';
@@ -50,8 +50,9 @@ const preview = {
 
 afterEach(closeApp);
 
-const open = (routes = {}, value: object = orders, path = '/admin/screens/s1') =>
+const open = (routes = {}, value: object = orders, path = '/admin/menus/screen:s1') =>
   openApp(path, {
+    'GET /api/admin/menus': () => [],
     [`GET ${PATH}`]: () => [{ id: 's1', version: 3, value }],
     [`PUT ${PATH}/s1`]: (body: object) => ({ id: 's1', ...body, version: 4 }),
     [`POST ${PATH}/preview`]: () => preview,
@@ -87,6 +88,50 @@ it('試し実行で増えた列だけを加え、直した表示名は残す', a
     ['AREA', '地区', 'text'],
     ['PRICE', 'PRICE', 'number'],
   ]);
+});
+
+it('列に反映すると、表示名に DB のコメントを入れ、直した表示名は残す', async () => {
+  const commented = {
+    ...preview,
+    columns: preview.columns.map((x) => ({ ...x, comment: { NAME: '得意先名', AREA: '地域', PRICE: '単価' }[x.name] })),
+  };
+  const app = open({ [`POST ${PATH}/preview`]: () => commented }, { ...orders, columns: [column('NAME', '名前'), column('AREA', 'AREA')] });
+  await run();
+  expect(await screen.findByText('表示名を DB のコメントにする列：AREA（地域）')).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: '列に反映' }));
+  await save();
+
+  expect((await savedBy(app)).columns.map((x) => x.label)).toEqual(['名前', '地域', '単価']);
+});
+
+it('列の値を、マスタの名前に置き換えて、リンクも付けられる', async () => {
+  const app = open();
+  await goTo('列');
+  await userEvent.click(screen.getByRole('button', { name: 'AREAの詳細' }));
+  await userEvent.selectOptions(screen.getByLabelText('AREAの表示の置き換え'), 'sql');
+  await userEvent.selectOptions(screen.getByLabelText('AREAの表示を読む接続'), 'c1');
+  await userEvent.click(screen.getByLabelText('AREAの表示の SQL'));
+  await userEvent.paste('SELECT CODE, NAME FROM AREAS');
+  await userEvent.click(screen.getByLabelText('AREAのリンクの URL'));
+  await userEvent.paste('https://example.co.jp/{AREA}');
+  await userEvent.click(screen.getByLabelText('AREAのリンクを別のタブで開く'));
+  await save();
+
+  expect((await savedBy(app)).columns[1]).toMatchObject({
+    display: { source: 'sql', connectionId: 'c1', sql: 'SELECT CODE, NAME FROM AREAS' },
+    link: { url: 'https://example.co.jp/{AREA}', newTab: false },
+  });
+});
+
+it('開いたときに検索するかを選べ、初めは検索しない', async () => {
+  const app = open();
+  await goTo('一覧とガント');
+  expect(screen.getByLabelText('開いたときに検索する')).not.toBeChecked();
+  await userEvent.click(screen.getByLabelText('開いたときに検索する'));
+  await save();
+
+  expect((await savedBy(app)).searchOnOpen).toBe(true);
 });
 
 it('キーがないとき、行が抜けるおそれを示す', async () => {
@@ -234,13 +279,6 @@ it('タブを矢印キーで移動できる', async () => {
   expect(await tab('編集')).toHaveAttribute('aria-selected', 'true');
 });
 
-it('検索画面がないときは先に接続が要ることも案内する', async () => {
-  open({ [`GET ${PATH}`]: () => [] }, orders, '/admin/screens');
-
-  expect(await screen.findByText('検索画面がまだありません')).toBeVisible();
-  expect(screen.getByText('先に「接続」を追加してから、「検索画面を追加」で表やビューを選ぶか SQL を書くと、条件で探せる一覧の画面ができます。')).toBeVisible();
-});
-
 it('新しい検索画面はシステムの設定の既定で始まる', async () => {
   open(
     {
@@ -250,7 +288,7 @@ it('新しい検索画面はシステムの設定の既定で始まる', async (
       }),
     },
     orders,
-    '/admin/screens/new',
+    '/admin/menus/new?kind=screen',
   );
 
   expect(await screen.findByLabelText('制限時間（秒）')).toHaveValue('60');
@@ -263,4 +301,52 @@ it('接続の DB によって文字の検索で大文字と小文字を区別す
   open();
 
   expect(await screen.findByText('Oracle では、文字の検索で大文字と小文字を区別します（「abc を含む」で「ABC」は出ません）。')).toBeVisible();
+});
+
+const many = { ...orders, columns: Array.from({ length: 12 }, (_, i) => column(`C${i + 1}`, `項目${i + 1}`)) };
+const namesOf = (value: ScreenConfig) => value.columns.map((x) => x.name);
+
+it('列をドラッグして、離れた場所へ並べ替えられる', async () => {
+  const app = open({}, many);
+  await goTo('列');
+  const rowOf = (name: string) => screen.getByLabelText(`${name}の表示名`).closest('tr')!;
+  const dataTransfer = { setData: vi.fn(), setDragImage: vi.fn() };
+  fireEvent.dragStart(rowOf('C12').querySelector('.drag-handle')!, { dataTransfer });
+  // jsdom の要素は高さが 0 のため、下半分に落とした扱いになる
+  fireEvent.dragOver(rowOf('C1'), { dataTransfer, clientY: 1 });
+  expect(rowOf('C1')).toHaveClass('drop-after');
+  fireEvent.drop(rowOf('C1'), { dataTransfer });
+  await save();
+
+  expect(namesOf(await savedBy(app))).toEqual(['C1', 'C12', ...Array.from({ length: 10 }, (_, i) => `C${i + 2}`)]);
+});
+
+it('列を絞り込み、見つかった列だけの表示をまとめて切り替える', async () => {
+  const app = open({}, many);
+  await goTo('列');
+  await userEvent.type(screen.getByLabelText('列を絞り込む'), '項目１{Enter}');
+  // 1、10、11、12
+  expect(screen.getByText('12 列のうち 4 列')).toBeVisible();
+  expect(screen.queryByLabelText('C2の表示名')).toBeNull();
+  expect(screen.getByRole('button', { name: 'C10を上へ' })).toBeDisabled();
+  expect(app.of(`PUT ${PATH}/s1`)).toHaveLength(0);
+
+  await userEvent.click(screen.getByLabelText('見つかった列の表示をまとめて切り替える'));
+  await userEvent.clear(screen.getByLabelText('列を絞り込む'));
+  expect(screen.getByLabelText('すべての列の表示をまとめて切り替える')).toBePartiallyChecked();
+  await save();
+
+  expect((await savedBy(app)).columns.filter((x) => !x.visible).map((x) => x.name)).toEqual(['C1', 'C10', 'C11', 'C12']);
+});
+
+it('絞り込んでいても、誤りのある列は隠さない', async () => {
+  open({ [`PUT ${PATH}/s1`]: () => Response.json({ code: 'validation_failed', errors: [{ field: 'columns[1].label', message: '表示名を入力してください。' }] }, { status: 422 }) }, many);
+  await goTo('列');
+  await userEvent.type(screen.getByLabelText('C2の表示名'), 'x');
+  await userEvent.type(screen.getByLabelText('列を絞り込む'), 'C5');
+  expect(screen.queryByLabelText('C2の表示名')).toBeNull();
+  await save();
+
+  expect(await screen.findByText('表示名を入力してください。')).toBeVisible();
+  expect(screen.getByLabelText('C2の表示名')).toBeInvalid();
 });

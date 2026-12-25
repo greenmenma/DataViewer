@@ -46,6 +46,7 @@ public enum SortDirection
 }
 
 /// <summary>検索画面 1 つの定義。項目を増やすときは、省略されても読めるように既定値を付ける。</summary>
+/// <param name="SearchOnOpen">画面を開いたときに、条件なしで検索するか。しなければ「検索」を押すまで DB に問い合わせない。</param>
 /// <param name="Path">画面の URL。メニューのページと同じ規則に従う。</param>
 public sealed record ScreenConfig(
     string Name,
@@ -59,7 +60,8 @@ public sealed record ScreenConfig(
     IReadOnlyList<ScreenRestriction> Restrictions = null!,
     int SchemaVersion = 1,
     ScreenEdit Edit = null!,
-    GanttConfig Gantt = null!)
+    GanttConfig Gantt = null!,
+    bool SearchOnOpen = false)
 {
     public string Name { get; init; } = Name ?? "";
 
@@ -117,11 +119,37 @@ public sealed record ScreenColumn(
     ColumnOptions? Options = null,
     Aggregate? Aggregate = null,
     bool Editable = true,
-    ColumnValidation? Validation = null)
+    ColumnValidation? Validation = null,
+    ColumnDisplay? Display = null,
+    ColumnLink? Link = null)
 {
     public string Name { get; init; } = Name ?? "";
 
     public string Label { get; init; } = Label ?? "";
+}
+
+public enum DisplaySource
+{
+    /// <summary>マスタなどから、値と表示する文字の 2 列を返す SQL。</summary>
+    Sql,
+
+    /// <summary>値をアカウント名とみなした、Active Directory の表示名。</summary>
+    DirectoryName,
+
+    /// <summary>値をアカウント名とみなした、Active Directory の部署。</summary>
+    DirectoryDepartment,
+}
+
+/// <summary>一覧、出力、印刷で、値の代わりに見せる文字。検索条件と編集では元の値を使う。</summary>
+/// <param name="ConnectionId">SQL を実行する接続。null なら画面と同じ接続。</param>
+/// <param name="Sql">1 列目を値、2 列目を表示する文字とする SELECT 文。</param>
+public sealed record ColumnDisplay(DisplaySource Source, string? ConnectionId = null, string? Sql = null);
+
+/// <summary>値を押したときに開く先。</summary>
+/// <param name="Url">「{列名}」の部分を、その行の値に置き換える。</param>
+public sealed record ColumnLink(string Url, bool NewTab = true)
+{
+    public string Url { get; init; } = Url ?? "";
 }
 
 /// <summary>編集した値の検査。画面とサーバーの両方で同じ規則を使う。</summary>

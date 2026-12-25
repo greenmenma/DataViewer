@@ -1,5 +1,6 @@
 using DataViewer.Core.Access;
 using DataViewer.Core.Configuration;
+using DataViewer.Core.Filtering;
 using DataViewer.Core.Queries;
 using DataViewer.Core.Screens;
 
@@ -28,6 +29,19 @@ public sealed class ScreenViewBuilderTests
         Assert.Empty(view.RowFilters);
         Assert.Equal(("U1", "佐藤", "営業部", new DateTime(2026, 12, 22)),
             (view.UserParameters["USERID"], view.UserParameters["displayName"], view.UserParameters["department"], view.UserParameters["today"]));
+    }
+
+    [Fact]
+    public void 取得できなかった本人の情報を使うSQLは_空の値で実行しない()
+    {
+        var config = new ScreenConfig("x", "/x", "c", new(SourceMode.Table, Table: "T", KeyColumns: ["A"]), [new("A", "A", ColumnType.Text)]);
+        var profile = new UserProfile("U1", "U1", "", new Dictionary<string, string?>(), true) { Unavailable = [UserAttributes.Department] };
+        var view = ScreenViewBuilder.Unrestricted(config, DatabaseProvider.Oracle, profile, new DateOnly(2026, 12, 22));
+        SqlStatement Count(string rowFilter) => new ScreenQuery(
+            view with { RowFilters = [rowFilter] }, new FilterGroup(FilterOp.And, []), new DateOnly(2026, 12, 22)).Count();
+
+        Assert.Contains("所属名", Assert.Throws<UserAttributeUnavailableException>(() => Count("DEPT = :Department")).Message);
+        Assert.NotEmpty(Count("OWNER = :userId").Text);
     }
 
     [Fact]

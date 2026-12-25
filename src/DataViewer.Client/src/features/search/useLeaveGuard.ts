@@ -2,9 +2,16 @@ import { createElement, useCallback, useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { useFeedback } from '../../ui/Feedback';
 
-/** 未保存の変更があるとき、画面の移動、再検索、タブを閉じる操作を確かめる。 */
-export function useLeaveGuard(when: boolean): { confirmLeave(action: string): Promise<boolean> } {
-  const { confirm } = useFeedback();
+/**
+ * 未保存の変更があるとき、画面の移動、再検索、タブを閉じる操作を確かめる。
+ * @param save 保存できたら true を返す。
+ */
+export function useLeaveGuard(when: boolean, save: () => Promise<boolean>): { confirmLeave(action: string): Promise<boolean> } {
+  const { choose } = useFeedback();
+  const latestSave = useRef(save);
+  useEffect(() => {
+    latestSave.current = save;
+  });
   const isGuarding = useRef(when);
   useEffect(() => {
     isGuarding.current = when;
@@ -15,15 +22,18 @@ export function useLeaveGuard(when: boolean): { confirmLeave(action: string): Pr
   }, [when]);
 
   const confirmLeave = useCallback(
-    (action: string) =>
-      confirm({
+    async (action: string) => {
+      const choice = await choose({
         title: '保存していない変更があります',
-        body: createElement('p', null, `${action}すると、保存していない変更は消えます。`),
+        body: createElement('p', null, `このまま${action}すると、保存していない変更は消えます。`),
         action: `変更を破棄して${action}`,
+        recommended: `保存して${action}`,
         cancel: '編集を続ける',
         isDanger: true,
-      }),
-    [confirm],
+      });
+      return choice === 'recommended' ? latestSave.current() : choice === 'action';
+    },
+    [choose],
   );
 
   const blocker = useBlocker(

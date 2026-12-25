@@ -19,13 +19,19 @@ public sealed record UserSourceItem(string ConnectionId, string Sql, IReadOnlyDi
     public IReadOnlyDictionary<string, string> Mapping { get; } = Mapping ?? new Dictionary<string, string>();
 }
 
+/// <param name="DirectoryNote">Active Directory から取れなかった理由。管理者だけに見せる。</param>
 /// <param name="IsComplete">false なら、取得に失敗した属性がある。</param>
 public sealed record UserProfile(
     string UserId,
     string DisplayName,
     string Department,
     IReadOnlyDictionary<string, string?> Attributes,
-    bool IsComplete);
+    bool IsComplete,
+    string? DirectoryNote = null)
+{
+    /// <summary>取得に失敗して、値が分からない属性の名前。空の値とは区別する。</summary>
+    public IReadOnlyList<string> Unavailable { get; init; } = [];
+}
 
 public static class UserAttributes
 {

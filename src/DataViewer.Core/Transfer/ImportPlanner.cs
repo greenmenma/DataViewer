@@ -62,7 +62,7 @@ public static class ImportPlanner
             .Where(x => !SettingsPackageJson.IsExcluded(x.Type, x.Id))
             .ToDictionary(x => (x.Type, x.Id));
 
-        foreach (var setting in source.Package.Settings)
+        foreach (var setting in Upgrade(source.Package.Settings))
         {
             existing.Remove((setting.Type, setting.Id), out var now);
             object value;
@@ -143,6 +143,24 @@ public static class ImportPlanner
             errors);
     }
 
+    /// <summary>引き継ぎのなかった版で書き出した権限を、今の決まりに移す。</summary>
+    private static IReadOnlyList<PackagedSetting> Upgrade(IReadOnlyList<PackagedSetting> settings)
+    {
+        try
+        {
+            var before = new ConfigSnapshot(0, settings.Select(x => new ConfigDocument(x.Type, x.Id, x.Value.GetRawText(), 0)));
+            var changes = PermissionMigration.Changes(before);
+            return changes.Count == 0
+                ? settings
+                : [.. before.With(changes).Documents.Select(x => new PackagedSetting(x.Type, x.Id, JsonDocument.Parse(x.Json).RootElement.Clone()))];
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or InvalidDataException or NullReferenceException or ArgumentException)
+        {
+            // 読めない設定は、この後の 1 件ずつの検査で知らせる
+            return settings;
+        }
+    }
+
     /// <summary>保存する値。種類ごとの形として読めるかも確かめる。</summary>
     private static object ValueOf(PackagedSetting setting, ConfigSnapshot current, List<ImportNote> notes)
     {
@@ -165,7 +183,7 @@ public static class ImportPlanner
                 {
                     notes.Add(new ImportNote(
                         ImportNoteLevel.Review, $"検索画面「{screen.Name}」",
-                        $"検索画面「{screen.Name}」：編集を使うには、接続のパスワードを入力した後、「検索画面」で保存し直してください。"));
+                        $"検索画面「{screen.Name}」：編集を使うには、接続のパスワードを入力した後、「メニュー」でその検索画面を開いて保存し直してください。"));
                 }
 
                 return screen with { Edit = screen.Edit with { Plan = null } };
@@ -195,7 +213,7 @@ public static class ImportPlanner
         return value switch
         {
             AccessRulesConfig x => new AccessRulesConfig([.. x.Rules.Select(r => r with { Subject = Of(r.Subject) })]),
-            PermissionsConfig x => new PermissionsConfig([.. x.Entries.Select(e => e with { Subject = Of(e.Subject) })]),
+            PermissionsConfig x => new PermissionsConfig([.. x.Entries.Select(e => e with { Subject = Of(e.Subject) })], x.Inherits),
             GroupConfig x => new GroupConfig(x.Name, x.Description, [.. x.Rules.Select(r => r is UserListRule users
                 ? new UserListRule([.. users.UserIds.Select(normalize).Distinct(StringComparer.OrdinalIgnoreCase)])
                 : r)]),

@@ -1,22 +1,27 @@
 :root {
-  --ink: #16291f;
-  --deep: #17392b;
-  --green: #2f7d5b;
-  --green-strong: #25664a;
-  --band: #edf6ef;
-  --rule: #b9d3c2;
+  /* 「設定」のシステムで選ぶ、ベースの色。画面の処理（app/theme.ts）が、白い文字を読める濃さにして入れる */
+  --base: #2f7d5b;
+
+  /* 濃淡は、すべてベースの色から作る */
+  --accent: var(--base);
+  --accent-strong: color-mix(in oklab, var(--base), black 14%);
+  --deep: color-mix(in oklab, var(--base), black 41%);
+  --band: color-mix(in oklab, var(--base), white 91%);
+  --surface: color-mix(in oklab, var(--base), white 95%);
+  --desk: color-mix(in oklab, var(--base), white 86%);
+  --shade: color-mix(in oklab, var(--base), white 83%);
+  --rule: color-mix(in oklab, var(--base), white 67%);
+  /* 文字と枠は、どの色を選んでも読めるように、灰色へ寄せる */
+  --ink: color-mix(in oklab, var(--base) 25%, #121212);
+  --muted: color-mix(in oklab, var(--base) 28%, #5c5c5c);
+  --edge: color-mix(in oklab, var(--base) 35%, #7a7a7a);
   --paper: #fff;
-  --surface: #f5f8f6;
-  --desk: #e4ebe6;
-  --shade: #dfe9e2;
-  --edge: #6d8577;
   --blue: #1f4e8c;
   --blue-bg: #e3ecf8;
   --red: #c8102e;
   --red-bg: #fbe9ec;
   --amber: #fff0b8;
   --amber-strong: #d49b00;
-  --muted: #51655a;
 
   --app-min-width: 1024px;
   --app-min-height: 600px;

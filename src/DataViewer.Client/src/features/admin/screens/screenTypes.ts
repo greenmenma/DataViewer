@@ -37,6 +37,24 @@ export interface ScreenColumn {
   editable: boolean;
   /** 編集した値の検査。サーバーでも同じ規則で確かめる。 */
   validation: ColumnValidation | null;
+  /** 値の代わりに見せる文字。前の版で保存した定義にはない。 */
+  display?: ColumnDisplay | null;
+  link?: ColumnLink | null;
+}
+
+export type DisplaySource = 'sql' | 'directoryName' | 'directoryDepartment';
+
+export interface ColumnDisplay {
+  source: DisplaySource;
+  /** SQL を実行する接続。null なら、画面と同じ接続。 */
+  connectionId: string | null;
+  sql: string | null;
+}
+
+export interface ColumnLink {
+  /** 「{列名}」の部分は、行の値に置き換わる。 */
+  url: string;
+  newTab: boolean;
 }
 
 export interface ColumnValidation {
@@ -117,6 +135,8 @@ export interface ScreenConfig {
   edit: ScreenEdit;
   /** 段階 4 までに保存した定義にはない。 */
   gantt?: ScreenGantt | null;
+  /** 開いたときに、条件なしで検索するか。前の版で保存した定義にはない。 */
+  searchOnOpen?: boolean;
 }
 
 export type { GanttBar, GanttColor, GanttColorRule, GanttMilestone, GanttShape, GanttUnit } from '../../../gantt/types';
@@ -162,6 +182,8 @@ export interface PreviewColumn {
   isSupported: boolean;
   sortable: boolean;
   filterable: boolean;
+  /** DB の列に付けたコメント。 */
+  comment?: string | null;
 }
 
 /** 試し実行の結果。 */
@@ -255,4 +277,5 @@ export const newScreen = (defaults: ScreenDefaults = SCREEN_DEFAULTS): ScreenCon
   schemaVersion: 1,
   edit: newEdit(),
   gantt: ganttOf({}),
+  searchOnOpen: false,
 });

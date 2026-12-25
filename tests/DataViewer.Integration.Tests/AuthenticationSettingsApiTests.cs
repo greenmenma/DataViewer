@@ -85,7 +85,7 @@ public sealed class AuthenticationSettingsApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, lower.StatusCode);
         var problem = await lower.ReadJsonAsync();
         Assert.Equal("user_ids_changed", problem.GetProperty("code").GetString());
-        Assert.Equal("本人を指定した許可・拒否のユーザー ID 1 件が、新しい規則で変換したログイン後の ID と合わなくなります（U9 → u9）。合わない拒否は効かなくなります。保存した後、「利用許可」「権限の割り当て」「グループ」で ID を直してください。",
+        Assert.Equal("本人を指定した許可・拒否のユーザー ID 1 件が、新しい規則で変換したログイン後の ID と合わなくなります（U9 → u9）。合わない拒否は効かなくなります。保存した後、「メニュー」（全体と、それぞれの権限）と「グループ」で ID を直してください。",
             problem.GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.OK, same.StatusCode);
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);

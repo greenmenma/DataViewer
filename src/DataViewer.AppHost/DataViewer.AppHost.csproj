@@ -1,0 +1,20 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+  <!--
+    VS 2026 の F5 で、画面のビルドとサーバーをまとめて起動する（開発用。本番には発行しない）。
+    Aspire 17 は Aspire CLI を別に入れないと動かないため、必要な部品がすべて NuGet から入る 13 系を使う。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <UserSecretsId>dataviewer-apphost</UserSecretsId>
+    <!-- Aspire CLI を使わないことの警告を止める -->
+    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DataViewer.Server/DataViewer.Server.csproj" />
+  </ItemGroup>
+</Project>

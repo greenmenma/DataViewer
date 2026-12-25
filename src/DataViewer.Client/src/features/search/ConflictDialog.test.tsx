@@ -14,7 +14,7 @@ const column = (name: string, label: string, rest: object = {}) => ({
   aggregate: null, options: null, ...rest,
 });
 const SCREEN = {
-  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: false, hasKey: true, rights: ['view', 'edit'],
+  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: false, hasKey: true, searchOnOpen: true, rights: ['view', 'edit'],
   initialSort: [],
   columns: [column('ID', '番号'), column('PRICE', '金額', { type: 'number' }), column('NAME', '名前')],
   edit: { canEdit: true, canInsert: false, canDelete: false, editableColumns: ['PRICE', 'NAME'], insertColumns: [], validation: {}, mode: 'table' },

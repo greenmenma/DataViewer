@@ -18,6 +18,9 @@ public sealed class AccessEvaluatorTests
     private static readonly Resource Parent = new(ResourceType.Menu, "parent");
     private static readonly Resource Child = new(ResourceType.Menu, "child");
 
+    /// <summary>「販売」のフォルダーに置いた検索画面。</summary>
+    private static readonly Resource Placed = new(ResourceType.Screen, "placed");
+
     private static AccessRule Allow(Subject x) => new(x, Effect.Allow);
 
     private static AccessRule Deny(Subject x) => new(x, Effect.Deny);
@@ -25,25 +28,29 @@ public sealed class AccessEvaluatorTests
     /// <summary>全社員と派遣社員に所属し、「障害中」は判定できない人。</summary>
     private static UserAccess Create(
         AccessRule[] rules, (Resource Resource, PermissionEntry[] Entries)[]? permissions = null, bool isBootstrap = false)
+        => new(
+            new UserProfile("U1", "佐藤", "", new Dictionary<string, string?>(), true),
+            [
+                new("staff", Membership.Member, ""), new("temporary", Membership.Member, ""),
+                new("broken", Membership.Unknown, "停止中"), new("others", Membership.NotMember, ""),
+            ],
+            Snapshot(rules, permissions ?? []),
+            isBootstrap);
+
+    private static ConfigSnapshot Snapshot(AccessRule[] rules, (Resource Resource, PermissionEntry[] Entries)[] permissions)
     {
         var changes = new List<ConfigChange>
         {
             new SaveConfig(ConfigType.AccessRules, AccessRulesConfig.Id, new AccessRulesConfig(rules), 0),
             new SaveConfig(ConfigType.Menu, "parent", new MenuConfig(null, 0, "販売", "", "", "", "", MenuLinkType.Page, "/sales"), 0),
             new SaveConfig(ConfigType.Menu, "child", new MenuConfig("parent", 0, "受注", "", "", "", "", MenuLinkType.Page, "/sales/orders"), 0),
+            new SaveConfig(ConfigType.Menu, "link", new MenuConfig("parent", 1, "一覧", "", "", "", "", MenuLinkType.Screen, "placed"), 0),
         };
         changes.AddRange(new[] { ("staff", "全社員"), ("temporary", "派遣社員"), ("broken", "障害中"), ("others", "他部署") }
             .Select(x => new SaveConfig(ConfigType.Group, x.Item1, new GroupConfig(x.Item2, "", []), 0)));
-        changes.AddRange((permissions ?? []).Select(x =>
-            new SaveConfig(ConfigType.Permissions, x.Resource.Key, new PermissionsConfig(x.Entries), 0)));
-        return new UserAccess(
-            new UserProfile("U1", "佐藤", "", new Dictionary<string, string?>(), true),
-            [
-                new("staff", Membership.Member, ""), new("temporary", Membership.Member, ""),
-                new("broken", Membership.Unknown, "停止中"), new("others", Membership.NotMember, ""),
-            ],
-            ConfigSnapshot.Empty.With(changes),
-            isBootstrap);
+        changes.AddRange(permissions.Select(x =>
+            new SaveConfig(ConfigType.Permissions, x.Resource.Key, new PermissionsConfig(x.Entries, true), 0)));
+        return ConfigSnapshot.Empty.With(changes);
     }
 
     private static UserAccess WithPermissions(params (Resource, PermissionEntry[])[] permissions)
@@ -120,12 +127,55 @@ public sealed class AccessEvaluatorTests
     public void 未設定なら上をたどり最後は拒否する()
     {
         Assert.True(WithPermissions((Parent, [Entry(Staff, Effect.Allow)])).Can(Child, Right.View).IsAllowed);
-        Assert.True(WithPermissions((new Resource(ResourceType.Menu, Resource.All), [Entry(Staff, Effect.Allow)]))
-            .Can(Child, Right.View).IsAllowed);
+        Assert.True(WithPermissions((Resource.Overall, [Entry(Staff, Effect.Allow)])).Can(Child, Right.View).IsAllowed);
         Assert.False(WithPermissions((Child, [Entry(Others, Effect.Allow)])).Can(Child, Right.View).IsAllowed);
-        // 検索画面の設定は、メニューに影響しない
-        Assert.False(WithPermissions((AllScreens, [Entry(Staff, Effect.Allow)])).Can(Child, Right.View).IsAllowed);
     }
+
+    [Fact]
+    public void 検索画面は置いてあるフォルダーと全体の設定を引き継ぐ()
+    {
+        Assert.True(WithPermissions((Parent, [Entry(Staff, Effect.Allow)])).Can(Placed, Right.View).IsAllowed);
+        Assert.True(WithPermissions((Parent, [Entry(Staff, Effect.Allow), Entry(Staff, Effect.Allow, Right.Export)])).Can(Placed, Right.Export).IsAllowed);
+        // 近いほうが優先
+        Assert.False(WithPermissions((Resource.Overall, [Entry(Staff, Effect.Allow)]), (Parent, [Entry(Staff, Effect.Deny)])).Can(Placed, Right.View).IsAllowed);
+        Assert.True(WithPermissions((Parent, [Entry(Staff, Effect.Deny)]), (Placed, [Entry(Staff, Effect.Allow)])).Can(Placed, Right.View).IsAllowed);
+        // メニューに置いていない検索画面は、全体だけを引き継ぐ
+        Assert.False(WithPermissions((Parent, [Entry(Staff, Effect.Allow)])).Can(Orders, Right.View).IsAllowed);
+    }
+
+    [Fact]
+    public void 引き継がない対象はそこの設定だけで決める()
+    {
+        UserAccess Stopped(params PermissionEntry[] entries) => new(
+            WithPermissions().Profile, WithPermissions().Groups,
+            Snapshot([Allow(Me)], [(Resource.Overall, [Entry(Staff, Effect.Allow)])]).With(
+                [new SaveConfig(ConfigType.Permissions, Parent.Key, new PermissionsConfig(entries, Inherits: false), 0)]), false);
+
+        Assert.False(Stopped().Can(Parent, Right.View).IsAllowed);
+        // 下にも、止めたところまでしか引き継がない
+        Assert.False(Stopped().Can(Placed, Right.View).IsAllowed);
+        Assert.True(Stopped(Entry(Staff, Effect.Allow)).Can(Placed, Right.View).IsAllowed);
+    }
+
+    [Fact]
+    public void 見られるものがあるフォルダーはたどり着けるように出す()
+    {
+        MenuNode Node(UserAccess access, string id) => access.CanSee(Tree.Find(id)!) ? Tree.Find(id)! : null!;
+
+        var onlyScreen = WithPermissions((Placed, [Entry(Me, Effect.Allow)]));
+        Assert.NotNull(Node(onlyScreen, "parent"));
+        Assert.NotNull(Node(onlyScreen, "link"));
+        Assert.Null(Node(onlyScreen, "child"));
+        // 拒否したフォルダーは、下に許可があっても出さない
+        Assert.Null(Node(WithPermissions((Parent, [Entry(Me, Effect.Deny)]), (Placed, [Entry(Me, Effect.Allow)])), "parent"));
+        Assert.Null(Node(WithPermissions(), "parent"));
+        // 「全体」の拒否は、個別に許可した画面までの道をふさがない
+        var overall = (Resource.Overall, new[] { Entry(Me, Effect.Deny) });
+        Assert.NotNull(Node(WithPermissions(overall, (Placed, [Entry(Me, Effect.Allow)])), "parent"));
+        Assert.Null(Node(WithPermissions(overall), "parent"));
+    }
+
+    private static MenuTree Tree => new(Snapshot([], []));
 
     [Fact]
     public void 閲覧が拒否ならほかの権限も拒否する()

@@ -1,5 +1,6 @@
-import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useRef, useState, type DragEvent } from 'react';
 import { FieldErrorsContext } from '../../../ui/Field';
+import { FILTER_THRESHOLD, ListFilter, matchesText } from '../../../ui/ListFilter';
 import { ListInput } from '../../../ui/ListInput';
 import { SqlEditor } from '../../../ui/SqlEditor';
 import { withoutLostColumns } from './mergeColumns';
@@ -11,11 +12,15 @@ import {
   TYPE_NAMES,
   editOf,
   type Aggregate,
+  type ColumnDisplay,
+  type ColumnLink,
   type ColumnType,
+  type DisplaySource,
   type ColumnValidation,
   type OptionItem,
   type ScreenColumn,
 } from './screenTypes';
+import { ConnectionSelect } from '../shared/ConnectionSelect';
 import { NumberInput, type ScreenTabProps } from './SourceTab';
 
 const FORMATS: Partial<Record<ColumnType, string[]>> = {
@@ -23,6 +28,18 @@ const FORMATS: Partial<Record<ColumnType, string[]>> = {
   date: ['yyyy/MM/dd', 'yyyy年M月d日', 'MM/dd'],
   dateTime: ['yyyy/MM/dd HH:mm', 'yyyy/MM/dd HH:mm:ss', 'yyyy/MM/dd'],
 };
+
+type DropSide = 'before' | 'after';
+
+/** 列を、ほかの列の前か後ろへ移した一覧を返す。 */
+function moveColumn(columns: ScreenColumn[], name: string, target: string, side: DropSide): ScreenColumn[] {
+  const moving = columns.find((x) => x.name === name);
+  if (!moving || name === target) {
+    return columns;
+  }
+  const rest = columns.filter((x) => x !== moving);
+  return rest.toSpliced(rest.findIndex((x) => x.name === target) + (side === 'after' ? 1 : 0), 0, moving);
+}
 
 /** 列ごとの見せ方。よく変える項目は行に並べ、残りは「詳細」に入れる。 */
 export function ColumnsTab({ value, change }: ScreenTabProps) {
@@ -54,6 +71,50 @@ export function ColumnsTab({ value, change }: ScreenTabProps) {
     });
   }, []);
 
+  const { errors } = useContext(FieldErrorsContext);
+  const [query, setQuery] = useState('');
+  const [dragging, setDragging] = useState<string>();
+  const [drop, setDrop] = useState<{ name: string; side: DropSide }>();
+  const hasFilter = columns.length > FILTER_THRESHOLD;
+  const isFiltering = hasFilter && query.trim() !== '';
+  // 誤りのある列は、絞り込んでいても隠さない
+  const shown = columns
+    .map((column, index) => ({ column, index }))
+    .filter(
+      ({ column, index }) =>
+        !isFiltering || matchesText(query, column.name, column.label) || Object.keys(errors).some((x) => x.startsWith(`columns[${index}].`)),
+    );
+  const visibleCount = shown.filter((x) => x.column.visible).length;
+  const setAllVisible = (visible: boolean) => {
+    const names = new Set(shown.map((x) => x.column.name));
+    apply((list) => list.map((x) => (names.has(x.name) ? { ...x, visible } : x)));
+  };
+
+  const dragStart = (e: DragEvent) => {
+    const row = (e.target as HTMLElement).closest('tr');
+    if (!row?.dataset.column) return;
+    e.dataTransfer.effectAllowed = 'move';
+    // 文字として渡すと、入力欄に落としたときに列名が入ってしまう
+    e.dataTransfer.setData('application/x-dataviewer-column', row.dataset.column);
+    e.dataTransfer.setDragImage(row, 12, 16);
+    setDragging(row.dataset.column);
+  };
+  const dragOver = (e: DragEvent) => {
+    const row = (e.target as HTMLElement).closest('tr');
+    const name = row?.dataset.column;
+    if (!dragging || !row || !name) return;
+    e.preventDefault();
+    const { top, height } = row.getBoundingClientRect();
+    const side = e.clientY < top + height / 2 ? 'before' : 'after';
+    if (drop?.name !== name || drop.side !== side) {
+      setDrop({ name, side });
+    }
+  };
+  const finishDrag = () => {
+    setDragging(undefined);
+    setDrop(undefined);
+  };
+
   if (columns.length === 0) {
     return (
       <p className="settings-lead">
@@ -64,9 +125,18 @@ export function ColumnsTab({ value, change }: ScreenTabProps) {
   return (
     <>
       <p className="settings-lead">
-        上から順に、一覧の左から並びます。利用者は、自分の一覧だけ順番や幅を変えられます。
+        上から順に、一覧の左から並びます。左端の印をドラッグしても並べ替えられます。利用者は、自分の一覧だけ順番や幅を変えられます。
         {hasMarker && 'SQL に「{{filter}}」があるため、条件に使う列は「詳細」で内側の列名を入力してください。'}
       </p>
+      {hasFilter && (
+        <div className="table-tools">
+          <ListFilter label="列を絞り込む" placeholder="列名か表示名で探す" value={query} onChange={setQuery} />
+          <span className="muted" role="status">
+            {isFiltering ? `${columns.length} 列のうち ${shown.length} 列` : `${columns.length} 列`}
+          </span>
+          {isFiltering && <span className="muted">絞り込みを消すと、並べ替えられます。</span>}
+        </div>
+      )}
       <div className="table-scroll">
         <table className="table column-table">
           <thead>
@@ -75,20 +145,48 @@ export function ColumnsTab({ value, change }: ScreenTabProps) {
               <th>表示名</th>
               <th>型</th>
               <th>幅</th>
-              <th>表示</th>
+              <th>
+                <label className="check-all">
+                  表示
+                  <input
+                    type="checkbox"
+                    aria-label={isFiltering ? '見つかった列の表示をまとめて切り替える' : 'すべての列の表示をまとめて切り替える'}
+                    ref={(x) => {
+                      if (x) x.indeterminate = visibleCount > 0 && visibleCount < shown.length;
+                    }}
+                    disabled={shown.length === 0}
+                    checked={shown.length > 0 && visibleCount === shown.length}
+                    onChange={(e) => setAllVisible(e.target.checked)}
+                  />
+                </label>
+              </th>
               <th>左に固定</th>
               <th>
                 <span className="visually-hidden">操作</span>
               </th>
             </tr>
           </thead>
-          <tbody>
-            {columns.map((x, i) => (
+          <tbody
+            onDragStart={dragStart}
+            onDragOver={dragOver}
+            onDragEnd={finishDrag}
+            onDrop={(e) => {
+              if (!dragging) return;
+              e.preventDefault();
+              if (drop) {
+                apply((list) => moveColumn(list, dragging, drop.name, drop.side));
+              }
+              finishDrag();
+            }}
+          >
+            {shown.map(({ column: x, index: i }) => (
               <Row
                 key={x.name}
                 column={x}
                 index={i}
                 isLast={i === columns.length - 1}
+                canMove={!isFiltering}
+                drop={dragging && dragging !== x.name && drop?.name === x.name ? drop.side : undefined}
                 hasMarker={hasMarker}
                 isEditing={edit.enabled}
                 lock={lockOf(x.name)}
@@ -106,6 +204,10 @@ interface RowProps {
   column: ScreenColumn;
   index: number;
   isLast: boolean;
+  /** 並べ替えられるか。絞り込んでいる間は、前後の列が見えないため止める。 */
+  canMove: boolean;
+  /** ドラッグ中の列が入る側。 */
+  drop: DropSide | undefined;
   hasMarker: boolean;
   /** 一覧での編集を許可した画面か。 */
   isEditing: boolean;
@@ -114,11 +216,11 @@ interface RowProps {
   apply: (edit: (columns: ScreenColumn[]) => ScreenColumn[]) => void;
 }
 
-const DETAILS = ['format', 'filterExpression', 'options', 'aggregate', 'validation'];
+const DETAILS = ['format', 'filterExpression', 'options', 'aggregate', 'validation', 'display', 'link'];
 
 const NO_RULE: ColumnValidation = { required: false, maxLength: null, min: null, max: null };
 
-const Row = memo(function Row({ column, index, isLast, hasMarker, isEditing, lock, apply }: RowProps) {
+const Row = memo(function Row({ column, index, isLast, canMove, drop, hasMarker, isEditing, lock, apply }: RowProps) {
   const { name } = column;
   const { errors, clear } = useContext(FieldErrorsContext);
   const [isOpen, setIsOpen] = useState(false);
@@ -146,8 +248,13 @@ const Row = memo(function Row({ column, index, isLast, hasMarker, isEditing, loc
 
   return (
     <>
-      <tr>
+      <tr data-column={name} className={drop && `drop-${drop}`}>
         <td className="column-name" data-field={field('name')}>
+          {canMove && (
+            <i className="drag-handle" draggable aria-hidden="true" title="ドラッグして並べ替え">
+              ⠿
+            </i>
+          )}
           <span title={column.dbType ? `${name}（${column.dbType}）` : name}>{name}</span>
           {errorOf('name')}
         </td>
@@ -201,10 +308,10 @@ const Row = memo(function Row({ column, index, isLast, hasMarker, isEditing, loc
           />
         </td>
         <td className="column-actions">
-          <button type="button" className="btn btn-quiet" aria-label={`${name}を上へ`} disabled={index === 0} onClick={() => move(index - 1)}>
+          <button type="button" className="btn btn-quiet" aria-label={`${name}を上へ`} disabled={!canMove || index === 0} onClick={() => move(index - 1)}>
             ↑
           </button>
-          <button type="button" className="btn btn-quiet" aria-label={`${name}を下へ`} disabled={isLast} onClick={() => move(index + 1)}>
+          <button type="button" className="btn btn-quiet" aria-label={`${name}を下へ`} disabled={!canMove || isLast} onClick={() => move(index + 1)}>
             ↓
           </button>
           <button
@@ -314,6 +421,8 @@ const Row = memo(function Row({ column, index, isLast, hasMarker, isEditing, loc
               <EditFields column={column} lock={lock} set={set} error={errorOf('validation')} invalid={invalid('validation')} />
             )}
             <OptionsFields column={column} field={field('options')} error={errorOf('options')} isInvalid={!!errors[field('options')]} onChange={(options) => set({ options })} />
+            <DisplayFields column={column} field={field('display')} error={errorOf('display')} isInvalid={!!errors[field('display')]} onChange={(display) => set({ display })} />
+            <LinkFields column={column} field={field('link')} error={errorOf('link')} isInvalid={!!errors[field('link')]} onChange={(link) => set({ link })} />
             <button type="button" className="btn" onClick={() => apply((list) => list.toSpliced(index, 1))}>
               この列を一覧から外す
             </button>
@@ -464,6 +573,99 @@ function OptionsFields({ column: { name, options }, field, error, isInvalid, onC
           </p>
         </>
       )}
+      {error}
+    </div>
+  );
+}
+
+interface DetailProps<T> {
+  column: ScreenColumn;
+  field: string;
+  error: React.ReactNode;
+  isInvalid: boolean;
+  onChange: (value: T | null) => void;
+}
+
+/** 値の代わりに、マスタの名前や Active Directory の表示名を見せる。 */
+function DisplayFields({ column: { name, display }, field, error, isInvalid, onChange }: DetailProps<ColumnDisplay>) {
+  const attributes = { 'aria-invalid': isInvalid || undefined, 'aria-describedby': `${field}-hint` };
+  return (
+    <div className="detail-field" data-field={field}>
+      <label htmlFor={field}>表示の置き換え</label>
+      <select
+        id={field}
+        className="input"
+        aria-label={`${name}の表示の置き換え`}
+        value={display?.source ?? 'none'}
+        onChange={(e) => {
+          const source = e.target.value;
+          onChange(
+            source === 'none'
+              ? null
+              : { source: source as DisplaySource, connectionId: null, sql: source === 'sql' ? (display?.sql ?? '') : null },
+          );
+        }}
+      >
+        <option value="none">使わない（値のまま）</option>
+        <option value="sql">マスタの名前（SQL で取得）</option>
+        <option value="directoryName">Active Directory の表示名</option>
+        <option value="directoryDepartment">Active Directory の所属名</option>
+      </select>
+      {display?.source === 'sql' && (
+        <>
+          <ConnectionSelect
+            aria-label={`${name}の表示を読む接続`}
+            emptyLabel="この検索画面と同じ接続"
+            value={display.connectionId ?? ''}
+            onChange={(connectionId) => onChange({ ...display, connectionId: connectionId || null })}
+          />
+          <SqlEditor aria-label={`${name}の表示の SQL`} value={display.sql ?? ''} onChange={(sql) => onChange({ ...display, sql })} {...attributes} />
+        </>
+      )}
+      {display && (
+        <p id={`${field}-hint`} className="field-hint">
+          {display.source === 'sql'
+            ? '1 列目を値、2 列目を表示する文字として使います。例：SELECT CODE, NAME FROM CUSTOMERS。'
+            : '列の値をユーザー ID として調べます。「ドメイン\\ID」の形でもかまいません。'}
+          見つからない値は、そのまま表示します。検索条件、並べ替え、編集には元の値を使います。
+        </p>
+      )}
+      {error}
+    </div>
+  );
+}
+
+/** 列の値を押すと、ほかの画面やシステムを開けるようにする。 */
+function LinkFields({ column: { name, link }, field, error, isInvalid, onChange }: DetailProps<ColumnLink>) {
+  return (
+    <div className="detail-field" data-field={field}>
+      <label htmlFor={field}>リンク</label>
+      <input
+        id={field}
+        className="input input-long"
+        aria-label={`${name}のリンクの URL`}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="例：https://example.co.jp/items/{ITEM_NO}"
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={`${field}-hint`}
+        value={link?.url ?? ''}
+        onChange={(e) => onChange(e.target.value ? { url: e.target.value, newTab: link?.newTab ?? true } : null)}
+      />
+      {link && (
+        <label className="check">
+          <input
+            type="checkbox"
+            aria-label={`${name}のリンクを別のタブで開く`}
+            checked={link.newTab}
+            onChange={(e) => onChange({ ...link, newTab: e.target.checked })}
+          />
+          別のタブで開く
+        </label>
+      )}
+      <p id={`${field}-hint`} className="field-hint">
+        {'「{列名}」は、その行の値に置き換わります。このシステムの画面は「/sales/orders」のように書きます。URL が入っている列なら「{列名}」だけにします。'}
+      </p>
       {error}
     </div>
   );

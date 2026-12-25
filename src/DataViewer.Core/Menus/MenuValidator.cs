@@ -1,11 +1,10 @@
-using System.Text.RegularExpressions;
 using DataViewer.Core.Configuration;
 using DataViewer.Core.Screens;
 
 namespace DataViewer.Core.Menus;
 
 /// <summary>メニューの入力内容と、メニューどうしの関係を確かめる。</summary>
-public sealed partial class MenuValidator : IConfigValidator
+public sealed class MenuValidator : IConfigValidator
 {
     private const int MaxUrlLength = 2_000;
 
@@ -21,19 +20,17 @@ public sealed partial class MenuValidator : IConfigValidator
             yield return new("description", "説明は 200 文字以内で入力してください。");
         }
 
-        if (!Color().IsMatch(menu.BackColor))
+        if (!BuiltinIcons.IsColor(menu.BackColor))
         {
             yield return new("backColor", "背景色は「#2F7D5B」の形で入力してください。");
         }
 
-        if (!Color().IsMatch(menu.ForeColor))
+        if (!BuiltinIcons.IsColor(menu.ForeColor))
         {
             yield return new("foreColor", "文字色は「#FFFFFF」の形で入力してください。");
         }
 
-        if (!menu.IconId.StartsWith(BuiltinIcons.AssetPrefix, StringComparison.Ordinal)
-            && !(menu.IconId.StartsWith(BuiltinIcons.Prefix, StringComparison.Ordinal)
-                && BuiltinIcons.Names.Contains(menu.IconId[BuiltinIcons.Prefix.Length..])))
+        if (!BuiltinIcons.IsIconId(menu.IconId))
         {
             yield return new("iconId", "アイコンを選んでください。");
         }
@@ -91,7 +88,4 @@ public sealed partial class MenuValidator : IConfigValidator
             && !url.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))
             && Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
-
-    [GeneratedRegex(@"^#[0-9A-Fa-f]{6}\z")]
-    private static partial Regex Color();
 }

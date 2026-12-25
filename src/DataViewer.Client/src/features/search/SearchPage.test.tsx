@@ -18,7 +18,7 @@ const column = (name: string, label: string, rest: object = {}) => ({
   aggregate: null, options: null, ...rest,
 });
 const SCREEN = {
-  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: true, hasKey: true, rights: ['view'],
+  id: 's1', name: '受注の検索', paging: { mode: 'infinite', pageSize: 100 }, showTotals: true, hasKey: true, searchOnOpen: true, rights: ['view'],
   initialSort: [{ column: 'ID', direction: 'desc' }],
   columns: [
     column('ID', '番号'),
@@ -370,4 +370,40 @@ it('ボタンだけで列を並べ替えられる', async () => {
   expect(heads()).toEqual(['番号', '地域', '金額']);
   // 並びを変えただけなら、取り直さない
   expect(app.of(`${API}/rows`)).toHaveLength(1);
+});
+
+it('開いたときに検索しない画面では、「検索」を押すまで DB に問い合わせない', async () => {
+  const app = open({ 'GET /api/screens/s1': () => ({ ...SCREEN, searchOnOpen: false, rights: ['view', 'export'] }) });
+  expect(await screen.findByText(/条件を入れて「検索」を押してください/)).toBeVisible();
+  expect(app.of(`${API}/rows`)).toHaveLength(0);
+  expect(app.of(`${API}/count`)).toHaveLength(0);
+  expect(app.of(`${API}/totals`)).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: '出力' })).toBeNull();
+
+  await search();
+  expect(await screen.findByText('N0')).toBeVisible();
+  expect(await screen.findByText('1,234 件')).toBeVisible();
+  expect(screen.getByRole('button', { name: '出力' })).toBeVisible();
+});
+
+it('値を表示名に置き換え、見せていない列の値も使ってリンクにする', async () => {
+  const columns = [
+    column('ID', '番号', { link: { url: 'https://example.co.jp/{AREA}/{NOTE}', newTab: true } }),
+    column('PRICE', '担当'),
+    column('AREA', '地域', { visible: false }),
+    column('NOTE', '備考', { visible: false }),
+  ];
+  const app = open({
+    'GET /api/screens/s1': () => ({ ...SCREEN, showTotals: false, columns }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [`${API}/rows`]: (body: any) => ({ ...rowsOf(3)(body), labels: { PRICE: { 1000: '青木 花子' } } }),
+  }, 3);
+
+  const link = await screen.findByRole('link', { name: 'N0' });
+  expect(link).toHaveAttribute('href', 'https://example.co.jp/1/%E5%82%99%E8%80%83');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(screen.getAllByRole('gridcell', { name: '青木 花子' })).toHaveLength(3);
+  expect((app.of(`${API}/rows`)[0]!.body as { columns: string[] }).columns).toEqual(['ID', 'PRICE', 'AREA', 'NOTE']);
+  expect(screen.queryByRole('columnheader', { name: '備考' })).toBeNull();
 });

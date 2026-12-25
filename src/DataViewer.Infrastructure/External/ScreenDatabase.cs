@@ -150,8 +150,6 @@ public sealed partial class ScreenDatabase(IConfigStore store, ConnectionSecrets
         return [.. schema.Take(reader.VisibleFieldCount).Select(x => new ScreenResultColumn(
             x.ColumnName, x.DataTypeName ?? "", x.AllowDBNull ?? true, x.IsKey == true, x.IsLong == true || x.ColumnSize == int.MaxValue,
             Empty(x.BaseSchemaName), Empty(x.BaseTableName), Empty(x.BaseColumnName), x.IsAutoIncrement == true, x.IsReadOnly == true && x.IsExpression != true))];
-
-        static string? Empty(string? text) => string.IsNullOrEmpty(text) ? null : text;
     }
 
     private static async Task<ScreenResult> ReadAsync(
@@ -195,7 +193,8 @@ public sealed partial class ScreenDatabase(IConfigStore store, ConnectionSecrets
         var columns = Enumerable.Range(0, reader.VisibleFieldCount)
             .Select(i => new ScreenResultColumn(
                 reader.GetName(i), reader.GetDataTypeName(i), schema?[i].AllowDBNull ?? true, hasWholeKey && schema![i].IsKey == true,
-                schema?[i].IsLong == true || schema?[i].ColumnSize == int.MaxValue))
+                schema?[i].IsLong == true || schema?[i].ColumnSize == int.MaxValue,
+                Empty(schema?[i].BaseSchemaName), Empty(schema?[i].BaseTableName), Empty(schema?[i].BaseColumnName)))
             .ToArray();
         onColumns(columns);
         while (await reader.ReadAsync(ct))
@@ -209,6 +208,8 @@ public sealed partial class ScreenDatabase(IConfigStore store, ConnectionSecrets
             await onRow(values, ct);
         }
     }
+
+    private static string? Empty(string? text) => string.IsNullOrEmpty(text) ? null : text;
 
     private static void Cancel(DbCommand command)
     {

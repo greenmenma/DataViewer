@@ -66,9 +66,9 @@ interface PreviewResultProps extends ScreenTabProps {
 }
 
 function PreviewResult({ preview, isOutdated, value, change }: PreviewResultProps) {
-  const { added, removed, changed, unsupported } = diffColumns(value.columns, preview);
+  const { added, removed, changed, labeled, unsupported } = diffColumns(value.columns, preview);
   const suggested = value.source.keyColumns.length === 0 ? preview.suggestedKeyColumns : [];
-  const hasDiff = added.length + removed.length + changed.length + suggested.length > 0;
+  const hasDiff = added.length + removed.length + changed.length + labeled.length + suggested.length > 0;
 
   return (
     <>
@@ -87,6 +87,9 @@ function PreviewResult({ preview, isOutdated, value, change }: PreviewResultProp
                 型が変わる列：{x.name}（{TYPE_NAMES[x.before]}から{TYPE_NAMES[x.after]}へ）
               </li>
             ))}
+            {labeled.length > 0 && (
+              <li>表示名を DB のコメントにする列：{labeled.map((x) => `${x.name}（${x.label}）`).join('、')}</li>
+            )}
             {suggested.length > 0 && <li>行を一意にする列の候補：{suggested.join('、')}</li>}
           </ul>
         ) : (
@@ -111,6 +114,7 @@ function PreviewResult({ preview, isOutdated, value, change }: PreviewResultProp
                 <th key={i}>
                   {x.name}
                   <small>{x.dbType}</small>
+                  {x.comment && <small>{x.comment}</small>}
                 </th>
               ))}
             </tr>

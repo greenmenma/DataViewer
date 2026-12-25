@@ -32,6 +32,7 @@ import { CellEditor, type CommitMove } from './edit/CellEditor';
 import type { EditBuffer, RowEdit, RowId } from './edit/EditBuffer';
 import { normalizeInput, type ColumnValidation } from './edit/validation';
 import { createRowReader } from './rowReader';
+import { hrefOf } from './link';
 import type { CellValue, RowSource } from './RowSource';
 import { TotalsRow, type GridTotal } from './TotalsRow';
 import type { GridColumn, SortKey } from './types';
@@ -115,6 +116,12 @@ function describe(kind: RowEdit['kind'] | undefined, isChanged: boolean, error: 
 
 const cellId = (gridId: string, { row, column }: CellPosition) => `${gridId}-${row}-${column}`;
 
+/** 選択肢の表示名の上に、行と一緒に届いた文字を重ねる。まだ行にない値を選んだときは、選択肢の表示名が出る。 */
+function mergeLabels(options: OptionLabels, rows: OptionLabels): OptionLabels {
+  const merged = Object.entries(rows).map(([name, labels]) => [name, new Map([...(options[name] ?? []), ...labels])] as const);
+  return { ...options, ...Object.fromEntries(merged) };
+}
+
 function textOf(value: CellValue | undefined, column: GridColumn, labels: OptionLabels): string {
   if (value === null || value === undefined) return '';
   return labels[column.name]?.get(value) ?? formatCell(value, column);
@@ -150,6 +157,9 @@ export function Grid({
   const reader = useMemo(() => createRowReader(source, edit), [source, edit, editVersion, sourceRows]); // eslint-disable-line react-hooks/exhaustive-deps
   const { extra, idOf } = reader;
   const rowCount = reader.count;
+  // 見せる文字は、読んだ行と一緒に届く。編集の欄は、置き換える前の値と選択肢（optionLabels）のまま
+  const rowLabels = useSyncExternalStore(source.subscribe, () => source.labels);
+  const labels = useMemo((): OptionLabels => mergeLabels(optionLabels, rowLabels), [optionLabels, rowLabels]);
   const emptyRow = useMemo(() => source.fields.map(() => null), [source]);
   const valuesOf = (row: number) => (row < extra ? emptyRow : source.getRow(row - extra));
   const [editing, setEditing] = useState<{ row: number; name: string; text: string } | null>(null);
@@ -349,6 +359,15 @@ export function Grid({
       select(null);
       return;
     }
+    if (!edit && event.key === 'Enter' && active.row !== HEADER_ROW) {
+      // リンクのあるセルでは、下へ移らずにリンクを開く
+      const link = document.getElementById(cellId(gridId, active))?.querySelector('a');
+      if (link) {
+        event.preventDefault();
+        link.click();
+        return;
+      }
+    }
     if (active.row === HEADER_ROW && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       sortBy(column!, event.shiftKey);
@@ -376,7 +395,7 @@ export function Grid({
     event.preventDefault();
     event.clipboardData.setData(
       'text/plain',
-      values ? textOf(change ? change.value : values[source.fields.indexOf(column.name)], column, optionLabels) : column.label,
+      values ? textOf(change ? change.value : values[source.fields.indexOf(column.name)], column, labels) : column.label,
     );
   };
 
@@ -424,7 +443,7 @@ export function Grid({
             idOf={idOf}
             buffer={buffer}
             editVersion={editVersion}
-            optionLabels={optionLabels}
+            optionLabels={labels}
             active={active}
             onSelect={(position) => {
               const isSame = active && active.row === position.row && active.column === position.column;
@@ -442,7 +461,7 @@ export function Grid({
                     const { column } = placed[active.column]!;
                     const id = idOf(active.row);
                     const row = id === undefined ? undefined : buffer!.rowOf(id);
-                    const text = textOf(currentOf(active.row, column.name), column, optionLabels);
+                    const text = textOf(currentOf(active.row, column.name), column, labels);
                     const state = describe(row?.kind, !!row?.cells[column.name], id === undefined ? undefined : buffer!.errorOf(id, column.name) ?? buffer!.errorOf(id));
                     return [text || '空', state].filter(Boolean).join('、');
                   })()}
@@ -542,6 +561,7 @@ function Body(props: BodyProps) {
     () => new Map(columns.map((x) => [x.name, source.fields.indexOf(x.name)])),
     [columns, source],
   );
+  const indexOfField = useCallback((name: string) => source.fields.indexOf(name), [source]);
   const handleClick = useCallback(
     (event: MouseEvent) => {
       const cell = (event.target as Element).closest('[role="gridcell"]');
@@ -569,6 +589,7 @@ function Body(props: BodyProps) {
       firstColumn={firstColumn}
       lastColumn={lastColumn}
       valueIndexes={valueIndexes}
+      indexOfField={indexOfField}
       optionLabels={optionLabels}
       activeColumn={isActiveRow ? active.column : null}
     />
@@ -658,6 +679,8 @@ interface RowProps {
   firstColumn: number;
   lastColumn: number;
   valueIndexes: Map<string, number>;
+  /** 列の名前から、行の値の番号。見せていない列も引ける。 */
+  indexOfField: (name: string) => number;
   optionLabels: OptionLabels;
   /** この行で選んでいる列。 */
   activeColumn: number | null;
@@ -670,7 +693,7 @@ interface RowProps {
 }
 
 const Row = memo(function Row(props: RowProps) {
-  const { gridId, rowIndex, values, layout, firstColumn, lastColumn, valueIndexes, optionLabels, activeColumn, edit, errors, editor } = props;
+  const { gridId, rowIndex, values, layout, firstColumn, lastColumn, valueIndexes, optionLabels, activeColumn, edit, errors, editor, indexOfField } = props;
   const isActive = (x: PlacedColumn) => x.index === activeColumn;
   const cell = (x: PlacedColumn) => {
     const { column, index } = x;
@@ -679,6 +702,8 @@ const Row = memo(function Row(props: RowProps) {
     const isNumber = column.type === 'number' && !optionLabels[column.name];
     const error = errors[column.name] ?? errors[''];
     const cellError = errors[column.name];
+    // 変更の途中の値では開かない
+    const href = column.link && values && !change ? hrefOf(column.link.url, (name) => values[indexOfField(name)]) : undefined;
     return (
       <div
         key={column.name}
@@ -692,7 +717,14 @@ const Row = memo(function Row(props: RowProps) {
         title={error ?? (isActive(x) ? text : undefined)}
         style={placeOf(index)}
       >
-        {text}
+        {href && text ? (
+          // 一覧の中は矢印キーで動くため、Tab では止まらない。Enter で開く
+          <a href={href} tabIndex={-1} draggable={false} {...(column.link!.newTab && { target: '_blank', rel: 'noopener noreferrer' })}>
+            {text}
+          </a>
+        ) : (
+          text
+        )}
         {isActive(x) && editor}
       </div>
     );

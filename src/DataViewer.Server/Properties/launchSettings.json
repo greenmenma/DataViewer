@@ -1,16 +1,5 @@
 {
   "profiles": {
-    "Windows 認証": {
-      "commandName": "Project",
-      "launchBrowser": true,
-      "applicationUrl": "http://localhost:5080",
-      "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development",
-        "ASPNETCORE_WEBROOT": "../DataViewer.Client/dist",
-        "Authentication__Mode": "Windows",
-        "Client__WatchCommand": "npm run build:watch"
-      }
-    },
     "http": {
       "commandName": "Project",
       "applicationUrl": "http://localhost:5080",
@@ -19,6 +8,15 @@
         "Authentication__Mode": "Development",
         "Authentication__DevelopmentUserId": "DEV001",
         "Access__BootstrapAdministrators__0": "DEV001"
+      }
+    },
+    "aspire": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_WEBROOT": "../DataViewer.Client/dist",
+        "Authentication__Mode": "Windows"
       }
     }
   }

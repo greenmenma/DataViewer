@@ -95,7 +95,7 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
   const isBusy = useRef(false);
   /** 前の保存が確定したか分からない。そのまま送り直すと、追加した行が二重に入ることがある。 */
   const isUncertain = useRef(false);
-  const { confirmLeave } = useLeaveGuard(isEditing && size > 0);
+  const { confirmLeave } = useLeaveGuard(isEditing && size > 0, async () => (await save()) === 'saved');
   const path = `${screenPath(screen.id)}/changes`;
   const isSql = screen.edit?.mode === 'sql';
 
@@ -156,7 +156,8 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
 
   /** @param isAcknowledged 二重になるおそれを、この保存ですでに承知した（ログインし直した後の送り直し）。 */
   const save = async (isAcknowledged = false): Promise<SaveResult> => {
-    if (isBusy.current || buffer.size === 0) return 'saved';
+    if (buffer.size === 0) return 'saved';
+    if (isBusy.current) return 'failed';
     isBusy.current = true;
     setIsSaving(true);
     setError(null);
@@ -185,8 +186,10 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
       if (body.inserts.length > 0 || body.deletes.length > 0) setRowsShifted((x) => x + 1);
       patchRows(new Map(result.rows.flatMap((x) => (x.values && !x.clientId.startsWith('new:') ? [[x.clientId, x.values]] : []))));
       toast(`保存しました（${edits.length.toLocaleString()} 行）`);
+      // 見せる文字は行と一緒にしか届かないため、置き換えて見せている列を変えたときも読み直す
+      const isLabelChanged = body.updates.some((x) => Object.keys(x.values).some((name) => source?.labels[name]));
       // 行が増えたり減ったりしたとき、版の列が変わったときは、同じ条件で読み直す
-      if (result.reload || body.deletes.length > 0) refresh();
+      if (result.reload || body.deletes.length > 0 || isLabelChanged) refresh();
       else refetchTotals();
       return 'saved';
     } catch (caught) {

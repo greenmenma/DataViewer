@@ -26,27 +26,30 @@ export DOTNET_ROOT="$HOME/.dotnet-11" PATH="$HOME/.dotnet-11:$PATH"
 
 ## VS 2026 でデバッグする（既存のシステムの設定を登録して確かめる）
 
-Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画面を起動できます。ログインは本番の IIS と同じ Windows 認証で、ご自身の Windows のアカウントを使います。Docker や Aspire などの追加の道具は要りません。
+Windows PC の Visual Studio 2026 で、F5 を押すだけでサーバーと画面を起動できます。ログインは本番の IIS と同じ Windows 認証で、ご自身の Windows のアカウントを使います。サーバーと画面のビルドは Aspire（`DataViewer.AppHost`）がまとめて起動します。Aspire に必要な部品はすべて NuGet から自動で入るため、Aspire CLI や Docker を別に入れる必要はありません。
 
 ### 準備（最初の 1 回）
 
 - Visual Studio 2026 の「ASP.NET と Web 開発」
 - Node.js 22.12 以降（`npm` が使えること）
-- `DataViewer.slnx` を開き、ソリューション エクスプローラーで `DataViewer.Server` を右クリックして「スタートアップ プロジェクトに設定」を選びます。ツール バーの起動プロファイルは「Windows 認証」にします（最初から選ばれています）。
+- `DataViewer.slnx` を開き、ソリューション エクスプローラーで `DataViewer.AppHost` を右クリックして「スタートアップ プロジェクトに設定」を選びます。以前に `DataViewer.Server` を選んでいた場合は、Visual Studio がそれを覚えているため、必ず選び直してください。
 
 ### 起動する
 
-1. F5 を押します。サーバーのビルドと一緒に画面もビルドされ、ブラウザーで http://localhost:5080 が開きます。初回は画面のパッケージの取得に 1〜2 分かかります。サーバーのブレークポイントも効きます。
-2. 初めは設定が何もないため、「まだ管理者がいません」と出ます。「管理者になる」を押すと、そのまま設定画面に入れます。
+1. F5 を押します。Aspire のダッシュボードがブラウザーで開きます。画面のビルド（`client-build`）が終わってから、サーバー（`server`）が起動します。初回は部品と画面のパッケージの取得に数分かかることがあります。
+2. ダッシュボードの `server` が「Running」になったら、その行の URL（http://localhost:5080 ）を開きます。サーバーのブレークポイントも効きます。
+3. 初めは設定が何もないため、「まだ管理者がいません」と出ます。「管理者になる」を押すと、そのまま設定画面に入れます。
 
 動かしたまま直したものは、次のように反映されます。
 
-- 画面（`src/DataViewer.Client` の TypeScript や CSS）：保存すると自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。ビルドの様子は VS の「出力」ウィンドウに `[画面のビルド]` として出ます。
+- 画面（`src/DataViewer.Client` の TypeScript や CSS）：保存すると自動でビルドし直されます。ブラウザーを読み込み直すと反映されます。ビルドの様子は、ダッシュボードの `client` のログに出ます。
 - サーバー（C#）：VS のホットリロードで反映されます。反映できない変更のときは、VS が再起動を求めます。
+
+`server` が起動しないときは、ダッシュボードで `client-build` のログを見てください。画面のビルドに失敗すると、サーバーは起動しません。「画面のファイルがありません」と出るときは、`DataViewer.Server` を直接起動しています。スタートアップ プロジェクトを `DataViewer.AppHost` にしてください。
 
 設定などのデータは `C:\ProgramData\DataViewer\DataViewer.Server` に作られます。
 
-画面のフッタの「表示名」には、「ユーザー情報」の設定で取った氏名を出します。設定がないか、氏名を取れなかったときは、Windows（Active Directory）の表示名を出します（ドメインに参加していない PC では、その PC のアカウントの表示名）。本番の IIS でも同じです。Windows の表示名は表示にだけ使い、グループの条件の `:displayName` には使いません。
+画面のフッタの「表示名」には、Active Directory から取った表示名を出します（ドメインに参加していない PC では、その PC のアカウントの表示名）。所属名も Active Directory の `department` から取ります。取れなかった理由は、設定の「権限の確認」に出ます。前の版で「ユーザー情報」を設定してあれば、その値を優先します。本番の IIS でも同じです。Windows の表示名は表示にだけ使い、グループの条件の `:displayName` には使いません。
 
 デバッグ中にブラウザーが要求を途中で打ち切っても（画面の移動、一覧のスクロールなど）、サーバーは例外を出さずに終えます。それでも VS が `TaskCanceledException` で止まるときは、例外の設定で「Common Language Runtime Exceptions」の `System.Threading.Tasks.TaskCanceledException` と `System.OperationCanceledException` のチェックを外してください。
 
