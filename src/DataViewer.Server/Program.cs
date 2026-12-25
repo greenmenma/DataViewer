@@ -67,8 +67,6 @@ builder.Services.AddProblemDetails(options =>
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 Csrf.Add(builder.Services);
 
-builder.Services.AddHostedService<ClientWatcher>();
-
 var app = builder.Build();
 
 app.UseInquiryNumber();

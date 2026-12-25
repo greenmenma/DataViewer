@@ -1,6 +1,6 @@
 # VS 2026 でのデバッグ起動と最初の管理者 実装計画
 
-> **後日の変更**：Aspire 17 は Aspire CLI を別に入れる必要があり、何もせずにデバッグできなかったため、Aspire（`DataViewer.AppHost`）は外しました。今は `DataViewer.Server` を F5 で起動し、画面のビルドはサーバーのビルドと開発環境の自動ビルド（`ClientWatcher`）が受け持ちます。手順は README の「VS 2026 でデバッグする」を見てください。
+> **後日の変更**：Aspire 17 は Aspire CLI を別に入れる必要があったため、いったん Aspire を外しましたが、必要な部品がすべて NuGet から入る Aspire 13.6.5 で `DataViewer.AppHost` を戻しました（2026-12-25）。下の本文とは、次の点が違います。版は 13.6.5（`Aspire.AppHost.Sdk`）、データの置き場所はサーバーの既定（Windows では `C:\ProgramData\DataViewer\DataViewer.Server`）、画面の自動ビルドは `dist` を空にしない（空にすると、その間に開いた画面が「画面のファイルがありません」になるため）。手順は README の「VS 2026 でデバッグする」を見てください。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
