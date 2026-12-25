@@ -495,3 +495,47 @@ it('行を追加して保存したら、行の位置がずれるため選択を�
   // 追加した行が先頭から消えて詰まるため、同じ位置は別の行になる
   expect(screen.getAllByRole('gridcell').filter((x) => x.getAttribute('aria-selected') === 'true')).toHaveLength(0);
 });
+
+it('置き換えて見せている列を変えて保存すると、読み直して新しい値の文字を出す', async () => {
+  let saved = false;
+  const app = open({
+    [`${API}/changes`]: () => {
+      saved = true;
+      return { rows: [savedRow('id-1', { ID: 'N1', PRICE: '1000', NAME: 'B' })], reload: false };
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [`${API}/rows`]: (body: any) => {
+      const block = rowsOf(3)(body);
+      const name = body.columns.indexOf('NAME');
+      const rows = block.rows.map((row, i) => row.map((x: string, c: number) => (c === name ? (saved && i === 1 ? 'B' : 'A') : x)));
+      return { ...block, rows, labels: { NAME: saved ? { A: '東京商店', B: '大阪商店' } : { A: '東京商店' } } };
+    },
+  });
+  await start();
+  expect(cellAt(1, 2)).toHaveTextContent('東京商店');
+  await editCell(1, 2, 'B');
+  await userEvent.click(saveButton());
+
+  await waitFor(() => expect(app.of(`${API}/changes`)).toHaveLength(1));
+  await waitFor(() => expect(cellAt(1, 2)).toHaveTextContent('大阪商店'));
+});
+
+it('選択肢と置き換えの両方がある列では、行にまだない値を選んでも選択肢の表示名を出す', async () => {
+  const columns = SCREEN.columns.map((x) =>
+    x.name === 'NAME' ? { ...x, options: [{ value: 'A', label: '東京' }, { value: 'B', label: '大阪' }] } : x);
+  open({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    [`${API}/rows`]: (body: any) => {
+      const block = rowsOf(3)(body);
+      const name = body.columns.indexOf('NAME');
+      return { ...block, rows: block.rows.map((row) => row.map((x: string, c: number) => (c === name ? 'A' : x))), labels: { NAME: { A: '東京商店' } } };
+    },
+  }, { ...SCREEN, columns });
+  await start();
+  expect(cellAt(1, 2)).toHaveTextContent('東京商店');
+  await userEvent.dblClick(cellAt(1, 2));
+  await userEvent.selectOptions(within(cellAt(1, 2)).getByRole('combobox'), 'B');
+  await userEvent.keyboard('{Enter}');
+
+  await waitFor(() => expect(cellAt(1, 2)).toHaveTextContent('大阪'));
+});

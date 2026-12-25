@@ -27,7 +27,11 @@ public sealed record UserProfile(
     string Department,
     IReadOnlyDictionary<string, string?> Attributes,
     bool IsComplete,
-    string? DirectoryNote = null);
+    string? DirectoryNote = null)
+{
+    /// <summary>取得に失敗して、値が分からない属性の名前。空の値とは区別する。</summary>
+    public IReadOnlyList<string> Unavailable { get; init; } = [];
+}
 
 public static class UserAttributes
 {

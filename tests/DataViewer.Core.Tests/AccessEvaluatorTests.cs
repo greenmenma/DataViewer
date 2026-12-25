@@ -169,6 +169,10 @@ public sealed class AccessEvaluatorTests
         // 拒否したフォルダーは、下に許可があっても出さない
         Assert.Null(Node(WithPermissions((Parent, [Entry(Me, Effect.Deny)]), (Placed, [Entry(Me, Effect.Allow)])), "parent"));
         Assert.Null(Node(WithPermissions(), "parent"));
+        // 「全体」の拒否は、個別に許可した画面までの道をふさがない
+        var overall = (Resource.Overall, new[] { Entry(Me, Effect.Deny) });
+        Assert.NotNull(Node(WithPermissions(overall, (Placed, [Entry(Me, Effect.Allow)])), "parent"));
+        Assert.Null(Node(WithPermissions(overall), "parent"));
     }
 
     private static MenuTree Tree => new(Snapshot([], []));

@@ -140,6 +140,8 @@ public sealed partial class ActiveDirectoryUsers(TimeProvider time, ILogger<Acti
 
     private DateTimeOffset _domainFailedUntil = DateTimeOffset.MinValue;
 
+    private volatile string _domainFailure = "";
+
     public Task<DirectoryResult> FindAsync(string userId, CancellationToken ct)
         // ドメインの検索は待ち合わせの取り消しができないため、別のスレッドで動かす
         => Task.Run(() => Find(userId), CancellationToken.None);
@@ -150,6 +152,7 @@ public sealed partial class ActiveDirectoryUsers(TimeProvider time, ILogger<Acti
     {
         // ドメイン付きで来ても（変換の決まりでドメインを残した場合）、アカウント名だけで探す
         var account = userId.Split('\\')[^1];
+        var isDomainSearched = false;
         if (time.GetUtcNow() >= _domainFailedUntil)
         {
             try
@@ -158,19 +161,28 @@ public sealed partial class ActiveDirectoryUsers(TimeProvider time, ILogger<Acti
                 {
                     return new(DirectoryState.Found, user);
                 }
+
+                isDomainSearched = true;
             }
             catch (Exception e) when (e is PrincipalException or COMException or UnauthorizedAccessException
                 or System.DirectoryServices.ActiveDirectory.ActiveDirectoryObjectNotFoundException)
             {
                 // ドメインに参加していない、またはドメイン コントローラーにつながらない。しばらくはドメインを飛ばす
+                _domainFailure = e.Message;
                 _domainFailedUntil = time.GetUtcNow() + DomainRetry;
                 LogDomainUnavailable(logger, e.Message);
             }
         }
 
-        return FindIn(ContextType.Machine, account) is { } local
-            ? new(DirectoryState.Found, local)
-            : new(DirectoryState.Missing);
+        if (FindIn(ContextType.Machine, account) is { } local)
+        {
+            return new(DirectoryState.Found, local);
+        }
+
+        // ドメインを調べていないのに「いない」とすると、所属名で決める拒否が外れてしまう
+        return isDomainSearched
+            ? new(DirectoryState.Missing)
+            : new(DirectoryState.Failed, Reason: $"ドメインにつながりません。{_domainFailure}");
     }
 
     private static DirectoryUser? FindIn(ContextType type, string account)

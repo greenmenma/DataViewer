@@ -107,7 +107,7 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
 
         string Render(SqlTemplate template)
         {
-            template.EnsureParameters(view.UserParameters);
+            view.EnsureParameters(template);
             return template.Render(
                 name =>
                 {
@@ -210,7 +210,7 @@ public sealed class ScreenQuery(ScreenView view, FilterNode filter, DateOnly tod
 
         string Render(SqlTemplate template, string filterSql = "1 = 1")
         {
-            template.EnsureParameters(view.UserParameters);
+            view.EnsureParameters(template);
             return template.Render(
                 name =>
                 {

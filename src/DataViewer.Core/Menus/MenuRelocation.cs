@@ -25,6 +25,21 @@ public static class MenuRelocation
     public static string? Validate(string path, string parentPath)
         => IsUnder(path, parentPath) ? null : $"URL は、親の URL「{parentPath}/」から始めてください。";
 
+    /// <summary>親に合わせて決まった URL が、使える URL かを確かめる。</summary>
+    /// <returns>使えないときの、誤りの説明。</returns>
+    public static string? Validate(SaveConfig change)
+    {
+        var (name, path) = change.Value switch
+        {
+            MenuConfig { LinkType: MenuLinkType.Page } menu => (menu.Name, menu.Target),
+            ScreenConfig screen => (screen.Name, screen.Path),
+            _ => ("", null),
+        };
+        return path is not null && MenuPath.Validate(path) is { } message
+            ? $"「{name}」の URL が「{path}」になるため、変更できません。{message}"
+            : null;
+    }
+
     /// <summary>下にあるものの URL の変更。親の URL から始まっていないものは変えない。</summary>
     /// <param name="node">URL を変えるページ。</param>
     public static IEnumerable<SaveConfig> ChangesBelow(ConfigSnapshot snapshot, MenuTree tree, MenuNode node, string newPath)

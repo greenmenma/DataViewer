@@ -278,3 +278,10 @@ it('すでにある検索画面を開くボタンも作れる', async () => {
   await waitFor(() => expect(app.of(`POST ${PATH}`)).toHaveLength(1));
   expect(app.of(`POST ${PATH}`)[0]!.body).toMatchObject({ value: { parentId: 'b', name: '受注一覧', linkType: 'screen', target: 's1' } });
 });
+
+it('検索画面の一覧を読めないときは、削除できるツリーを出さずに失敗を知らせる', async () => {
+  open('a', { ...withScreens, 'GET /api/admin/screens': () => problem(500, 'error') });
+
+  expect(await screen.findByRole('button', { name: /再試行|もう一度|再読み込み/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '削除' })).toBeNull();
+});

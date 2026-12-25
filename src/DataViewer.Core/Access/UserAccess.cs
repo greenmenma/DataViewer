@@ -50,7 +50,7 @@ public sealed class UserAccess
             return new(false, $"閲覧できないため（{view.Reason}）");
         }
 
-        return Find(resource, right) ?? new(false, "この人に当てはまる設定がないため");
+        return Find(resource, right)?.Decision ?? new(false, "この人に当てはまる設定がないため");
     }
 
     /// <summary>メニューに出してよいか。下に見られるものがあるフォルダーは、たどり着けるように出す。</summary>
@@ -70,13 +70,15 @@ public sealed class UserAccess
             return false;
         }
 
-        // 引き継がないと決めたフォルダーと、拒否したフォルダーは、下の設定に関わらず出さない
-        return Find(resource, Right.View)?.IsAllowed
-            ?? (own?.Inherits != false && _chain.Tree.Children(menu.Id).Any(CanSee));
+        // 引き継がないと決めたフォルダーと、拒否したフォルダーは、下の設定に関わらず出さない。
+        // 「全体」の拒否はこのフォルダーを隠すためのものではないので、下に見られるものがあれば出す
+        return Find(resource, Right.View) is { } found && (found.Decision.IsAllowed || found.Level != Resource.Overall)
+            ? found.Decision.IsAllowed
+            : own?.Inherits != false && _chain.Tree.Children(menu.Id).Any(CanSee);
     }
 
-    /// <returns>どの段階にも当てはまる設定がなければ null。</returns>
-    private Decision? Find(Resource resource, Right right)
+    /// <returns>判定と、それが決まった段階。どの段階にも当てはまる設定がなければ null。</returns>
+    private (Decision Decision, Resource Level)? Find(Resource resource, Right right)
     {
         foreach (var level in _chain.Of(resource))
         {
@@ -91,7 +93,7 @@ public sealed class UserAccess
             {
                 var label = level == resource && level.Type == ResourceType.Screen && level.Id != Resource.All
                     ? "この検索画面" : ConfigUsage.LabelOf(_snapshot, level);
-                return decision with { Reason = $"{label}で、{decision.Reason}" };
+                return (decision with { Reason = $"{label}で、{decision.Reason}" }, level);
             }
         }
 

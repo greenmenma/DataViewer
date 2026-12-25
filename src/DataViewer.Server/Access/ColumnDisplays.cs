@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using DataViewer.Core.Access;
 using DataViewer.Core.Queries;
@@ -37,7 +38,7 @@ public sealed partial class ColumnDisplays(
 
         var connectionId = display.ConnectionId ?? view.Config.ConnectionId;
         var key = display.Source == DisplaySource.Sql
-            ? JsonSerializer.Serialize(new { connectionId, display.Sql, column.Type, view.UserParameters })
+            ? JsonSerializer.Serialize(new { connectionId, display.Sql, column.Type, Parameters = UsedParameters(display.Sql ?? "", view) })
             : display.Source.ToString();
         var lifetime = display.Source == DisplaySource.Sql ? Lifetime : DirectoryLifetime;
         try
@@ -52,6 +53,10 @@ public sealed partial class ColumnDisplays(
             return null;
         }
     }
+
+    /// <summary>SQL が使う本人の情報。使わないものまで見分けると、共通のマスタを利用者ごとに読んでしまう。</summary>
+    private static Dictionary<string, object?> UsedParameters(string sql, ScreenView view)
+        => view.UserParameters.Where(x => sql.Contains(":" + x.Key, StringComparison.OrdinalIgnoreCase)).ToDictionary();
 
     /// <summary>見せる行の分だけの対応表。列名ごとに、元の値と表示する文字。</summary>
     public async Task<Dictionary<string, Dictionary<string, string>>?> LabelsAsync(
@@ -157,19 +162,49 @@ public sealed partial class ColumnDisplays(
     }
 }
 
-/// <summary>値の比べ方。数値は「1」と「1.00」を同じとみなす。</summary>
+/// <summary>
+/// 値の比べ方。数値は「1」と「1.00」を、日付は「2026-04-01」と「2026-04-01T00:00:00」を、
+/// はい/いいえは「1」と「True」と「true」を同じとみなす。
+/// </summary>
 internal sealed class OptionComparer : IEqualityComparer<string>
 {
-    private static readonly OptionComparer Number = new();
+    private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
-    public static IEqualityComparer<string> For(ColumnType type) => type == ColumnType.Number ? Number : StringComparer.Ordinal;
+    private static readonly OptionComparer Number = new(NumberKey);
 
-    public bool Equals(string? x, string? y) => string.Equals(Key(x), Key(y), StringComparison.Ordinal);
+    private static readonly OptionComparer Date = new(DateKey);
 
-    public int GetHashCode(string obj) => Key(obj)?.GetHashCode(StringComparison.Ordinal) ?? 0;
+    private static readonly OptionComparer Boolean = new(BooleanKey);
 
-    private static string? Key(string? value)
-        => decimal.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number)
-            ? number.ToString("G29", System.Globalization.CultureInfo.InvariantCulture)
+    private readonly Func<string?, string?> _key;
+
+    private OptionComparer(Func<string?, string?> key) => _key = key;
+
+    public static IEqualityComparer<string> For(ColumnType type) => type switch
+    {
+        ColumnType.Number => Number,
+        ColumnType.Date or ColumnType.DateTime => Date,
+        ColumnType.Boolean => Boolean,
+        _ => StringComparer.Ordinal,
+    };
+
+    public bool Equals(string? x, string? y) => string.Equals(_key(x), _key(y), StringComparison.Ordinal);
+
+    public int GetHashCode(string obj) => _key(obj)?.GetHashCode(StringComparison.Ordinal) ?? 0;
+
+    private static string? NumberKey(string? value)
+        => decimal.TryParse(value, NumberStyles.Float, Invariant, out var number) ? number.ToString("G29", Invariant) : value;
+
+    // 時差の付いた値は、どの地域の時刻か決められないため、文字のまま比べる
+    private static string? DateKey(string? value)
+        => DateTime.TryParse(value, Invariant, DateTimeStyles.None, out var date) && date.Kind == DateTimeKind.Unspecified
+            ? date.ToString("yyyy-MM-ddTHH:mm:ss", Invariant)
             : value;
+
+    private static string? BooleanKey(string? value) => value?.ToUpperInvariant() switch
+    {
+        "1" or "TRUE" => "true",
+        "0" or "FALSE" => "false",
+        _ => value,
+    };
 }

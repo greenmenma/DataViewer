@@ -69,6 +69,8 @@ public sealed class DirectoryUserTests : IDisposable
 
         Assert.Equal("U1", access.Profile.DisplayName);
         Assert.Equal(["U1"], _directory.Asked);
+        // 「いない」と分かったときは、取得の失敗とはしない
+        Assert.Empty(access.Profile.Unavailable);
     }
 
     [Fact]
@@ -82,6 +84,7 @@ public sealed class DirectoryUserTests : IDisposable
         var failed = await _service.GetAsync("U1", Ct);
         Assert.Equal(Membership.Unknown, Assert.Single(failed.Groups).State);
         Assert.Equal("停止中", failed.Profile.DirectoryNote);
+        Assert.Equal([UserAttributes.DisplayName, UserAttributes.Department], failed.Profile.Unavailable);
 
         _directory.Failure = null;
         _directory.Users["U1"] = new("U1", "青木 花子", "営業部");

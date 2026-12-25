@@ -58,8 +58,12 @@ public sealed class UserAccessService(
         {
             var groups = snapshot.All<GroupConfig>(ConfigType.Group).Keys
                 .Select(x => new GroupMembership(x, Membership.Unknown, "問い合わせ中"));
-            return new UserAccess(
-                UserProfileLoader.Combine(userId, []) with { IsComplete = false }, [.. groups], snapshot, isBootstrap: true);
+            var profile = UserProfileLoader.Combine(userId, []) with
+            {
+                IsComplete = false,
+                Unavailable = [UserAttributes.DisplayName, UserAttributes.Department],
+            };
+            return new UserAccess(profile, [.. groups], snapshot, isBootstrap: true);
         }
     }
 
@@ -92,7 +96,12 @@ public sealed class UserAccessService(
         if (found.State == DirectoryState.Failed)
         {
             // 条件に使っているのに分からないときは、「当てはまらない」ではなく「判定できない」とする（拒否が外れないように）
-            return profile with { IsComplete = profile.IsComplete && !UsesDirectory(snapshot), DirectoryNote = found.Reason };
+            return profile with
+            {
+                IsComplete = profile.IsComplete && !UsesDirectory(snapshot),
+                DirectoryNote = found.Reason,
+                Unavailable = [.. new[] { UserAttributes.DisplayName, UserAttributes.Department }.Where(x => IsMissing(profile, x))],
+            };
         }
 
         if (found.User is not { } user)
@@ -177,7 +186,8 @@ public sealed class UserAccessService(
                 return true;
             }
 
-            var isComplete = Work.Result.Profile.IsComplete && Work.Result.Groups.All(x => x.State != Membership.Unknown);
+            var isComplete = Work.Result.Profile is { IsComplete: true, Unavailable.Count: 0 }
+                && Work.Result.Groups.All(x => x.State != Membership.Unknown);
             return now >= StartedAt + (isComplete ? Lifetime : IncompleteLifetime);
         }
     }

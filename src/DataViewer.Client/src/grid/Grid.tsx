@@ -116,6 +116,12 @@ function describe(kind: RowEdit['kind'] | undefined, isChanged: boolean, error: 
 
 const cellId = (gridId: string, { row, column }: CellPosition) => `${gridId}-${row}-${column}`;
 
+/** 選択肢の表示名の上に、行と一緒に届いた文字を重ねる。まだ行にない値を選んだときは、選択肢の表示名が出る。 */
+function mergeLabels(options: OptionLabels, rows: OptionLabels): OptionLabels {
+  const merged = Object.entries(rows).map(([name, labels]) => [name, new Map([...(options[name] ?? []), ...labels])] as const);
+  return { ...options, ...Object.fromEntries(merged) };
+}
+
 function textOf(value: CellValue | undefined, column: GridColumn, labels: OptionLabels): string {
   if (value === null || value === undefined) return '';
   return labels[column.name]?.get(value) ?? formatCell(value, column);
@@ -153,7 +159,7 @@ export function Grid({
   const rowCount = reader.count;
   // 見せる文字は、読んだ行と一緒に届く。編集の欄は、置き換える前の値と選択肢（optionLabels）のまま
   const rowLabels = useSyncExternalStore(source.subscribe, () => source.labels);
-  const labels = useMemo((): OptionLabels => ({ ...optionLabels, ...rowLabels }), [optionLabels, rowLabels]);
+  const labels = useMemo((): OptionLabels => mergeLabels(optionLabels, rowLabels), [optionLabels, rowLabels]);
   const emptyRow = useMemo(() => source.fields.map(() => null), [source]);
   const valuesOf = (row: number) => (row < extra ? emptyRow : source.getRow(row - extra));
   const [editing, setEditing] = useState<{ row: number; name: string; text: string } | null>(null);

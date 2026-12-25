@@ -193,9 +193,15 @@ public sealed class ChangeCompiler(ScreenView view, UpdatePlan plan, DateOnly to
     /// <summary>本人の情報（:userId など）。同じ名前の列があれば列を使う（キーの列なら、本人の値で別の行を変えてしまうため）。</summary>
     private SqlValue? UserValueOf(string name)
     {
-        if (FindColumn(name) is not null || !view.UserParameters.TryGetValue(name, out var user))
+        if (FindColumn(name) is not null)
         {
             return null;
+        }
+
+        if (!view.UserParameters.TryGetValue(name, out var user))
+        {
+            // 分からないまま NULL を書き込まない
+            return view.IsUnavailable(name) ? throw new UserAttributeUnavailableException(name) : null;
         }
 
         return user switch

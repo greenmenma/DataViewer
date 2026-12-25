@@ -209,6 +209,10 @@ public static class ScreensApi
             await context.RequestServices.GetRequiredService<IExternalDatabase>()
                 .QueryAsync(connectionId, sql, view.UserParameters, 1, ct);
         }
+        catch (MissingParameterException ex) when (view.IsUnavailable(ex.Name))
+        {
+            throw new UserAttributeUnavailableException(ex.Name);
+        }
         catch (ExternalDatabaseException ex)
         {
             throw new ConfigValidationException([new(field, $"{label}の SQL を実行できません。{ex.Message}")]);
@@ -230,10 +234,10 @@ public static class ScreensApi
         ThrowIfAny(ScreenValidator.ValidateInput(config, snapshot)
             .Where(x => x.Field.StartsWith("source.", StringComparison.Ordinal) && x.Field != "source.keyColumns"));
 
-        var statement = new ScreenQuery(ViewOf(config, snapshot, context), NoFilter, Today(snapshot, context)).Preview(ScreenPreview.MaxRows);
-        var watch = Stopwatch.StartNew();
         try
         {
+            var statement = new ScreenQuery(ViewOf(config, snapshot, context), NoFilter, Today(snapshot, context)).Preview(ScreenPreview.MaxRows);
+            var watch = Stopwatch.StartNew();
             var result = await ExecuteAsync(SourceField(config), () => database.ExecuteAsync(
                 config.ConnectionId, statement, config.Source.TimeoutSeconds, withKeyInfo: true, ct));
             var elapsed = watch.Elapsed;

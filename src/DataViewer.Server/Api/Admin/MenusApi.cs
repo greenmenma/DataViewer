@@ -40,7 +40,7 @@ public static class MenusApi
             }
 
             // まだどこにも置いていない検索画面なら、置いた場所の URL にそろえる
-            var related = new List<ConfigChange>();
+            var related = new List<SaveConfig>();
             if (menu.LinkType == MenuLinkType.Screen && !tree.Places().ContainsKey(menu.Target)
                 && snapshot.Find<ScreenConfig>(ConfigType.Screen, menu.Target) is { } screen
                 && !MenuRelocation.IsUnder(screen.Value.Path, parentPath))
@@ -49,6 +49,7 @@ public static class MenusApi
                     screen.Value with { Path = MenuRelocation.Rebase(screen.Value.Path, "", parentPath) }, screen.Version));
             }
 
+            CheckMoved(related);
             return await SaveAsync(Guid.CreateVersion7().ToString(), menu, 0, related, store, user, ct);
         });
 
@@ -65,8 +66,9 @@ public static class MenusApi
             }
 
             var related = menu.LinkType == MenuLinkType.Page
-                ? MenuRelocation.ChangesBelow(snapshot, tree, current, menu.Target).ToList<ConfigChange>()
+                ? MenuRelocation.ChangesBelow(snapshot, tree, current, menu.Target).ToList()
                 : [];
+            CheckMoved(related);
             return await SaveAsync(id, menu, body.Version, related, store, user, ct);
         });
 
@@ -91,8 +93,10 @@ public static class MenusApi
             // 自分の下へは移動できない（検査で断る）。たどると終わらないため、URL は計算しない
             if (moved.Value.ParentId != body.ParentId && tree.Subtree(moved).All(x => x.Id != body.ParentId))
             {
-                foreach (var change in MenuRelocation.Move(snapshot, tree, moved,
-                    MenuRelocation.PathOf(tree, moved.Value.ParentId), MenuRelocation.PathOf(tree, body.ParentId)))
+                var relocated = MenuRelocation.Move(snapshot, tree, moved,
+                    MenuRelocation.PathOf(tree, moved.Value.ParentId), MenuRelocation.PathOf(tree, body.ParentId)).ToList();
+                CheckMoved(relocated);
+                foreach (var change in relocated)
                 {
                     var key = (change.Type, change.Id);
                     changes[key] = changes.TryGetValue(key, out var order) && order.Value is MenuConfig placed
@@ -142,6 +146,15 @@ public static class MenusApi
     private static void CheckPath(string path, string parentPath)
     {
         if (MenuRelocation.Validate(path, parentPath) is { } message)
+        {
+            throw new ConfigValidationException([new("target", message)]);
+        }
+    }
+
+    /// <summary>親に合わせて変わる URL も、入力した URL と同じ決まりで確かめる（「/admin」などになると開けなくなる）。</summary>
+    private static void CheckMoved(IEnumerable<SaveConfig> changes)
+    {
+        if (changes.Select(MenuRelocation.Validate).OfType<string>().FirstOrDefault() is { } message)
         {
             throw new ConfigValidationException([new("target", message)]);
         }

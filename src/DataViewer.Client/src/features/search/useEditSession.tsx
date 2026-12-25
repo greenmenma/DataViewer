@@ -186,8 +186,10 @@ export function useEditSession({ screen, source, refresh, refetchTotals }: Optio
       if (body.inserts.length > 0 || body.deletes.length > 0) setRowsShifted((x) => x + 1);
       patchRows(new Map(result.rows.flatMap((x) => (x.values && !x.clientId.startsWith('new:') ? [[x.clientId, x.values]] : []))));
       toast(`保存しました（${edits.length.toLocaleString()} 行）`);
+      // 見せる文字は行と一緒にしか届かないため、置き換えて見せている列を変えたときも読み直す
+      const isLabelChanged = body.updates.some((x) => Object.keys(x.values).some((name) => source?.labels[name]));
       // 行が増えたり減ったりしたとき、版の列が変わったときは、同じ条件で読み直す
-      if (result.reload || body.deletes.length > 0) refresh();
+      if (result.reload || body.deletes.length > 0 || isLabelChanged) refresh();
       else refetchTotals();
       return 'saved';
     } catch (caught) {

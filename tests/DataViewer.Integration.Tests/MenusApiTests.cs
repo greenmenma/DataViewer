@@ -221,6 +221,27 @@ public sealed class MenusApiTests() : MenuTestBase("admin")
     }
 
     [Fact]
+    public async Task 移した後のURLが使えないときは_移さない()
+    {
+        await SaveScreenAsync("s1", "/api");
+        var parent = await CreateAsync("親", "/a");
+        var child = await CreateAsync("子", "/a/admin", parent);
+
+        var moved = await MoveAsync(child, null, 0, 1);
+
+        Assert.Equal(HttpStatusCode.BadRequest, moved.StatusCode);
+        Assert.Contains("「/admin」", (await moved.ReadJsonAsync()).GetProperty("detail").GetString());
+        Assert.Equal(("/a/admin", 1), await MenuAsync(child));
+
+        // 親の URL を変えて、下の URL が長くなりすぎるときも断る
+        var deep = "/a/" + string.Join('/', Enumerable.Repeat(new string('x', 48), 4));
+        await CreateAsync("深い", deep, parent);
+        var renamed = await Client.PutWithTokenAsync($"{Url}/{parent}", new { value = Input("親", "/abcdefghij"), version = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, renamed.StatusCode);
+        Assert.Equal("/a", (await MenuAsync(parent)).Target);
+    }
+
+    [Fact]
     public async Task フォルダーを消すと_ほかから開けない検索画面も消える()
     {
         await SaveScreenAsync("s1", "/orders");

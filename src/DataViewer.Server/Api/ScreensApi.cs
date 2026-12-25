@@ -290,6 +290,10 @@ public static partial class ScreensApi
         {
             return ApiProblems.Validation(ex.Errors);
         }
+        catch (UserAttributeUnavailableException ex)
+        {
+            return ApiProblems.Create(StatusCodes.Status502BadGateway, ApiProblems.ExternalUnavailable, ex.Message);
+        }
         catch (Exception ex) when (ex is QueryFailedException or SqlTemplateException)
         {
             var number = InquiryNumber.Of(http);

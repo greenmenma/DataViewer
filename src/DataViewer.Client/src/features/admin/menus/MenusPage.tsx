@@ -6,7 +6,6 @@ import { useSession } from '../../../app/SessionProvider';
 import { ApiError, apiSend } from '../../../api/client';
 import { useFeedback } from '../../../ui/Feedback';
 import { Loaded } from '../../../ui/Loaded';
-import { Loading } from '../../../ui/Loading';
 import { OverallEditor } from '../permissions/OverallEditor';
 import { PermissionEditor } from '../permissions/PermissionEditor';
 import { NewScreenEditor, ScreenEditor } from '../screens/ScreenEditor';
@@ -44,7 +43,8 @@ export function MenusPage() {
   const screens = useAdminQuery<ScreenItem[]>('screens');
   return (
     <Loaded query={menus}>
-      {(items) => (screens.isPending ? <Loading /> : <Content items={items} screens={screens.data ?? []} />)}
+      {/* 検索画面を読めないまま出すと、一緒に消える定義を知らせずに削除できてしまう */}
+      {(items) => <Loaded query={screens}>{(list) => <Content items={items} screens={list} />}</Loaded>}
     </Loaded>
   );
 }
